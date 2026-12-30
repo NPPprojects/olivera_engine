@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gym, drawn by Olivera Engine</title>
+<style>
+html,body{margin:0;height:100%;background:#e7e6de;color:#13120f;overflow:hidden;font:17px/1.3 Futura,'Century Gothic',sans-serif}
+#canvas{position:fixed;left:18px;top:18px;width:calc(100vw - 36px);height:calc(100vh - 80px);outline:1.5px solid #13120f;display:block;touch-action:none}
+footer{position:fixed;left:20px;right:20px;bottom:18px;display:flex;justify-content:space-between;gap:20px}
+button{font:inherit;color:inherit;background:none;border:1.5px solid #13120f;padding:3px 12px 4px;margin:-6px 0;cursor:pointer}
+button[aria-pressed=true]{background:#13120f;color:#e7e6de}
+@media (max-width:640px){footer{font-size:14px;align-items:center}#what{display:none}}
+#terminal{position:fixed;left:18px;top:18px;width:calc(100vw - 36px);height:calc(100vh - 80px);pointer-events:none;overflow:hidden;font:14px/1.5 'JetBrainsMonoNL Nerd Font Mono',Menlo,Consolas,monospace;color:#d5c4a1;visibility:hidden}
+#status{position:absolute;left:0;right:0;bottom:0;background:#141617;display:flex;gap:16px;justify-content:flex-end;white-space:nowrap;padding:3px 14px}
+#status b{color:#eca05d;font-weight:400}
+#divider{position:fixed;top:18px;height:calc(100vh - 80px);width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;outline:none;visibility:hidden}
+#divider::before{content:'';position:absolute;left:20px;top:0;bottom:0;width:4px;background:#e7e6de;box-shadow:0 0 0 1px #13120f}
+#divider::after{content:'\2039\00a0\203a';position:absolute;left:3px;top:50%;width:38px;height:38px;margin-top:-19px;box-sizing:border-box;border:1.5px solid #13120f;border-radius:50%;background:#e7e6de;font:22px/31px Futura,sans-serif;text-align:center}
+#divider:focus-visible::after{background:#13120f;color:#e7e6de}
+</style>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="terminal" aria-hidden="true"><div id="status"><span>210 kg on the bar</span><b>~/gym</b></div></div>
+<div id="divider" role="slider" tabindex="0" aria-label="Where the picture turns into the terminal" aria-valuemin="0" aria-valuemax="100"></div>
+<footer><span id="what">Loading the gym</span><span id="how">Walk with WASD or scroll, and drag the line</span><button id="lamp" aria-pressed="false">Carry the lamp (L)</button></footer>
+<script>
+const canvas = document.getElementById('canvas'), lamp = document.getElementById('lamp'), touch = matchMedia('(pointer: coarse)').matches;
+if (touch) { document.getElementById('how').textContent = 'Swipe to walk, drag the line'; lamp.textContent = 'Carry the lamp'; }
+
+// The engine listens for L, the button presses it and shows whether the lamp is carried
+const carried = () => lamp.getAttribute('aria-pressed') === 'true';
+addEventListener('keyup', e => { if (e.code === 'KeyL') lamp.setAttribute('aria-pressed', !carried()); });
+lamp.onclick = () => {
+  for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyL', key: 'l', keyCode: 76, which: 76, bubbles: true }));
+  canvas.focus();
+};
+
+// Swipes walk like scrolling does, unless the finger is carrying the lamp
+let last;
+canvas.addEventListener('touchstart', e => { last = e.touches[0]; }, { passive: true });
+canvas.addEventListener('touchmove', e => {
+  const now = e.touches[0];
+  if (!carried()) canvas.dispatchEvent(new WheelEvent('wheel', { deltaX: (last.clientX - now.clientX) * 2, deltaY: (last.clientY - now.clientY) * 2, bubbles: true, cancelable: true }));
+  last = now;
+}, { passive: true });
+// Inside another page, Escape belongs to that page
+addEventListener('keydown', e => { if (e.key === 'Escape' && parent !== window) parent.postMessage('escape', '*'); }, true);
+
+// The divider: the engine knows where it is, the page draws the handle
+const divider = document.getElementById('divider'), terminal = document.getElementById('terminal');
+let shown = -1;
+function follow() {
+  const at = Module._getDivider(), box = canvas.getBoundingClientRect();
+  const x = Math.round(at * box.width);
+  if (shown !== x + box.left / 1e4 + box.width) {
+    shown = x + box.left / 1e4 + box.width;
+    divider.style.left = Math.min(box.width - 4, Math.max(4, x)) + box.left + 'px';
+    terminal.style.clipPath = `inset(0 0 0 ${x}px)`;
+    divider.style.visibility = terminal.style.visibility = 'visible';
+    divider.setAttribute('aria-valuenow', Math.round(at * 100));
+  }
+  requestAnimationFrame(follow);
+}
+const place = e => {
+  const box = canvas.getBoundingClientRect(), at = (e.clientX - box.left) / box.width;
+  Module._setDivider(at < 0.03 ? 0 : at > 0.97 ? 1 : at);
+};
+divider.addEventListener('pointerdown', e => { divider.setPointerCapture(e.pointerId); });
+divider.addEventListener('pointermove', e => { if (divider.hasPointerCapture(e.pointerId)) place(e); });
+divider.addEventListener('keydown', e => {
+  const step = { ArrowLeft: -0.05, ArrowRight: 0.05 }[e.key];
+  if (step) { Module._setDivider(Module._getDivider() + step); e.stopPropagation(); e.preventDefault(); }
+});
+var Module = { canvas, print: s => console.log(s), printErr: s => console.warn(s),
+  onRuntimeInitialized() { requestAnimationFrame(follow); document.getElementById('what').textContent = 'Drawn by Olivera Engine'; } };
+</script>
+<script src="Gym.js"></script>
+</html>
