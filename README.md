@@ -47,6 +47,16 @@ To build using git Bash and CMake for Visual Studio 2019:
 5. cmake .. -G "Visual Studio 16 2019" -A Win32
 6. Open Olivera.sln and set TestScreen as Start-Up Project.
 
+### Browser
+
+You need CMake, Ninja and Python 3.10 or newer. The first build also downloads Emscripten and Assimp into `tools`, about 2 GB.
+
+1. `tools/build_web.sh`
+2. `python3 -m http.server -d web 8000`
+3. Open http://localhost:8000/gym.html for the gym, or http://localhost:8000 for the room demo
+
+`python3 tools/make_gym.py` writes the gym's model again after you change it.
+
 ## Style guide
 
 New code follows the [style guide](STYLE_GUIDE.md), so that it looks and reads like the rest of the engine.

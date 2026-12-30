@@ -70,7 +70,16 @@ void MeshRenderer::onShadowDisplay()
     depthShader.lock()->useShader();
     depthShader.lock()->setMat4("model", transform.lock()->getModel());
   
+#ifdef __EMSCRIPTEN__
+    for (unsigned int i = 0; i < 6; i++)
+    {
+      core.lock()->getShadowFBO()->bindFace(i);
+      depthShader.lock()->setMat4("shadowMatrix", core.lock()->getShadowFBO()->getShadowTransform(i));
+      model.lock()->draw();
+    }
+#else
     model.lock()->draw();
+#endif
     glUseProgram(0);
   }
 

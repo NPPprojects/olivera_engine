@@ -113,6 +113,15 @@ namespace olivera
       *************************************************************************************/
         void checkCompileErrors(GLuint, std::string);
 
+      /************************************************************
+      @brief Swap the first line, #version 330 core, for the one of
+      OpenGL ES 3.0 that browsers understand
+
+      @param std::string shader code
+
+      *************************************************************/
+        void convertToES(std::string &_code);
+
 
       GLuint ID;                                                             //!< Id for the ShaderProgram
 

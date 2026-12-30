@@ -34,6 +34,27 @@ namespace olivera
       ******************************************************/
       void bindFBO(std::shared_ptr<ResourceManager> _resourceManager, std::string _shader);
 
+      /****************************************************************
+      @brief Draw into a single face of the cubemap
+
+      *Browsers have no geometry shaders, so there the faces are drawn
+      one after the other
+
+      @param unsigned int face, from 0 to 5
+
+      *****************************************************************/
+        void bindFace(unsigned int _face);
+
+      /*************************************************
+      @brief Getter for the transformation of a face
+
+      @param unsigned int face, from 0 to 5
+
+      @return matrix from world to the face's clip space
+
+      **************************************************/
+        glm::mat4 getShadowTransform(unsigned int _face);
+
       /****************************
       @brief Getter for near plane
 
@@ -68,7 +89,7 @@ namespace olivera
       unsigned int FBO;                                                                             //</ Framebuffer Object
 
       const float farPlane = 100.f;                                                              //</ Far plane for shadows
-      const float nearPlane = 1.0f;                                                             //</ Near plane for shadpws
+      const float nearPlane = 0.1f;                                                             //</ Near plane for shadpws
 
       std::vector<glm::mat4> shadowTransforms;                                    //</Vector to hold shadow Transformations
 

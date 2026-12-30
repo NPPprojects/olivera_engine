@@ -135,6 +135,15 @@ namespace olivera
       *****************************/
        void stop();
     
+      /****************************************************
+      @brief Use the whole window, whatever its size is now
+
+      *Without it the picture keeps the size the game asked
+      for, with black bars around it
+
+      *****************************************************/
+        void fillWindow();
+
       /***********************************************
       @brief Get the screen width the game asked for.
 
@@ -170,6 +179,22 @@ namespace olivera
 
     private:
     /************************************************************************************************************************/
+
+      /**********************************************
+      @brief Handle the input and draw a single frame
+
+      ***********************************************/
+        void frame();
+
+#ifdef __EMSCRIPTEN__
+      /***********************************************
+      @brief Called by the browser to draw every frame
+
+      @param void* core
+
+      ************************************************/
+        static void browserFrame(void* _core);
+#endif
     
       SDL_Window *window;                                                                                  //!<Window context
 

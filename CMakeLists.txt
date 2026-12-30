@@ -29,6 +29,15 @@ if(MSVC)
     ${CMAKE_SOURCE_DIR}/contrib/msvc-2017-windows-x86/vorbis/lib
 	${CMAKE_SOURCE_DIR}/contrib/msvc-2017-windows-x86/assimp/lib
   )
+elseif(EMSCRIPTEN)
+  set(CMAKE_CXX_STANDARD 17)
+
+  # SDL, OpenAL, ogg and vorbis come with Emscripten, assimp is built by tools/build_web.sh
+  set(WEB_ASSIMP ${PROJECT_SOURCE_DIR}/tools/assimp-web)
+  set(WEB_PORTS -sUSE_SDL=2 -sUSE_OGG=1 -sUSE_VORBIS=1)
+  add_compile_options(${WEB_PORTS} -fexceptions)
+  include_directories(${WEB_ASSIMP}/include)
+  link_directories(${WEB_ASSIMP}/lib)
 elseif(APPLE)
   # Older versions of Xcode use C++98 by default
   set(CMAKE_CXX_STANDARD 14)
@@ -162,6 +171,10 @@ if(MSVC)
   target_link_libraries(olivera 
     SDL2 glew32 opengl32 OpenAL32 ogg vorbis vorbisfile assimp-vc140-mt
   )
+elseif(EMSCRIPTEN)
+  target_link_libraries(olivera
+    assimp openal
+  )
 elseif(APPLE)
   target_link_libraries(olivera
     SDL2 GLEW openal ogg vorbis vorbisfile assimp "-framework OpenGL"
@@ -202,6 +215,57 @@ src/TestScreen/RoomDemo.cpp
 )
 
 target_link_libraries(TestScreen olivera)
+
+add_executable(Gym
+
+src/Gym/GymCamera.h
+src/Gym/GymCamera.cpp
+
+src/Gym/GymLamp.h
+src/Gym/GymLamp.cpp
+
+src/Gym/Terminal.h
+src/Gym/Terminal.cpp
+
+src/Gym/RoomWithin.h
+src/Gym/RoomWithin.cpp
+
+src/Gym/GymScene.h
+src/Gym/GymScene.cpp
+
+src/Gym/main.cpp
+)
+
+target_link_libraries(Gym olivera)
+
+if(EMSCRIPTEN)
+  set_target_properties(TestScreen Gym PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/web)
+  foreach(PROGRAM TestScreen Gym)
+    target_link_options(${PROGRAM} PRIVATE ${WEB_PORTS} -fexceptions
+      -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB -sSTACK_SIZE=1MB -sENVIRONMENT=web
+    )
+  endforeach()
+
+  foreach(FILE DepthShader.txt engravingShader.txt outlineShader.txt terminalShader.txt VertFragFiles/pointLShadowsDepth.vert VertFragFiles/pointLShadowsDepth.frag VertFragFiles/engraving.vert VertFragFiles/engraving.frag VertFragFiles/outline.vert VertFragFiles/outline.frag VertFragFiles/terminal.frag VertFragFiles/framebufferScreen.vert)
+    target_link_options(Gym PRIVATE "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources/shaders/${FILE}@/resources/shaders/${FILE}")
+  endforeach()
+  foreach(FILE objects/Gym/Gym.obj objects/postProcessingSquare.data textures/characters.png)
+    target_link_options(Gym PRIVATE "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
+  endforeach()
+
+  # Only the files that the room uses
+  set(WEB_FILES
+    shaders sound/dixie_horn1.ogg
+    textures/LoadingScreen.jpeg textures/BetterBox.png textures/awesomeface.png
+    objects/cube.data objects/TexturedCube.data objects/CollisionBox.data objects/postProcessingSquare.data
+    objects/Room/Rom.obj objects/Room/Rom.mtl objects/Room/House.png objects/Room/Worker.png objects/Room/pexels-photo-762687.png
+    objects/obj_mesa/obj_mesa.obj objects/obj_mesa/obj_mesa.mtl objects/obj_mesa/Mesa_texture.png
+    objects/coffeeMug objects/Samus
+  )
+  foreach(FILE ${WEB_FILES})
+    target_link_options(TestScreen PRIVATE "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
+  endforeach()
+endif()
 
 if(MSVC)
   add_custom_command(TARGET TestScreen POST_BUILD

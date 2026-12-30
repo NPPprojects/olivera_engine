@@ -37,6 +37,23 @@ namespace olivera
   {
     yMotion = _yRelMotion;
   }
+  void Mouse::addScroll(float _scroll, float _sideScroll)
+  {
+    scroll += _scroll;
+    sideScroll += _sideScroll;
+  }
+  float Mouse::takeSideScroll()
+  {
+    float turned = sideScroll;
+    sideScroll = 0.0f;
+    return turned;
+  }
+  float Mouse::takeScroll()
+  {
+    float turned = scroll;
+    scroll = 0.0f;
+    return turned;
+  }
   void Mouse::tick(int _xRelMotion, int _yRelMotion )
   {
     SDL_GetMouseState(&xCoord, &yCoord);

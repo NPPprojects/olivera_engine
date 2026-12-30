@@ -49,6 +49,24 @@ namespace olivera
       ************************************************************/
       void depthMapConfiguration();
 
+      /****************************************************************
+      @brief Give the framebuffer a size of its own, that the camera
+      then draws its whole view into
+
+      *Does nothing if it already has that size
+
+      @param int width
+      @param int height
+
+      *****************************************************************/
+      void resize(int _width, int _height);
+
+      /*****************************************************************
+      @brief Set the part of the framebuffer that the camera draws into
+
+      ******************************************************************/
+      void useViewport(int _windowWidth, int _windowHeight);
+
     /*********************
     @brief Getter for FBO
     **********************/
@@ -72,6 +90,8 @@ namespace olivera
       float exposure;
       float gamma;
       bool filter;
+
+      bool hasOwnSize = false;                      //!<If true the camera's whole view goes in, whatever the window's size
 
       int width;                                                                                                //!<Width of Framebuffer
       int height;                                                                                              //!<Height of Framebuffer

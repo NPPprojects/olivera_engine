@@ -25,9 +25,11 @@ int main()
   int windowWidth = 1800;
   int windowHeight = 800;
 
+#ifndef __EMSCRIPTEN__
   std::unique_ptr<LowPoly> lowPolyWorld = std::make_unique<LowPoly>();
   lowPolyWorld->onInitialise(windowWidth, windowHeight);
   lowPolyWorld->sceneSetup();
+#endif
 
   std::unique_ptr<RoomDemo> Room = std::make_unique<RoomDemo>();
   Room->onInitialise(windowWidth, windowHeight);

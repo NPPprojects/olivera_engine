@@ -79,7 +79,8 @@ namespace olivera
     // attach depth texture as FBO's depth buffer
     glBindFramebuffer(GL_FRAMEBUFFER, FBO);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, textureColorBuffer, 0);
-    glDrawBuffer(GL_NONE);
+    GLenum drawBuffer = GL_NONE;
+    glDrawBuffers(1, &drawBuffer);
     glReadBuffer(GL_NONE);
 ;
 
@@ -87,6 +88,34 @@ namespace olivera
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
       std::cout << "ERROR::FRAMEBUFFER:: Framebuffer is not complete!" << std::endl;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  }
+
+  void PostProcessing::resize(int _width, int _height)
+  {
+    hasOwnSize = true;
+    if (_width == width && _height == height)
+    {
+      return;
+    }
+
+    width = _width;
+    height = _height;
+    glDeleteFramebuffers(1, &FBO);
+    glDeleteTextures(1, &textureColorBuffer);
+    glDeleteRenderbuffers(1, &renderBuffer);
+    FrameBufferConfiguration();
+  }
+
+  void PostProcessing::useViewport(int _windowWidth, int _windowHeight)
+  {
+    if (hasOwnSize == true)
+    {
+      glViewport(0, 0, width, height);
+    }
+    else
+    {
+      glViewport(0, 0, _windowWidth, _windowHeight);
+    }
   }
 
   int PostProcessing::getFBO()

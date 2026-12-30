@@ -33,10 +33,13 @@ namespace olivera
       //Check if shader program contains geometry shader
 
       size_t foundGeometryShader = geoPath.find(".geo");
+#ifndef __EMSCRIPTEN__
+      // browsers have no geometry shaders
       if (foundGeometryShader != std::string::npos)
       {
         isGeometryShader = true;
       }
+#endif
     }
     
     file.close();
@@ -107,6 +110,12 @@ namespace olivera
     }
 
 
+#ifdef __EMSCRIPTEN__
+    // browsers use the ES version of GLSL
+    convertToES(vertexCode);
+    convertToES(fragmentCode);
+#endif
+
     // 1. retrieve the vertex/fragment/Geometry source code from filePath
     std::ifstream vShaderFile;
     std::ifstream fShaderFile;
@@ -170,6 +179,7 @@ namespace olivera
     // if geometry shader is given, compile geometry shader
 
     unsigned int geometry;
+#ifndef __EMSCRIPTEN__
     if (isGeometryShader == true)
     {
       geometry = glCreateShader(GL_GEOMETRY_SHADER);
@@ -177,6 +187,7 @@ namespace olivera
       glCompileShader(geometry);
       checkCompileErrors(geometry, "GEOMETRY");
     }
+#endif
     // shader Program
     ID = glCreateProgram();
     glAttachShader(ID, vertex);
@@ -205,6 +216,12 @@ namespace olivera
   }
 
  
+
+  void ShaderProgram::convertToES(std::string &_code)
+  {
+    size_t lineEnd = _code.find('\n');
+    _code = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp samplerCube;" + _code.substr(lineEnd);
+  }
 
   void ShaderProgram::useShader()
   {

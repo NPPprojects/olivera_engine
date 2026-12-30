@@ -15,11 +15,9 @@ uniform PointLight pointLight;
 
 out vec4 FragColor;
 
-in VS_OUT {
-    vec3 FragPos;
-    vec3 Normal;
-    vec2 TexCoords;
-} fs_in;
+in vec3 FragPos;
+in vec3 Normal;
+in vec2 TexCoords;
 
 uniform sampler2D diffuseTexture;
 uniform samplerCube depthMap;
@@ -43,7 +41,7 @@ vec3 gridSamplingDisk[20] = vec3[]
 float ShadowCalculation()
 {
     // get vector between fragment position and light position
-    vec3 fragToLight = fs_in.FragPos - pointLight.position;
+    vec3 fragToLight = FragPos - pointLight.position;
      //use the fragment to light vector to sample from the depth map    
      float closestDepth = texture(depthMap, fragToLight).r;
      //it is currently in linear range between [0,1], let's re-transform it back to original depth value
@@ -60,7 +58,7 @@ float ShadowCalculation()
 		//PCF
 		shadow = 0.0f;
 		int samples = 20;
-		float viewDistance = length(viewPos - fs_in.FragPos);
+		float viewDistance = length(viewPos - FragPos);
 		float diskRadius = (1.0 + (viewDistance / far_plane)) / 25.0;
 		for(int i = 0; i < samples; ++i)
 			{
@@ -83,11 +81,11 @@ float ShadowCalculation()
 void main()
 {
 	// properties
-	vec3 color = texture(diffuseTexture, fs_in.TexCoords).rgb;
-    vec3 norm = normalize(fs_in.Normal);
-    vec3 viewDir = normalize(viewPos - fs_in.FragPos);
+	vec3 color = texture(diffuseTexture, TexCoords).rgb;
+    vec3 norm = normalize(Normal);
+    vec3 viewDir = normalize(viewPos - FragPos);
 
-	vec3 lightDir = normalize(pointLight.position - fs_in.FragPos);
+	vec3 lightDir = normalize(pointLight.position - FragPos);
 
     // diffuse shading
     float diff = max(dot(norm, lightDir), 0.0);
@@ -98,12 +96,12 @@ void main()
     float spec = pow(max(dot(norm, halfwayDir), 0.0), 32.0);
 
     // attenuation
-    float distance    = length(pointLight.position - fs_in.FragPos);
+    float distance    = length(pointLight.position - FragPos);
     float attenuation = 1.0 / (pointLight.constant + pointLight.linear * distance + pointLight.quadratic * (distance * distance)); 
 				 
     // combine results
-    vec3 ambient  = pointLight.ambient  * vec3(texture(diffuseTexture, fs_in.TexCoords));
-    vec3 diffuse  = pointLight.diffuse  * diff * vec3(texture(diffuseTexture, fs_in.TexCoords));
+    vec3 ambient  = pointLight.ambient  * vec3(texture(diffuseTexture, TexCoords));
+    vec3 diffuse  = pointLight.diffuse  * diff * vec3(texture(diffuseTexture, TexCoords));
     vec3 specular = pointLight.specular * spec * vec3(0.3f);//vec3(texture(material.specular, TexCoords));
     ambient  *= attenuation;
     diffuse  *= attenuation;

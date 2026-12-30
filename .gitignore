@@ -1,2 +1,8 @@
 build/*
 bin/*
+build-web/
+tools/emsdk/
+tools/assimp/
+tools/assimp-web/
+web/TestScreen.*
+web/Gym.*

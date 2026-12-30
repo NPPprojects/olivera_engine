@@ -75,6 +75,33 @@ namespace olivera
     ***************************************************************/
       void tick(int _xRelMotion, int _yRelMotion);
 
+    /*****************************************************
+    @brief Add to how far the wheel turned in this frame
+
+    @param float turn, positive is away from the user
+    @param float turn sideways, positive is to the right
+
+    ******************************************************/
+      void addScroll(float _scroll, float _sideScroll);
+
+    /*************************************************
+    @brief Getter for how far the wheel turned since
+    the last call
+
+    @return scroll
+
+    **************************************************/
+      float takeScroll();
+
+    /*****************************************************
+    @brief Getter for how far the wheel turned sideways
+    since the last call
+
+    @return sideScroll
+
+    ******************************************************/
+      float takeSideScroll();
+
   private:
   /*************************************************************************************************/
    
@@ -83,6 +110,10 @@ namespace olivera
                                                              
     float xMotion;                                                        //!<Mouse x relative motion
     float yMotion;                                                        //!<Mouse x relative motion
+
+    float scroll = 0.0f;                                   //!<Wheel turn that nobody has used yet
+
+    float sideScroll = 0.0f;                      //!<Sideways wheel turn that nobody has used yet
 
     bool isMouseMoving;               //Mouse boolean, event
 

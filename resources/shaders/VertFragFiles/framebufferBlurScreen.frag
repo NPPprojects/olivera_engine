@@ -27,10 +27,10 @@ void main()
 	float kernel[9];
 	
 	//Blur
-	kernel[0]=1.0/16;kernel[1]=1/8;kernel[2]=1/16;
-	kernel[3]=1/8;kernel[4]=1;kernel[5]=1/8;
-	kernel[6]=1/16
-	;kernel[7]=1/8;kernel[8]=1/16; 
+	kernel[0]=1.0/16.0;kernel[1]=0.0;kernel[2]=0.0;
+	kernel[3]=0.0;kernel[4]=1.0;kernel[5]=0.0;
+	kernel[6]=0.0
+	;kernel[7]=0.0;kernel[8]=0.0; 
    
     vec3 sampleTex[9];
     for(int i = 0; i < 9; i++)

@@ -17,7 +17,7 @@ namespace olivera
     glBindTexture(GL_TEXTURE_CUBE_MAP, depthCubemap);
     for (unsigned int i = 0; i < 6; ++i)
     {
-      glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_DEPTH_COMPONENT, resolution, resolution, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+      glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_DEPTH_COMPONENT32F, resolution, resolution, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
     }
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -26,8 +26,13 @@ namespace olivera
     glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
     // attach depth texture as FBO's depth buffer
     glBindFramebuffer(GL_FRAMEBUFFER, FBO);
+#ifdef __EMSCRIPTEN__
+    bindFace(0);
+#else
     glFramebufferTexture(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, depthCubemap, 0);
-    glDrawBuffer(GL_NONE);
+#endif
+    GLenum drawBuffer = GL_NONE;
+    glDrawBuffers(1, &drawBuffer);
     glReadBuffer(GL_NONE);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
   }
@@ -49,13 +54,32 @@ namespace olivera
   {
     glViewport(0, 0, resolution, resolution);
     glBindFramebuffer(GL_FRAMEBUFFER, FBO);
+#ifdef __EMSCRIPTEN__
+    for (unsigned int i = 0; i < 6; ++i)
+    {
+      bindFace(i);
+      glClear(GL_DEPTH_BUFFER_BIT);
+    }
+#else
     glClear(GL_DEPTH_BUFFER_BIT);
 
     for (unsigned int i = 0; i < 6; ++i)
     {
       _resourceManager->load<ShaderProgram>(_shader)->setMat4("shadowMatrices[" + std::to_string(i) + "]", shadowTransforms[i]);
     }
+#endif
   }
+
+  void ShadowsFBO::bindFace(unsigned int _face)
+  {
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X + _face, depthCubemap, 0);
+  }
+
+  glm::mat4 ShadowsFBO::getShadowTransform(unsigned int _face)
+  {
+    return shadowTransforms.at(_face);
+  }
+
   float ShadowsFBO::getNearPlane()
   {
     return nearPlane;

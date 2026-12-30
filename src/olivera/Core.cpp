@@ -17,6 +17,11 @@
 
 #include "stb_image.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#endif
+
 namespace olivera
 {
   std::shared_ptr<Core> Core::initialise(int _windowWidth, int _windowHeight)
@@ -39,6 +44,13 @@ namespace olivera
     {
       throw std::exception();
     }
+
+#ifdef __EMSCRIPTEN__
+    //Ask for WebGL 2, which is OpenGL ES 3.0
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif
 
 #ifdef __APPLE__
     //Ask for OpenGL 3.3, macOS gives 2.1 otherwise
@@ -178,127 +190,171 @@ namespace olivera
      
     shadowFBO->configureFBO();
 
+#ifdef __EMSCRIPTEN__
+    //The browser calls every frame itself, a loop that doesn't return would freeze the page
+    emscripten_set_main_loop_arg(browserFrame, this, 0, true);
+#else
     while (running)
     {
-      SDL_Event event;
-
-      while (SDL_PollEvent(&event))
-      {
-        switch (event.type)
-        {
-        case SDL_KEYDOWN:
-          keyboard->isKeyPressed(event.key.keysym.scancode);
-          break;
-        case SDL_KEYUP:
-          keyboard->isKeyReleased(event.key.keysym.scancode);
-          break;
-        case SDL_MOUSEMOTION:
-          mouse->tick(event.motion.xrel, event.motion.yrel);
-          break;
-        case SDL_QUIT:
-          exit(0);
-          break;
-        }
-
-        for (auto it : keyboard->getKeyPressed())
-        {
-          if (it == SDL_SCANCODE_ESCAPE)
-          {
-            running = false;
-          }
-        }
-      }
-      //Removes Cursor mouse position will be at the center of the window, use relative motion
-
-      //Set relativeMotion
-      
-     
-      
-    glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-      for (auto it : entities)
-      {
-        (it)->tick();
-      }
-
-
-      environment->tick();
-      keyboard->clearKey();
-
-      for (auto it : entities)
-      {
-        (it)->shadowDisplay();
-      }
-      glBindFramebuffer(GL_FRAMEBUFFER, 0);
-      //Clear keys after each frame
-     //Set delta Time and set frame rate to 60fps
-
-
-
-
-      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-      //The window isn't always the size the game asked for, so fit the picture inside it
-      int actualWidth, actualHeight;
-      SDL_GL_GetDrawableSize(window, &actualWidth, &actualHeight);
-      float scale = std::min((float)actualWidth / windowWidth, (float)actualHeight / windowHeight);
-      glm::vec2 border = glm::vec2(actualWidth - windowWidth * scale, actualHeight - windowHeight * scale) / 2.0f;
-
-      //Set smaller viewports to which to draw each camera's output
-      for (int i = 0; i < cameraContext->getCameraList().size(); i++)
-      {
-
-        cameraContext->getCameraList().at(i)->activeFrameBuffer();
-
-        //Set the main Viewport
-        if (cameraContext->getCameraList().at(i)->getFrameBuffer() != nullptr)
-        {
-          glViewport(0, 0, windowWidth, windowHeight);
-        }
-        else
-        {
-          glViewport(border.x, border.y, windowWidth * scale, windowHeight * scale);
-        }
-
-          for (auto it : entities)
-          {
-            (it)->display();
-          }
-
-        cameraContext->getCameraList().at(i)->clear();
-       
-      }
-
-     
-      for (int i = 0; i < cameraContext->getCameraList().size(); i++)
-      {
-        //Round the edges and not the size, so that no gap shows between two cameras
-        glm::vec4 viewport = cameraContext->getCameraList().at(i)->getViewport() * scale;
-        int left = std::round(border.x + viewport.x);
-        int bottom = std::round(border.y + viewport.y);
-        int right = std::round(border.x + viewport.x + viewport.z);
-        int top = std::round(border.y + viewport.y + viewport.w);
-        glViewport(left, bottom, right - left, top - bottom);
-
-        cameraContext->getCameraList().at(i)->useFrameBuffer();
-        
-      }
-
-
-      SDL_GL_SwapWindow(window);
-
-
+      frame();
     }
 
     //Close the window, the next scene opens its own
     SDL_GL_DeleteContext(SDL_GL_GetCurrentContext());
     SDL_DestroyWindow(window);
+#endif
+  }
+
+#ifdef __EMSCRIPTEN__
+  void Core::browserFrame(void* _core)
+  {
+    Core* core = (Core*)_core;
+    core->frame();
+
+    if (!core->running)
+    {
+      emscripten_cancel_main_loop();
+    }
+  }
+#endif
+
+  void Core::frame()
+  {
+    SDL_Event event;
+
+    while (SDL_PollEvent(&event))
+    {
+      switch (event.type)
+      {
+      case SDL_KEYDOWN:
+        keyboard->isKeyPressed(event.key.keysym.scancode);
+        break;
+      case SDL_KEYUP:
+        keyboard->isKeyReleased(event.key.keysym.scancode);
+        break;
+      case SDL_MOUSEMOTION:
+        mouse->tick(event.motion.xrel, event.motion.yrel);
+        break;
+      case SDL_MOUSEWHEEL:
+        mouse->addScroll(event.wheel.preciseY, event.wheel.preciseX);
+        break;
+      case SDL_QUIT:
+        exit(0);
+        break;
+      }
+
+      for (auto it : keyboard->getKeyPressed())
+      {
+        if (it == SDL_SCANCODE_ESCAPE)
+        {
+          running = false;
+        }
+      }
+    }
+    //Removes Cursor mouse position will be at the center of the window, use relative motion
+
+    //Set relativeMotion
+    
+   
+    
+  glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    for (auto it : entities)
+    {
+      (it)->tick();
+    }
+
+
+    environment->tick();
+    keyboard->clearKey();
+
+    for (auto it : entities)
+    {
+      (it)->shadowDisplay();
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    //Clear keys after each frame
+   //Set delta Time and set frame rate to 60fps
+
+
+
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    //The window isn't always the size the game asked for, so fit the picture inside it
+    int actualWidth, actualHeight;
+    SDL_GL_GetDrawableSize(window, &actualWidth, &actualHeight);
+    float scale = std::min((float)actualWidth / windowWidth, (float)actualHeight / windowHeight);
+    glm::vec2 border = glm::vec2(actualWidth - windowWidth * scale, actualHeight - windowHeight * scale) / 2.0f;
+
+    //Set smaller viewports to which to draw each camera's output
+    for (int i = 0; i < cameraContext->getCameraList().size(); i++)
+    {
+
+      cameraContext->getCameraList().at(i)->activeFrameBuffer();
+
+      //Set the main Viewport
+      if (cameraContext->getCameraList().at(i)->getFrameBuffer() != nullptr)
+      {
+        cameraContext->getCameraList().at(i)->getFrameBuffer()->useViewport(windowWidth, windowHeight);
+      }
+      else
+      {
+        glViewport(border.x, border.y, windowWidth * scale, windowHeight * scale);
+      }
+
+        for (auto it : entities)
+        {
+          (it)->display();
+        }
+
+      cameraContext->getCameraList().at(i)->clear();
+     
+    }
+
+   
+    for (int i = 0; i < cameraContext->getCameraList().size(); i++)
+    {
+      //Round the edges and not the size, so that no gap shows between two cameras
+      glm::vec4 viewport = cameraContext->getCameraList().at(i)->getViewport() * scale;
+      int left = std::round(border.x + viewport.x);
+      int bottom = std::round(border.y + viewport.y);
+      int right = std::round(border.x + viewport.x + viewport.z);
+      int top = std::round(border.y + viewport.y + viewport.w);
+      glViewport(left, bottom, right - left, top - bottom);
+
+      cameraContext->getCameraList().at(i)->useFrameBuffer();
+      
+    }
+
+
+    SDL_GL_SwapWindow(window);
   }
 
   void Core::stop()
   {
     running = false;
+  }
+
+  void Core::fillWindow()
+  {
+#ifdef __EMSCRIPTEN__
+    //The page decides the size of the canvas, in pixels that can be bigger than those of the screen
+    double pageWidth, pageHeight;
+    emscripten_get_element_css_size("#canvas", &pageWidth, &pageHeight);
+    double pixelRatio = std::min(emscripten_get_device_pixel_ratio(), 2.0);
+    int width = std::round(pageWidth * pixelRatio);
+    int height = std::round(pageHeight * pixelRatio);
+
+    int currentWidth, currentHeight;
+    SDL_GetWindowSize(window, &currentWidth, &currentHeight);
+    if (width != currentWidth || height != currentHeight)
+    {
+      SDL_SetWindowSize(window, width, height);
+    }
+#endif
+    SDL_GL_GetDrawableSize(window, &windowWidth, &windowHeight);
   }
 
   int Core::getScreenWidth()

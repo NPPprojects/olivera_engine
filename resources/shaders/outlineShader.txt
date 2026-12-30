@@ -1,0 +1,2 @@
+../resources/shaders/VertFragFiles/outline.vert
+../resources/shaders/VertFragFiles/outline.frag
