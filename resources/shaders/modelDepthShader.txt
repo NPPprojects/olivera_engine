@@ -1,0 +1,2 @@
+../resources/shaders/VertFragFiles/modelDepth.vert
+../resources/shaders/VertFragFiles/modelDepth.frag
