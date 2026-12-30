@@ -1,3 +1,5 @@
+#include "Entity.h"
+
 #include <SDL2/SDL.h>
 
 #include <AL/al.h>
@@ -10,8 +12,6 @@
 namespace olivera
 {
   class Mouse;
-
-  class Entity;
 
   class Keyboard;
 
@@ -124,6 +124,7 @@ namespace olivera
       All entites go through their tick functions, and then through their dispay functions. 
       A viewport is set up using the user inputed window width and height. 
       Further viewports are created for user defined cameras.
+      The window closes when the loop stops.
 
       ******************************************************************************************/
         void start();
@@ -134,20 +135,20 @@ namespace olivera
       *****************************/
        void stop();
     
-      /*****************************
-      @brief Get the screen width.
+      /***********************************************
+      @brief Get the screen width the game asked for.
 
       @return screenWidth
 
-      ******************************/
+      ************************************************/
         int getScreenWidth();
 
-      /******************************
-      @brief get the screen height.
+      /************************************************
+      @brief Get the screen height the game asked for.
 
       @return screenHeight
 
-      *******************************/
+      *************************************************/
         int getScreenHeight();
 
       /******************************************
@@ -171,8 +172,6 @@ namespace olivera
     /************************************************************************************************************************/
     
       SDL_Window *window;                                                                                  //!<Window context
-      SDL_Renderer *renderer;                                                                    //!< Renderer for the window
-      SDL_Texture *texture;                                                         //!< SDL Texture to be loaded to renderer
 
 
       ALCdevice* device;                                                                                            //!<Audio
@@ -184,16 +183,16 @@ namespace olivera
     
       std::weak_ptr<Core> self;                                                             //!<Weak pointer to self refrence 
     
-      std::shared_ptr<CameraContext> cameraContext = std::make_shared<CameraContext>();                     //!<Store Cameras
-	    std::shared_ptr<ResourceManager> resources = std::make_shared<ResourceManager>();               //!<Store all Resources 
-      std::shared_ptr<Environment> environment = std::make_shared<Environment>();                //!<Store environment object 
-      std::shared_ptr<Keyboard> keyboard = std::make_shared<Keyboard>();                           //!<Stores keyboard inputs
-      std::shared_ptr<Mouse> mouse = std::make_shared <Mouse>();                                     //!< Stores Mouse Inputs
+      std::shared_ptr<CameraContext> cameraContext;                                                         //!<Store Cameras
+      std::shared_ptr<ResourceManager> resources;                                                     //!<Store all Resources 
+      std::shared_ptr<Environment> environment;                                                  //!<Store environment object 
+      std::shared_ptr<Keyboard> keyboard;                                                          //!<Stores keyboard inputs
+      std::shared_ptr<Mouse> mouse;                                                                  //!< Stores Mouse Inputs
       
-      std::shared_ptr<ShadowsFBO> shadowFBO = std::make_shared<ShadowsFBO>();                       //Framebuffer for Shadows
+      std::shared_ptr<ShadowsFBO> shadowFBO;                                                        //Framebuffer for Shadows
 
-      int windowWidth;                                                                               //</ Stores window width
-      int windowHeight;                                                                              //</Stores window height
+      int windowWidth;                                             //!< Width the game asked for, the window can have another
+      int windowHeight;                                           //!< Height the game asked for, the window can have another
     
       bool running;                                                                              //</If true main loop starts
     

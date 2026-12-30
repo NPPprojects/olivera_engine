@@ -44,7 +44,8 @@ namespace olivera
 
     if (_shadowCubemap != 0)
     {
-      glActiveTexture(GL_TEXTURE0 + textures.size());
+      // the last texture unit, OpenGL doesn't draw if a cubemap shares one with a texture like material.specular
+      glActiveTexture(GL_TEXTURE0 + 15);
       glBindTexture(GL_TEXTURE_CUBE_MAP, _shadowCubemap);
     }
 

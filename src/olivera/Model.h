@@ -15,7 +15,7 @@
 #include <map>
 #include <vector>
 
-#include "Mesh.h";
+#include "Mesh.h"
 #include "Resource.h"
 namespace olivera {
 
@@ -50,6 +50,11 @@ namespace olivera {
       ******************************************************************************/
         void draw(std::shared_ptr<ShaderProgram> shader, unsigned int _shaderCubemap);
 
+      /***************************************************************
+      @brief Draws all the meshes in one go and without textures, for
+      the shadows
+
+      ****************************************************************/
         void draw();
 
 
@@ -107,6 +112,9 @@ namespace olivera {
 
       std::vector<Textures> textures_loaded;                            //!<Stores all the textures loaded so far, optimization to make sure textures aren't loaded more than once
       std::vector<Mesh> meshes;                                                                                            //!<Stores all the meshes of the object that are loaded
+      std::vector<Vertex> shadowVertices;                                                                                       //!<Stores the vertices of all the meshes together
+      std::vector<unsigned int> shadowIndices;                                                                                   //!<Stores the indices of all the meshes together
+      std::shared_ptr<Mesh> shadowMesh;                                     //!<All the meshes as one, a draw call for each of them is very slow with the geometry shader on macOS
       std::string directory;                                                                                                                     //!< Holds neccessary directories
       bool gammaCorrection;                                                                                                   //!<Gamma correct objects if specified in the object
 

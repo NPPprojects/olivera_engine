@@ -1,3 +1,6 @@
+#ifndef OLIVERA_ENTITY_H
+#define OLIVERA_ENTITY_H
+
 #include "Component.h"
 
 #include <memory>
@@ -179,3 +182,5 @@ namespace olivera
   };
 
 }
+
+#endif

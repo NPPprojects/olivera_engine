@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 2.6)
+cmake_minimum_required(VERSION 3.10)
 project(OLIVERA)
 
 
@@ -28,6 +28,29 @@ if(MSVC)
     ${CMAKE_SOURCE_DIR}/contrib/msvc-2017-windows-x86/ogg/lib
     ${CMAKE_SOURCE_DIR}/contrib/msvc-2017-windows-x86/vorbis/lib
 	${CMAKE_SOURCE_DIR}/contrib/msvc-2017-windows-x86/assimp/lib
+  )
+elseif(APPLE)
+  # Older versions of Xcode use C++98 by default
+  set(CMAKE_CXX_STANDARD 14)
+
+  # Xcode adds a folder for Debug or Release, but the resources are found from bin itself
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/$<0:>)
+
+  # Homebrew is in /opt/homebrew on Apple Silicon and in /usr/local on Intel
+  if(EXISTS /opt/homebrew)
+    set(HOMEBREW /opt/homebrew)
+  else()
+    set(HOMEBREW /usr/local)
+  endif()
+
+  include_directories(
+    ${HOMEBREW}/include
+    ${HOMEBREW}/opt/openal-soft/include
+  )
+
+  link_directories(
+    ${HOMEBREW}/lib
+    ${HOMEBREW}/opt/openal-soft/lib
   )
 else()
   include_directories(
@@ -138,6 +161,10 @@ src/olivera/Loader.cpp
 if(MSVC)
   target_link_libraries(olivera 
     SDL2 glew32 opengl32 OpenAL32 ogg vorbis vorbisfile assimp-vc140-mt
+  )
+elseif(APPLE)
+  target_link_libraries(olivera
+    SDL2 GLEW openal ogg vorbis vorbisfile assimp "-framework OpenGL"
   )
 else()
   target_link_libraries(olivera

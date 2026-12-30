@@ -53,6 +53,8 @@ namespace olivera
     shader.lock()->useShader();
 
     glBindVertexArray(rectangleMesh.lock()->getVAO());
+    // the last entity can leave another texture unit active
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
     glDrawArrays(GL_TRIANGLES, 0, rectangleMesh.lock()->getVerticiesCount());
 

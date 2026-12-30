@@ -1,2 +1,2 @@
-../resources/shaders/vertFragFiles/framebufferScreen.vert
-../resources/shaders/vertFragFiles/framebufferScreen.frag
+../resources/shaders/VertFragFiles/framebufferScreen.vert
+../resources/shaders/VertFragFiles/framebufferScreen.frag

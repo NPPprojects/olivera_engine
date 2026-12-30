@@ -5,8 +5,22 @@
 #include "LowPoly.h"
 #include "RoomDemo.h"
 
+#ifdef __APPLE__
+#include <unistd.h>
+#endif
+
 int main()
 {
+#ifdef __APPLE__
+  //Resource paths start from the bin folder, go there wherever the program was launched from
+  char* binPath = SDL_GetBasePath();
+  if (!binPath || chdir(binPath) != 0)
+  {
+    std::cout << "Failed to find the folder of the program" << std::endl;
+  }
+  SDL_free(binPath);
+#endif
+
 	//Engine
   int windowWidth = 1800;
   int windowHeight = 800;

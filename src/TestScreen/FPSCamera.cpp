@@ -146,7 +146,10 @@ FPSCamera::~FPSCamera()
   MovementSpeed = SPEED;
   MouseSensitivity = SENSITIVITY;
   Zoom = ZOOM;
+  flashlight = false;
 
+  // Look straight ahead until the mouse moves
+  updateCameraVectors();
   }
 
   void FPSCamera::onTick()

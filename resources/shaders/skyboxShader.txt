@@ -1,2 +1,2 @@
-../resources/shaders/vertFragFiles/skyboxShader.vert
-../resources/shaders/vertFragFiles/skyboxShader.frag
+../resources/shaders/VertFragFiles/skyboxShader.vert
+../resources/shaders/VertFragFiles/skyboxShader.frag

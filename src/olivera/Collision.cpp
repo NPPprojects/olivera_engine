@@ -50,6 +50,7 @@ namespace olivera
   void Collision::collideBox()
   {
 
+    std::vector<std::shared_ptr<Entity>> bces;
     getCore()->GetEntities<Collision>(bces);
     glm::vec3 np = transform.lock()->getPosition() + offset;
 

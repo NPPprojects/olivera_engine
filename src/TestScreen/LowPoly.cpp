@@ -47,7 +47,7 @@ void LowPoly::sceneSetup()
   engine->getResources()->create<olivera::Texture>(std::string("skyTop"), std::string("../resources/textures/skybox/top.jpg"));
   engine->getResources()->create<olivera::Texture>(std::string("skyBottom"), std::string("../resources/textures/skybox/bottom.jpg"));
   engine->getResources()->create<olivera::Texture>(std::string("skyFront"), std::string("../resources/textures/skybox/front.jpg"));
-  engine->getResources()->create<olivera::Texture>(std::string("skyBack"), std::string("../resources/textures/skybox/back.jpg "));
+  engine->getResources()->create<olivera::Texture>(std::string("skyBack"), std::string("../resources/textures/skybox/back.jpg"));
   std::vector<std::string> skyboxTextures = { "skyRight", "skyLeft","skyTop","skyBottom","skyFront","skyBack" };
   //Mesh Resources 
   engine->getResources()->create<olivera::VertexArray>(std::string("ColoredCubeMesh"), std::string("../resources/objects/cube.data"));

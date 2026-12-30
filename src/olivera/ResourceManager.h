@@ -49,11 +49,11 @@ namespace olivera
       to find it within the resource vector.
   
       @param const std::string &name defined by user
-      @param std::string & path to resource
+      @param const std::string &path to resource
 
       *********************************************************************************/
         template <typename T>
-        std::shared_ptr<T> create(const std::string& _name, std::string &_path)
+        std::shared_ptr<T> create(const std::string& _name, const std::string& _path)
         {
 		    std::shared_ptr<T> resource = std::make_shared<T>(_path);
 		    resource->setName(_name);

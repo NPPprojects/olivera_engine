@@ -1,2 +1,2 @@
-../resources/shaders/vertFragFiles/cube.vert
-../resources/shaders/vertFragFiles/cube.frag
+../resources/shaders/VertFragFiles/cube.vert
+../resources/shaders/VertFragFiles/cube.frag

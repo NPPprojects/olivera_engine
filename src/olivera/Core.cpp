@@ -5,6 +5,8 @@
 #include "Environment.h"
 #include "CameraContext.h"
 #include <GL/glew.h>
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include "ResourceManager.h"
 
@@ -23,12 +25,40 @@ namespace olivera
 
     core->running = false;
     core->self = core;
+    core->windowWidth = _windowWidth;
+    core->windowHeight = _windowHeight;
+
+    core->cameraContext = std::make_shared<CameraContext>();
+    core->resources = std::make_shared<ResourceManager>();
+    core->environment = std::make_shared<Environment>();
+    core->keyboard = std::make_shared<Keyboard>();
+    core->mouse = std::make_shared<Mouse>();
+    core->shadowFBO = std::make_shared<ShadowsFBO>();
 
     if (SDL_Init(SDL_INIT_VIDEO) < 0)
     {
       throw std::exception();
     }
-    
+
+#ifdef __APPLE__
+    //Ask for OpenGL 3.3, macOS gives 2.1 otherwise
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+#endif
+
+    //Open a smaller window if the screen has no room for this one
+    SDL_Rect screen;
+    if (SDL_GetDisplayUsableBounds(0, &screen) == 0)
+    {
+      float scale = std::min((float)screen.w / _windowWidth, (float)screen.h / _windowHeight);
+      if (scale < 1.0f)
+      {
+        _windowWidth = _windowWidth * scale;
+        _windowHeight = _windowHeight * scale;
+      }
+    }
+
     core->window = SDL_CreateWindow("Olivera Engine",
       SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
       _windowWidth, _windowHeight,
@@ -93,56 +123,39 @@ namespace olivera
 
   void Core::loadingScreen(const char* _texturePath)
   {
-    renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
-    SDL_GetWindowSize(window, &windowWidth, &windowHeight);
-
-    int req_format = STBI_rgb_alpha;
-    int width, height, orig_format;
-    unsigned char* data = stbi_load(_texturePath, &width, &height, &orig_format, req_format);
-    if (data == NULL) {
+    int width, height, channels;
+    stbi_set_flip_vertically_on_load(true);
+    unsigned char* data = stbi_load(_texturePath, &width, &height, &channels, STBI_rgb_alpha);
+    if (data == NULL)
+    {
       SDL_Log("Loading image failed: %s", stbi_failure_reason());
       exit(1);
     }
 
-    int depth, pitch;
-    Uint32 pixel_format;
-    if (req_format == STBI_rgb) {
-      depth = 24;
-      pitch = 3 * width; // 3 bytes per pixel * pixels per row
-      pixel_format = SDL_PIXELFORMAT_RGB24;
-    }
-    else { // STBI_rgb_alpha (RGBA)
-      depth = 32;
-      pitch = 4 * width;
-      pixel_format = SDL_PIXELFORMAT_RGBA32;
-    }
+    //Put the image in a framebuffer
+    unsigned int imageTexture;
+    glGenTextures(1, &imageTexture);
+    glBindTexture(GL_TEXTURE_2D, imageTexture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    stbi_image_free(data);
 
-    SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormatFrom((void*)data, width, height,
-      depth, pitch, pixel_format);
+    unsigned int FBO;
+    glGenFramebuffers(1, &FBO);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, FBO);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, imageTexture, 0);
 
-    if (surf == NULL) {
-      SDL_Log("Creating surface failed: %s", SDL_GetError());
-      stbi_image_free(data);
-      exit(1);
-    }
-    texture = SDL_CreateTextureFromSurface(renderer, surf);
-    if (texture == NULL)
-    {
-      printf("Unable to create texture from %s! SDL Error: %s\n", _texturePath, SDL_GetError());
-    }
-    SDL_FreeSurface(surf);
+    //Stretch it over the whole window
+    int actualWidth, actualHeight;
+    SDL_GL_GetDrawableSize(window, &actualWidth, &actualHeight);
+    glBlitFramebuffer(0, 0, width, height, 0, 0, actualWidth, actualHeight, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    SDL_GL_SwapWindow(window);
 
+    //macOS only shows it once events are handled
+    SDL_PumpEvents();
 
-
-   // SDL_SetRenderDrawColor(loadRender, 46, 200, 200, 255);
-   // rectangle.x = 0;
-   // rectangle.y = 0;
-   // rectangle.w = windowWidth;
-   // rectangle.h = windowHeight;
-    SDL_RenderCopy(renderer, texture, NULL, NULL);
-    //
-    SDL_RenderPresent(renderer);
-
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &FBO);
+    glDeleteTextures(1, &imageTexture);
   }
 
   std::shared_ptr<Mouse> Core::getMouse()
@@ -159,8 +172,6 @@ namespace olivera
   {
     running = true;
     SDL_SetRelativeMouseMode(SDL_TRUE);
-
-    SDL_GetWindowSize(window, &windowWidth, &windowHeight);
 
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
@@ -184,11 +195,14 @@ namespace olivera
         case SDL_MOUSEMOTION:
           mouse->tick(event.motion.xrel, event.motion.yrel);
           break;
+        case SDL_QUIT:
+          exit(0);
+          break;
         }
 
-        if (keyboard->getKeyPressed().size() > 0)
+        for (auto it : keyboard->getKeyPressed())
         {
-          if (keyboard->getKeyPressed().at(0) == SDL_SCANCODE_ESCAPE)
+          if (it == SDL_SCANCODE_ESCAPE)
           {
             running = false;
           }
@@ -223,17 +237,29 @@ namespace olivera
 
 
 
-      //Set the main Viewport
-   
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-      glViewport(0, 0, windowWidth, windowHeight);
+      //The window isn't always the size the game asked for, so fit the picture inside it
+      int actualWidth, actualHeight;
+      SDL_GL_GetDrawableSize(window, &actualWidth, &actualHeight);
+      float scale = std::min((float)actualWidth / windowWidth, (float)actualHeight / windowHeight);
+      glm::vec2 border = glm::vec2(actualWidth - windowWidth * scale, actualHeight - windowHeight * scale) / 2.0f;
 
       //Set smaller viewports to which to draw each camera's output
       for (int i = 0; i < cameraContext->getCameraList().size(); i++)
       {
 
         cameraContext->getCameraList().at(i)->activeFrameBuffer();
+
+        //Set the main Viewport
+        if (cameraContext->getCameraList().at(i)->getFrameBuffer() != nullptr)
+        {
+          glViewport(0, 0, windowWidth, windowHeight);
+        }
+        else
+        {
+          glViewport(border.x, border.y, windowWidth * scale, windowHeight * scale);
+        }
 
           for (auto it : entities)
           {
@@ -247,12 +273,14 @@ namespace olivera
      
       for (int i = 0; i < cameraContext->getCameraList().size(); i++)
       {
+        //Round the edges and not the size, so that no gap shows between two cameras
+        glm::vec4 viewport = cameraContext->getCameraList().at(i)->getViewport() * scale;
+        int left = std::round(border.x + viewport.x);
+        int bottom = std::round(border.y + viewport.y);
+        int right = std::round(border.x + viewport.x + viewport.z);
+        int top = std::round(border.y + viewport.y + viewport.w);
+        glViewport(left, bottom, right - left, top - bottom);
 
-          glViewport(cameraContext->getCameraList().at(i)->getViewport().x,
-            cameraContext->getCameraList().at(i)->getViewport().y,
-            cameraContext->getCameraList().at(i)->getViewport().z,
-            cameraContext->getCameraList().at(i)->getViewport().w);
-      
         cameraContext->getCameraList().at(i)->useFrameBuffer();
         
       }
@@ -262,6 +290,10 @@ namespace olivera
 
 
     }
+
+    //Close the window, the next scene opens its own
+    SDL_GL_DeleteContext(SDL_GL_GetCurrentContext());
+    SDL_DestroyWindow(window);
   }
 
   void Core::stop()

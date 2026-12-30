@@ -1,5 +1,7 @@
 #include "Model.h"
 
+#include <cstring>
+
 namespace olivera
 {
 
@@ -19,8 +21,8 @@ namespace olivera
 
   void Model::draw()
   {
-    for (unsigned int i = 0; i < meshes.size(); i++)
-      meshes[i].draw();
+    if (shadowMesh != nullptr)
+      shadowMesh->draw();
   }
 
 
@@ -45,6 +47,10 @@ namespace olivera
 
     // process ASSIMP's root node recursively
     processNode(scene->mRootNode, scene);
+
+    // shadows don't need textures, so they can use all the meshes as one
+    if (!shadowIndices.empty())
+      shadowMesh = std::make_shared<Mesh>(shadowVertices, shadowIndices, std::vector<Textures>());
   }
 
   // processes a node in a recursive fashion. Processes each individual mesh located at the node and repeats this process on its children nodes (if any).
@@ -141,6 +147,14 @@ namespace olivera
     // 4. height maps
     std::vector<Textures> heightMaps = loadMaterialTextures(material, aiTextureType_AMBIENT, "texture_height");
     textures.insert(textures.end(), heightMaps.begin(), heightMaps.end());
+
+    // add the mesh to the one used for shadows, its indices have to skip the vertices that are already there
+    unsigned int firstVertex = shadowVertices.size();
+    shadowVertices.insert(shadowVertices.end(), vertices.begin(), vertices.end());
+    // models can contain loose edges, leave out an incomplete last triangle or it would shift all the ones after it
+    unsigned int completeIndices = indices.size() - indices.size() % 3;
+    for (unsigned int i = 0; i < completeIndices; i++)
+      shadowIndices.push_back(firstVertex + indices[i]);
 
     // return a mesh object created from the extracted mesh data
     return Mesh(vertices, indices, textures);

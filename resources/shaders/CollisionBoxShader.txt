@@ -1,2 +1,2 @@
-../resources/shaders/vertFragFiles/CollisionBoxShader.vert
-../resources/shaders/vertFragFiles/CollisionBoxShader.frag
+../resources/shaders/VertFragFiles/CollisionBoxShader.vert
+../resources/shaders/VertFragFiles/CollisionBoxShader.frag

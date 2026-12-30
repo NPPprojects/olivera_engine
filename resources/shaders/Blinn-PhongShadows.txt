@@ -1,2 +1,2 @@
-../resources/shaders/vertFragFiles/Blinn-PhongShadows.vert
-../resources/shaders/vertFragFiles/Blinn-PhongShadows.frag
+../resources/shaders/VertFragFiles/Blinn-PhongShadows.vert
+../resources/shaders/VertFragFiles/Blinn-PhongShadows.frag

@@ -32,7 +32,7 @@ namespace olivera
     shader = _resourceManager->load<ShaderProgram>(_shader);
     shader.lock()->useShader();
     shader.lock()->setInt("diffuseTexture",0);
-    shader.lock()->setBool("depthMap", 1);
+    shader.lock()->setInt("depthMap", 15); // where Mesh::draw binds the shadow cubemap
   }
  
   void Light::onDisplay()

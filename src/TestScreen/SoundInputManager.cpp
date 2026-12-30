@@ -20,9 +20,9 @@ void SoundInputManager::onTick()
 
 void SoundInputManager::playSound()
 {
-   if (keyboard.lock()->getKeyPressed().size() > 0)
+  for (auto it : keyboard.lock()->getKeyPressed())
   {
-    if (keyboard.lock()->getKeyPressed().at(0) == SDL_SCANCODE_T)
+    if (it == SDL_SCANCODE_T)
     {
       soundSource->setIsPlaying(true);
       std::cout << "Sound Plays" << std::endl;

@@ -1,2 +1,2 @@
-../resources/shaders/vertFragFiles/pointLShadows.vert
-../resources/shaders/vertFragFiles/pointLShadows.frag
+../resources/shaders/VertFragFiles/pointLShadows.vert
+../resources/shaders/VertFragFiles/pointLShadows.frag
