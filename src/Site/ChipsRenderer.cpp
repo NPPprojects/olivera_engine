@@ -326,7 +326,7 @@ void ChipsRenderer::drawSigns()
 void ChipsRenderer::addSigns()
 {
   float time = table.lock()->getSweepTime();
-  if (table.lock()->getIsCounted() == false && time < 0.0f)
+  if (!table.lock()->getIsCounted() && time < 0.0f)
   {
     return;
   }

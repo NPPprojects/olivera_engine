@@ -64,7 +64,7 @@ void ChipsInput::onTick()
   int x, y;
   bool isDown = (SDL_GetMouseState(&x, &y) & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0;
   glm::vec2 place = glm::vec2((float)x / core.lock()->getScreenWidth() * 2.0f - 1.0f, 1.0f - (float)y / core.lock()->getScreenHeight() * 2.0f);
-  if (isDown == true && isPressed == false)
+  if (isDown == true && !isPressed)
   {
     table.lock()->press(place);
   }

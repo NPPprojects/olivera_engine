@@ -42,7 +42,7 @@ void WizardCamera::onTick()
   time += deltaTime;
 
   glm::vec2 wanted = glm::vec2(0.0f);
-  if (isCalm == false && core.lock()->getMouse()->getMouseState() == true)
+  if (!isCalm && core.lock()->getMouse()->getMouseState() == true)
   {
     wanted.x = glm::clamp((float)core.lock()->getMouse()->getXCoordinate() / core.lock()->getScreenWidth() - 0.5f, -0.5f, 0.5f) * 1.5f;
     wanted.y = glm::clamp(0.5f - (float)core.lock()->getMouse()->getYCoordinate() / core.lock()->getScreenHeight(), -0.5f, 0.5f) * 0.5f;

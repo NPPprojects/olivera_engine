@@ -103,7 +103,7 @@ float ChipsView::findMark(ChipsPhysics &_physics, int _chip, glm::vec3 &_mark)
       isSeen = !_physics.isHidden(eye, point + chip.axis * (j * ChipsPhysics::HEIGHT * 0.22f), _chip);
     }
     run++;
-    if (isSeen == false)
+    if (!isSeen)
     {
       run = 0;
     }

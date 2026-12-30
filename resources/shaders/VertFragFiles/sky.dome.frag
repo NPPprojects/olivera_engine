@@ -50,7 +50,7 @@ float glow(float longitude, float latitude)
 {
     float across = latitude / radians(52.0) + 0.5;
     float seen = textureLod(galaxy, vec2(longitude / (2.0 * PI) + 0.5, across), 0.0).r * 1.8;
-    return seen * smoothstep(0.0, 0.06, across) * smoothstep(1.0, 0.94, across) * milk;
+    return seen * smoothstep(0.0, 0.06, across) * (1.0 - smoothstep(0.94, 1.0, across)) * milk;
 }
 
 // How light the air is, that many degrees up

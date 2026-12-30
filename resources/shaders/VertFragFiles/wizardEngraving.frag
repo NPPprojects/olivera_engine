@@ -239,7 +239,7 @@ void main()
     }
     else if(material == 7.0)
     {
-        shade += (noise(vec2(FragPos.x * 0.9, FragPos.z * 1.6)) - 0.5) * 0.42 + 0.10 * smoothstep(-10.0, -28.0, FragPos.z);
+        shade += (noise(vec2(FragPos.x * 0.9, FragPos.z * 1.6)) - 0.5) * 0.42 + 0.10 * (1.0 - smoothstep(-28.0, -10.0, FragPos.z));
         gap = 3.0;
         crossing = 0.86;
     }

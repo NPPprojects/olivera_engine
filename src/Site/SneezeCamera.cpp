@@ -167,9 +167,9 @@ float SneezeCamera::getWidth()
 {
   if (getIsSmall() == true)
   {
-    return pageSize.x - 68.0f;
+    return std::max(pageSize.x - 68.0f, 1.0f);
   }
-  return pageSize.x - 91.0f;
+  return std::max(pageSize.x - 91.0f, 1.0f);
 }
 
 //From the lowest line in front to the highest in the back

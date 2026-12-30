@@ -100,7 +100,7 @@ void ChipsTable::onTick()
 
   step(deltaTime);
 
-  if (isCounting == false)
+  if (!isCounting)
   {
     return;
   }
@@ -113,7 +113,7 @@ void ChipsTable::onTick()
     {
       physics.stop();
     }
-    if (physics.getIsStill() == false || camera.lock()->getIsStill() == false)
+    if (!physics.getIsStill() || !camera.lock()->getIsStill())
     {
       return;
     }
@@ -165,7 +165,7 @@ bool ChipsTable::isOnChip(glm::vec2 _place)
 {
   float distance = 0.0f;
   ChipsView view = camera.lock()->getView();
-  return isCounting == false && physics.findChip(view.getEye(), view.getRay(_place), distance) >= 0;
+  return !isCounting && physics.findChip(view.getEye(), view.getRay(_place), distance) >= 0;
 }
 
 bool ChipsTable::press(glm::vec2 _place)
@@ -219,7 +219,7 @@ void ChipsTable::release()
 
 void ChipsTable::knock()
 {
-  if (isCounting == false && isDealing == false)
+  if (!isCounting && !isDealing)
   {
     physics.knock(13.0f);
   }
@@ -227,12 +227,12 @@ void ChipsTable::knock()
 
 bool ChipsTable::getIsStill()
 {
-  return isDealing == false && isCounting == false && isGrabbing == false && physics.getIsStill() == true && camera.lock()->getIsStill() == true;
+  return !isDealing && !isCounting && !isGrabbing && physics.getIsStill() == true && camera.lock()->getIsStill() == true;
 }
 
 int ChipsTable::getTotal()
 {
-  if (isCounted == false)
+  if (!isCounted)
   {
     return -1;
   }

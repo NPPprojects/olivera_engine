@@ -261,6 +261,8 @@ if(EMSCRIPTEN)
     resources/shaders/VertFragFiles/picture* resources/shaders/VertFragFiles/model* resources/shaders/VertFragFiles/dune* resources/shaders/VertFragFiles/sky.* resources/shaders/VertFragFiles/chips* resources/shaders/VertFragFiles/wizard* resources/shaders/VertFragFiles/maze* resources/shaders/VertFragFiles/sneeze*
     resources/objects/Gym/Gym.obj resources/objects/Site/* resources/textures/Site/* resources/objects/postProcessingSquare.data resources/textures/characters.png
   )
+  # Only shown by the desktop build, a page brings its own model
+  list(FILTER SITE_FILES EXCLUDE REGEX modelNut)
   foreach(FILE ${SITE_FILES})
     target_link_options(Site PRIVATE "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
     set_property(TARGET Site APPEND PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/resources/${FILE})

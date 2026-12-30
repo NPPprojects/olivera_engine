@@ -13,7 +13,7 @@ void WizardLayout::setSize(float _width, float _height)
   isTall = width < 620.0f;
   //A phone shows all of the figure, smaller
   size = glm::clamp(width * 0.00164f, 0.46f, 0.66f);
-  if (isTall == false)
+  if (!isTall)
   {
     size = glm::clamp(width / 1000.0f, 0.74f, 1.0f);
   }

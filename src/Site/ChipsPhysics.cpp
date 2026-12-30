@@ -144,7 +144,7 @@ void ChipsPhysics::touchRail(int _chip)
   {
     chip.isInside = true;
   }
-  if (away < 0.9f || chip.isInside == false)
+  if (away < 0.9f || !chip.isInside)
   {
     return;
   }

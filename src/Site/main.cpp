@@ -27,6 +27,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE void resumeScene()
 {
   emscripten_resume_main_loop();
 }
+
+//SDL only lets go of the keys when the whole window loses the focus, and not when another part of the page gets it
+extern "C" EMSCRIPTEN_KEEPALIVE void letGoOfKeys()
+{
+  SDL_ResetKeyboard();
+}
 #endif
 
 //The first argument is the name of the scene

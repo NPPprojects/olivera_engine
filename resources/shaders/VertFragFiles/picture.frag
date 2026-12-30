@@ -865,7 +865,7 @@ bool monitor(vec3 C, vec3 r, out Px o){
 // What it throws on the room: a glow on the wall behind it, and its colours on the desk
 float spill(vec3 P, vec3 n){
   vec3 q = toMonitor(vec3(P.x, P.y - Y0, -P.z)); vec2 e = max(abs(q.xy) - MONB, 0.0);
-  float back = 1.15*exp(-length(e)*3.4)*smoothstep(0.55, -0.10, q.z)*(0.35 + 0.65*abs(n.z));
+  float back = 1.15*exp(-length(e)*3.4)*(1.0 - smoothstep(-0.10, 0.55, q.z))*(0.35 + 0.65*abs(n.z));
   vec3 l = vec3(-e*sign(q.xy), -q.z); float d2 = dot(l, l) + 0.02;
   vec3 m = vec3(n.x, n.y, -n.z); m.xz = mat2(0.955336, 0.295520, -0.295520, 0.955336)*m.xz;
   float front = max(q.z, 0.0)/sqrt(d2)*max(dot(m, l + vec3(0.0, 0.10, 0.0)), 0.0)/sqrt(d2)/(1.0 + 2.2*d2);
@@ -948,7 +948,7 @@ Px nightAround(vec3 P, vec3 n, vec3 r, float t, vec2 w, float outline){
     float f = rectNorm(w)/S; vec2 e = vec2(w.x > 0.0 ? w.x/VMAX.x : w.x/VMIN.x, w.y > 0.0 ? w.y/VMAX.y : w.y/VMIN.y);
     bool side = e.x > e.y; float ext = side ? abs(w.x > 0.0 ? VMAX.x : VMIN.x) : abs(w.y > 0.0 ? VMAX.y : VMIN.y), dW = (f - 1.0)*S*ext;
     if (dW < 0.062){
-      float m = dW/0.062, up = side ? 0.42*smoothstep(0.35, -0.25, w.y) + 0.10 : (w.y > 0.0 ? 0.12 : 0.62);
+      float m = dW/0.062, up = side ? 0.42*(1.0 - smoothstep(-0.25, 0.35, w.y)) + 0.10 : (w.y > 0.0 ? 0.12 : 0.62);
       float T = m < 0.30 ? 0.0 : (m < 0.40 ? 0.35 + 0.5*up : (m < 0.74 ? up : (m < 0.86 ? 0.5*up + 0.08 : 0.03)));
       float ex = max(lineAt(abs(dW - 0.062*0.30), gPx, 1.2), lineAt(0.062 - dW, gPx, 1.4))*(0.35 + 0.6*up);
       o = glowing(T, up*0.8, 0.16, dW*W, gPx*W, (side ? w.y : w.x)*W, gPx*W, ex, NIGHT);
@@ -958,7 +958,7 @@ Px nightAround(vec3 P, vec3 n, vec3 r, float t, vec2 w, float outline){
   if (n.y > 0.5){                                             // sand, rippled by the wind
     vec2 f = p.xz - FIRE.xz; float d2 = dot(f, f), gz = rate(vec3(0,0,1), n, r, t);
     float c = p.z + 0.075*sin(p.x*2.3 + 0.8) + 0.045*sin(p.x*5.1 + p.z*1.7) + 0.02*sin(p.x*11.0 + p.z*4.0), v = c/0.105;
-    float rip = mix(0.5, 0.5 + 0.5*sin(v*2.0*PI), smoothstep(0.55, 0.15, gz/0.105));
+    float rip = mix(0.5, 0.5 + 0.5*sin(v*2.0*PI), (1.0 - smoothstep(0.15, 0.55, gz/0.105)));
     float warm = flicker()*0.95/(1.0 + 2.1*d2)*(0.30 + 0.85*rip)*shadeAt(P, n).y, cool = 0.035 + 0.05*rip;
     o = glowing(min(warm + cool, 0.92), warm, cool, c + wob*0.6, gz*1.05, dot(p.xz, vec2(0.8, 0.6)), rate(vec3(0.8,0,0.6), n, r, t), 0.0, mix(NIGHT, EARTH, clamp(warm*2.0, 0.0, 1.0)));
   } else {
@@ -995,7 +995,7 @@ void light(vec2 w, float solid, bool inside, inout vec3 col, inout float tone){
   if (gT > t){
     vec2 v = vec2(abs(q.x) - LENS.x, q.y*1.04); float a = clamp(0.5 - (length(v) - 0.250)/g, 0.0, 1.0)*solid;
     if (a > 0.0){
-      float z = v.x*s*0.62 + v.y*0.785, band = smoothstep(0.030, 0.045, z)*smoothstep(0.135, 0.12, z) + smoothstep(0.150, 0.160, z)*smoothstep(0.185, 0.175, z);
+      float z = v.x*s*0.62 + v.y*0.785, band = smoothstep(0.030, 0.045, z)*(1.0 - smoothstep(0.12, 0.135, z)) + smoothstep(0.150, 0.160, z)*(1.0 - smoothstep(0.175, 0.185, z));
       float h = hatch(v.y*0.62 - v.x*s*0.785, g, 0.42)*band;
       col = mix(col, ICE*0.92, a*(0.12 + 0.12*smoothstep(-0.2, 0.25, v.y) + 0.42*h)); tone = mix(tone, 0.2, a*(0.10 + 0.25*band));
     }
@@ -1007,7 +1007,7 @@ void light(vec2 w, float solid, bool inside, inout vec3 col, inout float tone){
     if (abs(f.x) < 0.16 && f.y > -0.04 && f.y < 0.46){
       float y = f.y/0.40, sway = (noise(vec2(y*2.4 - uT*1.7, 2.0)) - 0.5)*0.13*max(y, 0.0) + 0.018*sin(y*7.0 - uT*2.6)*max(y, 0.0);
       float x = abs(f.x - sway), wd = 0.088*sqrt(clamp(y*3.2 + 0.18, 0.0, 1.0))*pow(clamp(1.0 - y, 0.0, 1.0), 0.85);
-      float in_ = clamp(0.5 + (wd - x)/g2*0.8, 0.0, 1.0)*step(y, 1.0), core = clamp(1.0 - x/max(wd, 1e-4), 0.0, 1.0)*smoothstep(1.0, 0.35, y);
+      float in_ = clamp(0.5 + (wd - x)/g2*0.8, 0.0, 1.0)*step(y, 1.0), core = clamp(1.0 - x/max(wd, 1e-4), 0.0, 1.0)*(1.0 - smoothstep(0.35, 1.0, y));
       vec3 fc = mix(EMBER, vec3(1.0, 0.93, 0.72), smoothstep(0.10, 0.62, core));
       fc = mix(fc, vec3(0.48, 0.21, 0.05), hatch(x/0.088 + 0.55*y, g2/0.088, 0.40*(1.0 - smoothstep(0.05, 0.60, core))));
       col = mix(col, fc, in_); tone = mix(tone, 0.0, in_);
@@ -1274,7 +1274,7 @@ void main(){
   }
   if (uHole.z > 0.0){
     float lip = smoothstep(torn + 0.7, torn - 0.7, hr + 1.6*grain);         // where the sheet tore, its white core shows
-    col = mix(col, paper*(1.045 + 0.05*grain - 0.10*smoothstep(1.6, 0.0, hr)), lip);
+    col = mix(col, paper*(1.045 + 0.05*grain - 0.10*(1.0 - smoothstep(0.0, 1.6, hr))), lip);
     al = clamp(hr + 0.5, 0.0, 1.0);
   }
   outColor = vec4(col*al, al);

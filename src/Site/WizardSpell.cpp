@@ -96,7 +96,7 @@ void WizardSpell::move(glm::vec2 _point)
 
 void WizardSpell::lift()
 {
-  if (isDrawing == false)
+  if (!isDrawing)
   {
     return;
   }
@@ -194,6 +194,7 @@ void WizardSpell::onTick()
     if (state == TRACING)
     {
       setState(READY);
+      tell(AGAIN);
     }
   }
 
@@ -206,7 +207,7 @@ void WizardSpell::onTick()
   //Without a page around it, the mouse and the space bar do the same
   int x, y;
   bool isDown = (SDL_GetMouseState(&x, &y) & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0;
-  if (isDown == true && wasDown == false)
+  if (isDown == true && !wasDown)
   {
     press(glm::vec2(x, y));
   }
@@ -214,7 +215,7 @@ void WizardSpell::onTick()
   {
     move(glm::vec2(x, y));
   }
-  if (isDown == false && wasDown == true)
+  if (!isDown && wasDown == true)
   {
     lift();
   }
@@ -324,7 +325,7 @@ void WizardSpell::updateLight()
     lightStrength = 0.45f + 0.9f * since / GATHER;
     lightReach = (90.0f + since / GATHER * 90.0f) * size;
   }
-  if (state == FLYING && getIsCalm() == false)
+  if (state == FLYING && !getIsCalm())
   {
     float share = std::pow(glm::clamp(since / FLIGHT, 0.0f, 1.0f), 1.15f);
     lightPlace = getFlight(share);
@@ -385,7 +386,7 @@ void WizardSpell::updateDisplay()
     }
     small = WizardRune::spread(small, 44);
     int now = 0;
-    if (getIsCalm() == false)
+    if (!getIsCalm())
     {
       now = std::min((int)std::floor(time * 14.0f) % 56, 43);
     }

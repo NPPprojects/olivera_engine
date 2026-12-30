@@ -37,7 +37,7 @@ void WizardFire::onDisplay()
   drawEmber(layout->orb, 12.5f * layout->size, magic->getCharge(), time);
   finish(false);
 
-  if (magic->getState() == WizardSpell::FLYING && isCalm == false)
+  if (magic->getState() == WizardSpell::FLYING && !isCalm)
   {
     float share = glm::clamp(since / WizardSpell::FLIGHT, 0.0f, 1.0f);
     float radius = 27.0f * layout->size;
@@ -462,7 +462,7 @@ void WizardFire::drawFlare(glm::vec2 _center, float _radius, int _count, float _
 
     //Strokes inside the flame
     int lines = 0;
-    if (_isBare == false)
+    if (!_isBare)
     {
       if (_radius > 34.0f)
       {

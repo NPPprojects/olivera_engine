@@ -306,6 +306,13 @@ double PicturePainter::setScissor(std::vector<glm::dvec2> _corners)
 void PicturePainter::drawMonitor()
 {
   isMonitorOld = false;
+  if (!still->getIsComplete())
+  {
+    //No still picture on this device, see drawStill
+    drawMoving(1.0f);
+    return;
+  }
+
   still->bind();
   for (int depth = -1; depth < 2; depth++)
   {

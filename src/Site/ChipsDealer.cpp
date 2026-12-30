@@ -48,7 +48,7 @@ bool ChipsDealer::work(float _time)
 
 bool ChipsDealer::tryOut()
 {
-  if (isFalling == false)
+  if (!isFalling)
   {
     //Most bad plans show before anything falls
     if (!plan())
@@ -391,7 +391,7 @@ std::vector<std::vector<int>> ChipsDealer::findStacks(ChipsPhysics &_physics)
       glm::vec3 between = all[j].position - all[i].position;
       float up = std::abs(glm::dot(between, all[i].axis));
       bool isNext = between.y > 0.0f && up > ChipsPhysics::HEIGHT * 0.8f && up < ChipsPhysics::HEIGHT * 1.2f && glm::dot(between, between) - up * up < 0.36f;
-      if (isNext == true && above.at(i) < 0 && isOnTop.at(j) == false && std::abs(glm::dot(all[i].axis, all[j].axis)) > 0.995f)
+      if (isNext == true && above.at(i) < 0 && !isOnTop.at(j) && std::abs(glm::dot(all[i].axis, all[j].axis)) > 0.995f)
       {
         above.at(i) = j;
         isOnTop.at(j) = true;
