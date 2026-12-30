@@ -1,4 +1,5 @@
 #include <memory>
+#include <vector>
 #include "Component.h"
 
 
@@ -11,6 +12,8 @@ namespace olivera
   class VertexArray;
 
   class CurrentCamera;
+
+  class Texture;
   
   /***********************************************************************
   @brief Post-Processing enabled by creating a 2D texture and outpitting 
@@ -67,6 +70,16 @@ namespace olivera
       ******************************************************************/
       void useViewport(int _windowWidth, int _windowHeight);
 
+      /*******************************************************************
+      @brief Add a texture for the shader to use next to the picture
+
+      *The picture is on texture unit 0, the first of these on unit 1
+
+      @param std::shared_ptr<Texture> texture
+
+      ********************************************************************/
+      void addTexture(std::shared_ptr<Texture> _texture);
+
     /*********************
     @brief Getter for FBO
     **********************/
@@ -97,6 +110,7 @@ namespace olivera
       int height;                                                                                              //!<Height of Framebuffer
 
 
+      std::vector<std::weak_ptr<Texture>> textures;                                          //!<Textures that the shader uses next to the picture
       std::weak_ptr<VertexArray> rectangleMesh;                                                     //!<Weak pointer to framebuffer mesh
       std::weak_ptr<ShaderProgram> shader;                                                            //!<Weak pointer to shader program
       std::weak_ptr<Core> core;                                                                                 //!<Weak pointer to core

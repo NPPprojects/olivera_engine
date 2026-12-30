@@ -5,9 +5,6 @@
 #include <algorithm>
 #include <cmath>
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten/html5.h>
-#endif
 
 void RoomWithin::onInitialise(std::string _model, std::string _shader, std::string _outlineShader, std::shared_ptr<olivera::Entity> _light)
 {
@@ -24,15 +21,12 @@ void RoomWithin::onInitialise(std::string _model, std::string _shader, std::stri
 
 void RoomWithin::onTick()
 {
-  isTerminal = true;
+  isText = true;
 }
 
 void RoomWithin::onDisplay()
 {
-  float pixelRatio = 1.0f;
-#ifdef __EMSCRIPTEN__
-  pixelRatio = std::min(emscripten_get_device_pixel_ratio(), 2.0);
-#endif
+  float pixelRatio = core.lock()->getPixelRatio();
 
   shader.lock()->useShader();
   shader.lock()->setVec3("lightPos", light.lock()->getComponent<olivera::Transform>()->getPosition());
@@ -40,12 +34,12 @@ void RoomWithin::onDisplay()
   shader.lock()->setVec3("viewPos", glm::vec3(0.0f, 0.0f, 5.0f)); // pictures don't change when you walk past them
   shader.lock()->setFloat("far_plane", core.lock()->getShadowFBO()->getFarPlane());
   shader.lock()->setFloat("pixelRatio", pixelRatio);
-  shader.lock()->setBool("isTerminal", isTerminal);
+  shader.lock()->setBool("isPlain", isText);
 
   outlineShader.lock()->useShader();
   outlineShader.lock()->setVec2("lineSize", glm::vec2(2.4f * pixelRatio) / glm::vec2(core.lock()->getScreenWidth(), core.lock()->getScreenHeight()));
 
-  if (isTerminal == true)
+  if (isText == true)
   {
     outlineShader.lock()->setVec2("lineSize", glm::vec2(1.6f, 1.4f) / glm::vec2(core.lock()->getScreenWidth(), core.lock()->getScreenHeight()) * 6.0f * pixelRatio / 4.0f);
   }
@@ -66,7 +60,7 @@ void RoomWithin::onDisplay()
   drawOutlines(0.0f);
   shader.lock()->useShader();
   shader.lock()->setFloat("pictureSize", 0.0f);
-  isTerminal = false;
+  isText = false;
   shader.lock()->setVec3("viewPos", glm::vec3(glm::inverse(cameraContext.lock()->getView())[3]));
 }
 

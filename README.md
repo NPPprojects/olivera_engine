@@ -16,6 +16,7 @@ The engine follows an Entity Component System architecture and is designed to pr
 - Pre-written GLSL shaders for lighting and shadows
 - Support for custom shaders
 - Split-screen rendering with different post-processing effects per screen
+- Text screen: turns what a camera sees into text, on any scene
 - Box collision support
 - Doxygen-generated documentation
 
@@ -52,8 +53,8 @@ To build using git Bash and CMake for Visual Studio 2019:
 You need CMake, Ninja and Python 3.10 or newer. The first build also downloads Emscripten and Assimp into `tools`, about 2 GB.
 
 1. `tools/build_web.sh`
-2. `python3 -m http.server -d web 8000`
-3. Open http://localhost:8000/gym.html for the gym, or http://localhost:8000 for the room demo
+2. Open `web/gym.html` for the gym, it needs no server
+3. For the room demo: `python3 -m http.server -d web 8000`, then http://localhost:8000
 
 `python3 tools/make_gym.py` writes the gym's model again after you change it.
 

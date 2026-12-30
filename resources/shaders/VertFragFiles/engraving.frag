@@ -12,7 +12,7 @@ uniform float ambientLight;
 uniform vec3 viewPos;
 uniform float pictureSize;
 uniform float pixelRatio;
-uniform bool isTerminal;    // brightness only, for the terminal to turn into characters
+uniform bool isPlain;       // brightness without the lines, for the text screen
 
 const float WALL = 2.0;     // half the room's width
 const float FLOOR = -1.28;
@@ -164,7 +164,7 @@ void main()
                 {
                     if(pictureSize == 0.0 || pictureSize > 0.005)
                         discard;
-                    FragColor = isTerminal ? vec4(0.2, 0.0, 0.0, 1.0) : vec4(0.45, 0.445, 0.43, 1.0);
+                    FragColor = isPlain ? vec4(0.2, 0.2, 0.2, 1.0) : vec4(0.45, 0.445, 0.43, 1.0);
                     return;
                 }
                 if(outside < 0.062)
@@ -210,11 +210,11 @@ void main()
             along = material < 3.5 ? normalize(vec3(0.10, 1.0, 0.15)) : normalize(vec3(0.8, 0.6, 0.0));
     }
 
-    if(isTerminal)
+    if(isPlain)
     {
         // things stand out from the walls, which matters more here than what they are made of
         float bright = material < 0.5 ? light * albedo * 0.70 : 0.12 + light * max(albedo, 0.70) * 0.95;
-        FragColor = vec4(clamp(bright, 0.0, 1.0), material < 0.5 ? 0.0 : 1.0, 0.0, 1.0);
+        FragColor = vec4(vec3(clamp(bright, 0.0, 1.0)), 1.0);
         return;
     }
 

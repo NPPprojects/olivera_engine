@@ -13,9 +13,9 @@ void GymCamera::onInitialise(std::shared_ptr<GymLamp> _lamp)
 {
   lamp = _lamp;
   core = getCore();
-  //The terminal comes first: it draws into a framebuffer, and the window is cleared after that
-  terminalContext = std::make_shared<olivera::CurrentCamera>();
-  core.lock()->getCameraList()->addCamera(terminalContext);
+  //The text screen comes first: it draws into a framebuffer, and the window is cleared after that
+  textContext = std::make_shared<olivera::CurrentCamera>();
+  core.lock()->getCameraList()->addCamera(textContext);
   cameraContext = std::make_shared<olivera::CurrentCamera>();
   core.lock()->getCameraList()->addCamera(cameraContext);
   transform = getEntity()->getComponent<olivera::Transform>();
@@ -209,13 +209,13 @@ void GymCamera::onTick()
   view = glm::rotate(view, -yaw * lookAmount, glm::vec3(0.0f, 1.0f, 0.0f));
   cameraContext->setView(glm::translate(view, -position));
 
-  terminalContext->setProjection(cameraContext->getProjection());
-  terminalContext->setView(cameraContext->getView());
+  textContext->setProjection(cameraContext->getProjection());
+  textContext->setView(cameraContext->getView());
 }
 
-std::shared_ptr<olivera::CurrentCamera> GymCamera::getTerminalContext()
+std::shared_ptr<olivera::CurrentCamera> GymCamera::getTextContext()
 {
-  return terminalContext;
+  return textContext;
 }
 
 std::shared_ptr<olivera::CurrentCamera> GymCamera::getCurrentContext()

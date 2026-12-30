@@ -14,7 +14,7 @@ public:
 
   std::shared_ptr<olivera::CurrentCamera> getCurrentContext();
 
-  std::shared_ptr<olivera::CurrentCamera> getTerminalContext();
+  std::shared_ptr<olivera::CurrentCamera> getTextContext();
 
   //Distance from which the picture on the wall looks exactly like the room does from the start
   static const float DISTANCE;
@@ -41,7 +41,7 @@ private:
 
   std::weak_ptr<olivera::Core> core;
   std::shared_ptr<olivera::CurrentCamera> cameraContext;
-  std::shared_ptr<olivera::CurrentCamera> terminalContext;
+  std::shared_ptr<olivera::CurrentCamera> textContext;
   std::weak_ptr<olivera::Transform> transform;
   std::weak_ptr<GymLamp> lamp;
 

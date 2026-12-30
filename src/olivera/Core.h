@@ -5,6 +5,8 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 
+#include <glm/glm.hpp>
+
 #include <memory>
 #include <vector>
 
@@ -143,6 +145,25 @@ namespace olivera
 
       *****************************************************/
         void fillWindow();
+
+      /*****************************************************************
+      @brief Get the part of the window that the picture takes up
+
+      *All of it, unless the window has another shape than the game
+      asked for
+
+      @return x, y, width and height, in pixels of the window
+
+      ******************************************************************/
+        glm::vec4 getPictureArea();
+
+      /*****************************************************************
+      @brief Get how many pixels of the window fit in one of the screen
+
+      @return 1, or up to 2 in a browser on a sharp screen
+
+      ******************************************************************/
+        float getPixelRatio();
 
       /***********************************************
       @brief Get the screen width the game asked for.

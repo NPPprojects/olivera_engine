@@ -26,4 +26,5 @@
 #include "Shadows.h"
 #include "Skybox.h"
 #include "Scene.h"
+#include "TextScreen.h"
 #endif

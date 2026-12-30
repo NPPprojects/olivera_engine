@@ -4,6 +4,7 @@
 #include "ResourceManager.h"
 #include "CurrentCamera.h"
 #include "Core.h"
+#include "Texture.h"
 
 namespace olivera 
 {
@@ -53,6 +54,11 @@ namespace olivera
     shader.lock()->useShader();
 
     glBindVertexArray(rectangleMesh.lock()->getVAO());
+    for (int i = 0; i < textures.size(); i++)
+    {
+      glActiveTexture(GL_TEXTURE0 + 1 + i);
+      glBindTexture(GL_TEXTURE_2D, textures.at(i).lock()->getId());
+    }
     // the last entity can leave another texture unit active
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
@@ -116,6 +122,11 @@ namespace olivera
     {
       glViewport(0, 0, _windowWidth, _windowHeight);
     }
+  }
+
+  void PostProcessing::addTexture(std::shared_ptr<Texture> _texture)
+  {
+    textures.push_back(_texture);
   }
 
   int PostProcessing::getFBO()

@@ -283,10 +283,9 @@ namespace olivera
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     //The window isn't always the size the game asked for, so fit the picture inside it
-    int actualWidth, actualHeight;
-    SDL_GL_GetDrawableSize(window, &actualWidth, &actualHeight);
-    float scale = std::min((float)actualWidth / windowWidth, (float)actualHeight / windowHeight);
-    glm::vec2 border = glm::vec2(actualWidth - windowWidth * scale, actualHeight - windowHeight * scale) / 2.0f;
+    glm::vec4 area = getPictureArea();
+    float scale = area.z / windowWidth;
+    glm::vec2 border = glm::vec2(area.x, area.y);
 
     //Set smaller viewports to which to draw each camera's output
     for (int i = 0; i < cameraContext->getCameraList().size(); i++)
@@ -343,7 +342,7 @@ namespace olivera
     //The page decides the size of the canvas, in pixels that can be bigger than those of the screen
     double pageWidth, pageHeight;
     emscripten_get_element_css_size("#canvas", &pageWidth, &pageHeight);
-    double pixelRatio = std::min(emscripten_get_device_pixel_ratio(), 2.0);
+    float pixelRatio = getPixelRatio();
     int width = std::round(pageWidth * pixelRatio);
     int height = std::round(pageHeight * pixelRatio);
 
@@ -355,6 +354,23 @@ namespace olivera
     }
 #endif
     SDL_GL_GetDrawableSize(window, &windowWidth, &windowHeight);
+  }
+
+  glm::vec4 Core::getPictureArea()
+  {
+    int actualWidth, actualHeight;
+    SDL_GL_GetDrawableSize(window, &actualWidth, &actualHeight);
+    float scale = std::min((float)actualWidth / windowWidth, (float)actualHeight / windowHeight);
+    return glm::vec4((actualWidth - windowWidth * scale) / 2.0f, (actualHeight - windowHeight * scale) / 2.0f, windowWidth * scale, windowHeight * scale);
+  }
+
+  float Core::getPixelRatio()
+  {
+#ifdef __EMSCRIPTEN__
+    return std::min(emscripten_get_device_pixel_ratio(), 2.0);
+#else
+    return 1.0f;
+#endif
   }
 
   int Core::getScreenWidth()

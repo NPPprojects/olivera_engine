@@ -164,6 +164,9 @@ src/olivera/Skybox.cpp
 
 src/olivera/Loader.h
 src/olivera/Loader.cpp
+
+src/olivera/TextScreen.h
+src/olivera/TextScreen.cpp
 )
 
 
@@ -224,8 +227,8 @@ src/Gym/GymCamera.cpp
 src/Gym/GymLamp.h
 src/Gym/GymLamp.cpp
 
-src/Gym/Terminal.h
-src/Gym/Terminal.cpp
+src/Gym/DividerInputManager.h
+src/Gym/DividerInputManager.cpp
 
 src/Gym/RoomWithin.h
 src/Gym/RoomWithin.cpp
@@ -246,11 +249,11 @@ if(EMSCRIPTEN)
     )
   endforeach()
 
-  foreach(FILE DepthShader.txt engravingShader.txt outlineShader.txt terminalShader.txt VertFragFiles/pointLShadowsDepth.vert VertFragFiles/pointLShadowsDepth.frag VertFragFiles/engraving.vert VertFragFiles/engraving.frag VertFragFiles/outline.vert VertFragFiles/outline.frag VertFragFiles/terminal.frag VertFragFiles/framebufferScreen.vert)
-    target_link_options(Gym PRIVATE "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources/shaders/${FILE}@/resources/shaders/${FILE}")
+  foreach(FILE DepthShader.txt engravingShader.txt outlineShader.txt textScreenShader.txt VertFragFiles/pointLShadowsDepth.vert VertFragFiles/pointLShadowsDepth.frag VertFragFiles/engraving.vert VertFragFiles/engraving.frag VertFragFiles/outline.vert VertFragFiles/outline.frag VertFragFiles/textScreen.frag VertFragFiles/framebufferScreen.vert)
+    target_link_options(Gym PRIVATE "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/resources/shaders/${FILE}@/resources/shaders/${FILE}")
   endforeach()
   foreach(FILE objects/Gym/Gym.obj objects/postProcessingSquare.data textures/characters.png)
-    target_link_options(Gym PRIVATE "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
+    target_link_options(Gym PRIVATE "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
   endforeach()
 
   # Only the files that the room uses
@@ -265,6 +268,9 @@ if(EMSCRIPTEN)
   foreach(FILE ${WEB_FILES})
     target_link_options(TestScreen PRIVATE "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
   endforeach()
+
+  # One file, that also runs without a server
+  target_link_options(Gym PRIVATE -sSINGLE_FILE=1)
 endif()
 
 if(MSVC)

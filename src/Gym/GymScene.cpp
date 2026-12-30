@@ -1,8 +1,8 @@
 #include "GymScene.h"
+#include "DividerInputManager.h"
 #include "GymCamera.h"
 #include "GymLamp.h"
 #include "RoomWithin.h"
-#include "Terminal.h"
 
 void GymScene::sceneSetup()
 {
@@ -14,7 +14,7 @@ void GymScene::sceneSetup()
 
   engine->getResources()->create<olivera::ShaderProgram>(std::string("engravingShader"), std::string("../resources/shaders/engravingShader.txt"));
   engine->getResources()->create<olivera::ShaderProgram>(std::string("outlineShader"), std::string("../resources/shaders/outlineShader.txt"));
-  engine->getResources()->create<olivera::ShaderProgram>(std::string("terminalShader"), std::string("../resources/shaders/terminalShader.txt"));
+  engine->getResources()->create<olivera::ShaderProgram>(std::string("textScreenShader"), std::string("../resources/shaders/textScreenShader.txt"));
   engine->getResources()->create<olivera::ShaderProgram>(std::string("depthShader"), std::string("../resources/shaders/DepthShader.txt"));
 
   /**********************************************************SHADER RESOURCES*************************************************************************/
@@ -43,12 +43,14 @@ void GymScene::sceneSetup()
   std::shared_ptr<olivera::Transform> cameraTransform = cameraEntity->addComponent<olivera::Transform>();
   std::shared_ptr<GymCamera> cameraComponent = cameraEntity->addComponent<GymCamera>(lamp);
 
-  //Terminal
-  std::shared_ptr<olivera::Entity> terminalEntity = engine->addEntity();
-  cameraComponent->getTerminalContext()->setViewport(glm::vec4(0, 0, windowWidth, windowHeight));
-  cameraComponent->getTerminalContext()->setFrameBuffer(engine, "terminalShader", "PostProcessingSquare");
-  std::shared_ptr<Terminal> terminal = terminalEntity->addComponent<Terminal>(cameraComponent->getTerminalContext(), "terminalShader", "characters");
-  Terminal::current = terminal;
+  //Text Screen
+  std::shared_ptr<olivera::Entity> textEntity = engine->addEntity();
+  cameraComponent->getTextContext()->setViewport(glm::vec4(0, 0, windowWidth, windowHeight));
+  cameraComponent->getTextContext()->setFrameBuffer(engine, "textScreenShader", "PostProcessingSquare");
+  std::shared_ptr<olivera::TextScreen> textScreen = textEntity->addComponent<olivera::TextScreen>(cameraComponent->getTextContext(), "textScreenShader", "characters");
+  std::shared_ptr<DividerInputManager> dividerInput = textEntity->addComponent<DividerInputManager>(textScreen);
+  textScreen->setColors(glm::vec3(29, 32, 33) / 255.0f, glm::vec3(89, 89, 89) / 255.0f, glm::vec3(235, 219, 178) / 255.0f, glm::vec3(236, 160, 93) / 255.0f);
+  textScreen->setDivider(0.6f);
 
   //Gym
   std::shared_ptr<olivera::Entity> gym = engine->addEntity();

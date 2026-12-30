@@ -18,8 +18,8 @@ private:
   //How many times the room hangs inside itself before it is too small to see
   const int DEPTH = 5;
 
-  //The terminal draws first, then the picture
-  bool isTerminal;
+  //The text screen draws first, then the picture
+  bool isText;
 
   std::weak_ptr<olivera::Core> core;
   std::weak_ptr<olivera::CurrentCamera> cameraContext;
