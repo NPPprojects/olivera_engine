@@ -1,0 +1,2 @@
+../resources/shaders/VertFragFiles/mazeSolid.vert
+../resources/shaders/VertFragFiles/mazeSolid.frag

@@ -47,6 +47,14 @@ namespace olivera
         ALuint getId();
 
     private:
+      /************************************************************************
+      @brief Start the audio, unless an earlier sound did
+
+      *A scene without sounds has none, in a browser it would keep running even
+      while the scene is paused
+      ************************************************************************/
+        static void openDevice();
+
     /*************************************************************************************************/
       
       ALuint id;                                                             //!< ID to refrence sound

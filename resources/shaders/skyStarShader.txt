@@ -1,0 +1,2 @@
+../resources/shaders/VertFragFiles/sky.star.vert
+../resources/shaders/VertFragFiles/sky.star.frag

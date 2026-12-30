@@ -263,6 +263,7 @@ if(EMSCRIPTEN)
   )
   foreach(FILE ${SITE_FILES})
     target_link_options(Site PRIVATE "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
+    set_property(TARGET Site APPEND PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/resources/${FILE})
   endforeach()
 
   # Only the files that the room uses

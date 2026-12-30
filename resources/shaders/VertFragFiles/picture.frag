@@ -5,6 +5,8 @@ precision highp int;
 // One picture, seven rooms. Every room has the next room hanging on its far wall,
 // and the last has the first. Each pixel works out which room it is in, then
 // looks into that room with a ray and draws what it finds as engraved lines.
+// Two things have colours of their own: the big monitor in the control room, which
+// shows a real desktop, and the Journey room, a night drawn in pale lines on dark.
 
 uniform vec2  uRes;    // canvas size in device pixels
 uniform vec4  uPlate;  // the picture on the sheet: centre x, y and half width, half height, in device pixels
@@ -24,6 +26,8 @@ uniform float uTone;   // 1 = plain tones for the ASCII copy, 0 = engraved
 uniform float uLine;   // line spacing in CSS pixels
 uniform float uBake;   // 1 while drawing the shadow sheet
 uniform sampler2D uShade; // shadows on walls, floor and ceiling: 7 rooms down, 5 surfaces across
+uniform sampler2D uDesk;  // the desktop on the big monitor, 1280 x 800 with mipmaps, uploaded without a flip: its first row is the top, at v = 0
+uniform float uDeskOn;    // 1 when there is a desktop, 0 shows a drawing of one
 
 out vec4 outColor;
 
@@ -44,8 +48,17 @@ const float Y1   = 1.62;            // ceiling
 const float ZM   = 3.00;            // how far from the far wall the shadow sheet reaches
 const float TILE = 448.0;           // size of one surface on the shadow sheet
 
+const vec3 PAPER = vec3(0.905, 0.900, 0.872), INK = vec3(0.075, 0.070, 0.062);
+const vec3 NIGHT = vec3(0.031, 0.039, 0.063), EARTH = vec3(0.114, 0.110, 0.106);        // the Journey room
+const vec3 PALE  = vec3(0.957, 0.925, 0.871), EMBER = vec3(0.878, 0.569, 0.184);
+const vec3 ICE   = vec3(0.690, 0.882, 1.000);
+const vec3 FIRE  = vec3(0.0, 0.27, 2.12);                                               // where its flame burns
+const vec3 LENS  = vec3(0.325, 0.77, 1.78);                                             // the middle of a lens
+
 int   gRoom;
 float gPx;                          // room units per device pixel
+vec3  gGround, gLine;               // what the last look() drew on, and with
+float gT;                           // how far away it was
 
 vec2 cmul(vec2 a, vec2 b){ return vec2(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
 vec2 cdiv(vec2 a, vec2 b){ return vec2(dot(a,b), a.y*b.x - a.x*b.y) / dot(b,b); }
@@ -361,41 +374,62 @@ vec2 mapWork(vec3 p){                 // a hen, a table of poker chips, and a ph
   return r;
 }
 
-// Screens in the control room: 0 left, 1 right above, 2 right below
+// Screens in the control room: 0 left above, 1 right above, 2 right below, 3 the big monitor.
+// The big one's place is also known to print.js, which puts the real desktop on top of it.
 vec3 toScreen(vec3 p, int i, out vec2 b){
   vec3 q;
-  if (i == 0){ b = vec2(0.66, 0.42); q = p - vec3(-1.44, 1.50, 0.98); q.xz = rot(-0.86)*q.xz; }
-  else if (i == 1){ b = vec2(0.52, 0.30); q = p - vec3(1.52, 1.98, 0.86); q.xz = rot(0.86)*q.xz; }
-  else { b = vec2(0.56, 0.33); q = p - vec3(1.45, 1.25, 1.02); q.xz = rot(0.80)*q.xz; }
+  if (i == 0){ b = vec2(0.36, 0.215); q = p - vec3(-1.54, 2.215, 0.86); q.xz = rot(0.42)*q.xz; }
+  else if (i == 1){ b = vec2(0.40, 0.250); q = p - vec3(1.56, 1.93, 0.86); q.xz = rot(-0.46)*q.xz; }
+  else { b = vec2(0.43, 0.270); q = p - vec3(1.53, 1.31, 0.98); q.xz = rot(-0.40)*q.xz; }
   return q;
 }
+const vec3 MON = vec3(-1.32, 1.47, 1.05); const vec2 MONB = vec2(0.68, 0.425);
+vec3 toMonitor(vec3 p){ vec3 q = p - MON; q.xz = mat2(0.955336, 0.295520, -0.295520, 0.955336)*q.xz; return q; }
 
 vec2 mapControl(vec3 p){
   vec2 r = vec2(1e3, 0.0);
-  for (int i = 0; i < 3; i++){
+  if (p.x < 0.0) add(r, 1.04 - p.x, 54.0);                    // everything on the other side is at least this far away
+  for (int i = p.x < 0.0 ? 0 : 1; i < (p.x < 0.0 ? 1 : 3); i++){
     vec2 b; vec3 q = toScreen(p, i, b);
-    add(r, sdRBox(q, vec3(b + 0.022, 0.026), 0.014), 54.0 + float(i));
-    if (i != 1) add(r, sdCaps(q, vec3(0.0, -b.y, -0.04), vec3(0.0, -b.y - 0.36, -0.06), 0.022), 12.0);
+    add(r, sdRBox(q, vec3(b + 0.018, 0.022), 0.012), 54.0 + float(i));
+    if (i == 2) add(r, min(sdCaps(q, vec3(0.0, -b.y, -0.04), vec3(0.0, -b.y - 0.26, -0.05), 0.022), sdBox(q - vec3(0.0, -0.545, 0.0), vec3(0.13, 0.007, 0.09))), 12.0);
+    else add(r, sdCaps(q, vec3(0.0, 0.0, -0.03), vec3(0.0, 0.0, -0.55), 0.024), 12.0);        // on an arm from the wall
+  }
+  if (p.x > 0.0) add(r, p.x + 0.40, 58.0);
+  else {
+  vec3 m = toMonitor(p);                                      // its glass is exactly at z = 0
+  float ms = sdRBox(m + vec3(0.0, 0.0, 0.018), vec3(MONB + 0.020, 0.018), 0.008);
+  add(r, ms, 60.0);
+  if (ms < 0.5){                                              // a bulge behind it, a neck and a foot on the desk
+    float st = sdRBox(m + vec3(0.0, 0.02, 0.055), vec3(0.24, 0.17, 0.030), 0.02);
+    st = min(st, sdRBox(m - vec3(0.0, -0.45, -0.085), vec3(0.070, 0.27, 0.012), 0.008));
+    st = min(st, sdRBox(m - vec3(0.0, -0.700, 0.010), vec3(0.235, 0.010, 0.125), 0.008));
+    add(r, st, 12.0);
+  }
+  add(r, sdCyl(p.xz - vec2(-1.74, 1.50), p.y - 0.815, 0.043, 0.055), 23.0);
+  // the chair, pushed back, and low enough to see all of the monitor over it
+  vec3 c = p - vec3(-0.78, 0.0, 1.98); float far = length(c - vec3(0.0, 0.48, 0.0)) - 0.62;
+  if (far > 0.10) add(r, far, 58.0);
+  else {
+    c.xz = rot(0.95)*c.xz;
+    float ce = sdRBox(c - vec3(0.0, 0.43, 0.0), vec3(0.225, 0.045, 0.215), 0.035);
+    ce = min(ce, sdRBox(c - vec3(0.0, 0.76, 0.235 - 0.05*(c.y - 0.76)), vec3(0.200, 0.215, 0.032), 0.030));
+    ce = min(ce, sdBox(c - vec3(0.0, 0.54, 0.245), vec3(0.030, 0.14, 0.014)));
+    add(r, ce, 58.0);
+    float cs = sdCyl(c.xz, c.y - 0.25, 0.026, 0.16);
+    float an = atan(c.z, c.x); an = mod(an + 0.6283, 1.2566) - 0.6283; vec3 cl = vec3(length(c.xz)*cos(an), c.y, length(c.xz)*sin(an));
+    cs = min(cs, sdCone(cl, vec3(0.0, 0.105, 0.0), vec3(0.255, 0.070, 0.0), 0.026, 0.017)); cs = min(cs, length(cl - vec3(0.262, 0.036, 0.0)) - 0.034);
+    add(r, cs, 12.0);
+  }
   }
   vec3 d = vec3(abs(p.x), p.yz);                              // a desk along both walls
   float ds = sdRBox(d - vec3(1.50, 0.735, 1.20), vec3(0.50, 0.026, 1.00), 0.012);
   ds = min(ds, sdBox(vec3(d.x - 1.07, d.y - 0.36, abs(d.z - 1.20) - 0.93), vec3(0.030, 0.35, 0.030)));
   add(r, ds, 22.0);
-  vec3 k = d - vec3(1.22, 0.775, 1.30); k.xz = rot(p.x > 0.0 ? 1.35 : 1.35)*k.xz;
-  float kb = sdRBox(k, vec3(0.255, 0.014, 0.085), 0.008);
+  vec3 k = p.x < 0.0 ? p - vec3(-1.30, 0.775, 1.52) : p - vec3(1.40, 0.775, 1.42); k.xz = rot(p.x > 0.0 ? -0.40 : 0.30)*k.xz;
+  float kb = sdRBox(k, vec3(0.235, 0.014, 0.085), 0.008);
   add(r, kb, 57.0);
-  add(r, sdEll(d - vec3(1.19, 0.775, 1.74), vec3(0.036, 0.024, 0.056)), 12.0);
-  add(r, sdCyl(p.xz - vec2(-1.24, 0.72), p.y - 0.815, 0.043, 0.055), 23.0);
-  // the chair, pushed back
-  vec3 c = p - vec3(-0.66, 0.0, 1.62); c.xz = rot(0.95)*c.xz;
-  float ce = sdRBox(c - vec3(0.0, 0.47, 0.0), vec3(0.225, 0.045, 0.215), 0.035);
-  ce = min(ce, sdRBox(c - vec3(0.0, 0.88, 0.235 - 0.05*(c.y - 0.88)), vec3(0.200, 0.300, 0.032), 0.030));
-  ce = min(ce, sdBox(c - vec3(0.0, 0.60, 0.245), vec3(0.030, 0.16, 0.014)));
-  add(r, ce, 58.0);
-  float cs = sdCyl(c.xz, c.y - 0.27, 0.026, 0.18);
-  float an = atan(c.z, c.x); an = mod(an + 0.6283, 1.2566) - 0.6283; vec3 cl = vec3(length(c.xz)*cos(an), c.y, length(c.xz)*sin(an));
-  cs = min(cs, sdCone(cl, vec3(0.0, 0.105, 0.0), vec3(0.255, 0.070, 0.0), 0.026, 0.017)); cs = min(cs, length(cl - vec3(0.262, 0.036, 0.0)) - 0.034);
-  add(r, cs, 12.0);
+  add(r, sdEll(k - vec3(p.x > 0.0 ? -0.32 : 0.0, 0.0, p.x > 0.0 ? 0.02 : 9.0), vec3(0.036, 0.024, 0.056)), 12.0);
   add(r, sdRBox(p - vec3(1.70, 0.36, 2.02), vec3(0.17, 0.32, 0.24), 0.015), 59.0);
   return r;
 }
@@ -433,12 +467,16 @@ vec2 mapJourney(vec3 p){              // two hands that hold one Frame, and fini
     th = smin(th, sdCone(q, vec3(0.880, 0.165, -0.130), vec3(0.690, 0.135, -0.085), 0.050, 0.036), 0.02);
     b = smin(b, th, 0.04);
     // a sleeve, for now only a drawing of one
-    float sl = sdCone(q, vec3(1.50, -0.108, -0.062), vec3(2.12, -0.27, -0.17), 0.150, 0.215);
+    float sl = sdCone(q, vec3(1.50, -0.108, -0.062), vec3(2.42, -0.35, -0.22), 0.150, 0.235);
     sl = max(sl, -sdCone(q, vec3(1.30, -0.06, -0.03), vec3(1.62, -0.14, -0.08), 0.118, 0.124));
     sl += 0.007*sin(q.x*34.0 + q.y*13.0)*smoothstep(1.52, 1.75, q.x);
     add(r, sl*0.8, side + 2.0);
     add(r, b*0.93, side);
   } else add(r, length(q - vec3(1.30, -0.02, -0.05)) - 0.90, side);
+  vec3 e = p - vec3(FIRE.x, 0.0, FIRE.z);                    // three sticks under the flame
+  float lg = length(e) - 0.24;
+  if (lg < 0.05){ lg = sdCone(e, vec3(-0.150, 0.018, 0.050), vec3(0.060, 0.075, -0.020), 0.020, 0.014); lg = min(lg, sdCone(e, vec3(0.155, 0.018, 0.030), vec3(-0.050, 0.080, 0.000), 0.021, 0.014)); lg = min(lg, sdCone(e, vec3(0.020, 0.018, 0.110), vec3(-0.010, 0.085, -0.030), 0.019, 0.013)); }
+  add(r, lg, 66.0);
   return r;
 }
 
@@ -459,16 +497,16 @@ const vec3 BC[42] = vec3[42](
   vec3(-1.20,1.00,1.22), vec3(1.38,0.66,1.02), vec3(1.88,1.95,1.00), vec3(0.10,2.62,1.05), vec3(1.735,1.87,0.07), vec3(0.0,9.0,0.0),
   vec3(1.22,0.80,1.12), vec3(-1.22,0.94,1.28), vec3(-1.45,1.98,0.72), vec3(-0.14,2.42,0.98), vec3(1.42,2.28,0.80), vec3(-0.25,0.29,2.07),
   vec3(-1.28,0.68,1.28), vec3(1.27,0.60,1.18), vec3(-0.66,2.30,1.05), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
-  vec3(-1.44,1.32,0.98), vec3(1.50,1.60,0.95), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.66,0.60,1.62), vec3(0.0,9.0,0.0),
-  vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0));
+  vec3(-1.32,1.33,1.05), vec3(1.53,1.47,0.70), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.78,0.50,1.98), vec3(-1.62,2.215,0.55),
+  vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,0.06,2.12), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0));
 const vec3 BH[42] = vec3[42](
   vec3(0.42,0.92,0.42), vec3(0.32,0.30,0.66), vec3(0.18,1.50,1.95), vec3(0.18,1.50,1.95), vec3(2.05,0.18,1.95), vec3(0.01),
   vec3(1.24,0.40,0.92), vec3(0.66,1.24,0.70), vec3(0.26,0.69,0.88), vec3(0.42,0.33,0.36), vec3(0.54,0.56,0.22), vec3(0.01),
   vec3(0.46,1.06,0.46), vec3(0.50,0.74,0.97), vec3(0.18,0.44,0.44), vec3(0.36,0.38,0.36), vec3(0.20,0.78,0.10), vec3(0.01),
   vec3(0.52,0.84,0.52), vec3(0.52,0.52,0.52), vec3(0.36,0.38,0.36), vec3(0.90,0.36,0.40), vec3(0.34,0.38,0.34), vec3(0.36,0.36,0.36),
   vec3(0.56,0.70,0.50), vec3(0.56,0.62,0.56), vec3(0.54,0.44,0.20), vec3(0.01), vec3(0.01), vec3(0.01),
-  vec3(0.50,0.66,0.58), vec3(0.48,0.76,0.52), vec3(0.54,0.46,1.04), vec3(0.54,0.46,1.06), vec3(0.42,0.66,0.42), vec3(0.01),
-  vec3(0.68,0.34,0.62), vec3(0.78,0.44,0.40), vec3(0.78,0.44,0.40), vec3(0.01), vec3(0.01), vec3(0.01));
+  vec3(0.72,0.60,0.30), vec3(0.47,0.74,0.72), vec3(0.54,0.46,1.04), vec3(0.54,0.46,1.06), vec3(0.42,0.52,0.42), vec3(0.40,0.27,0.60),
+  vec3(0.68,0.34,0.62), vec3(0.78,0.44,0.40), vec3(0.78,0.44,0.40), vec3(0.20,0.07,0.14), vec3(0.01), vec3(0.01));
 
 // The stretch of a ray worth walking along, or nothing
 bool span(vec3 ro, vec3 rd, inout float t0, inout float t1){
@@ -568,7 +606,7 @@ vec3 lightPos(){
   if (gRoom == 1) return vec3(0.35, Y0 + 2.75, -2.75);
   if (gRoom == 2) return vec3(0.10, Y0 + 2.36, -1.05);
   if (gRoom == 5) return vec3(0.0, Y0 + 2.62, -1.75);
-  if (gRoom == 6) return vec3(-0.35, Y0 + 2.70, -3.05);
+  if (gRoom == 6) return vec3(FIRE.x, Y0 + FIRE.y, -FIRE.z);
   if (gRoom == 3) return vec3(-0.25, Y0 + 2.70, -2.55);
   return vec3(0.05, Y0 + 2.70, -2.60);
 }
@@ -577,7 +615,7 @@ float lit(vec3 P, vec3 n, float sh){
   vec3 lp = lightPos() - P; float dl = length(lp); lp /= dl;
   float la = max(dot(n, lp), 0.0);
   float fall = 1.0/(1.0 + 0.12*dl*dl);
-  return (gRoom == 2 ? 0.40 : gRoom == 5 ? 0.24 : 0.30) + 1.62*la*fall*mix(0.10, 1.0, sh);
+  return (gRoom == 2 ? 0.40 : gRoom == 5 ? 0.18 : 0.30) + 1.62*la*fall*mix(0.10, 1.0, sh);
 }
 
 vec3 onSurface(int k, vec2 u, out vec3 n){
@@ -665,8 +703,6 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
     if (gRoom == 5){                               // raised floor
       alb = 0.40; vec2 u = p.xz/0.50; vec2 f = min(fract(u), 1.0 - fract(u))*0.50;
       extra = max(lineAt(f.x, gx, 1.4), lineAt(f.y, gz, 1.4)); extra = max(extra, clamp(0.5 - (abs(length(f - 0.05) - 0.012) - 0.004)/max(gx, gz), 0.0, 1.0));
-    } else if (gRoom == 6){                        // rings on water
-      float d = length((p.xz - vec2(0.0, 1.55))*vec2(1.0, 1.25)); a1 = normalize(vec3(0.001,0,1)); alb = 0.72 + 0.50*smoothstep(-0.3, 0.7, cos(d*17.0 - uT*0.8));
     } else if (gRoom == 0 || gRoom == 3){
       float c = gRoom == 0 ? 0.50 : 0.40;
       vec2 u = vec2(p.x + c*0.5, p.z)/c; vec2 id = floor(u);
@@ -762,12 +798,7 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
     } else if (gRoom == 5){                        // dark panels, with a row of small lights
       vec2 u = vec2(hx/0.62, p.y/0.725); vec2 f = min(fract(u), 1.0 - fract(u))*vec2(0.62, 0.725);
       extra = max(lineAt(f.x, gh, 1.6), lineAt(f.y, gy, 1.6)); alb = 0.42 + 0.10*hash2(floor(u) + 2.0);
-      if (abs(p.y - 2.62) < 0.05){ vec2 l = vec2(fract(hx/0.075) - 0.5, (p.y - 2.62)/0.075); if (length(l) < 0.24) alb = hash1(floor(hx/0.075) + floor(uT*0.7 + hash1(floor(hx/0.075))*9.0)) > 0.35 ? 9.0 : 0.1; }
-    } else if (gRoom == 6){                        // layers of hills, further and further away
-      a1 = vec3(0,1,0); float lay = 0.0;
-      for (int i = 0; i < 4; i++){ float k = float(i); float y = 1.55 - 0.36*k + 0.16*sin(hx*(1.7 + 0.6*k) + k*2.1 + (far ? 0.0 : 1.3)) + 0.06*sin(hx*(4.1 + k) + k); if (p.y < y) lay = k + 1.0; extra = max(extra, lineAt(abs(p.y - y), gy, 1.3)*step(lay - 0.5, k + 1.0)); }
-      alb = lay < 0.5 ? 1.18 : 1.02 - 0.17*lay;
-      if (far){ float d = length(vec2(hx + 1.52, p.y - 2.36)) - 0.20; if (d < 0.0) alb = 2.0; extra = max(extra*step(0.0, d), lineAt(abs(d), gh, 1.6)); }
+      if (abs(p.y - 2.62) < 0.05){ vec2 l = vec2(fract(hx/0.075) - 0.5, (p.y - 2.62)/0.075); if (length(l) < 0.24) alb = hash1(floor(hx/0.075) + floor(uT*0.25 + hash1(floor(hx/0.075))*9.0)) > 0.35 ? 9.0 : 0.1; }
     } else {
       // interlocking tiles: squares whose edges have been pushed about
       vec2 u = vec2(hx, p.y)/0.52;
@@ -786,9 +817,208 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
 
 struct Px { float ink; float tone; };
 
+// The big monitor is a real picture of a desktop, not lines. Where it lies is worked out
+// from the ray itself, so it stays put to a fraction of a pixel.
+vec3 deskAt(vec2 uv, vec2 dx, vec2 dy){
+  vec2 px = uv*vec2(1280.0, 800.0), f = max(abs(dx) + abs(dy), 1e-6)*vec2(1280.0, 800.0);
+  vec2 i = floor(px - 0.5) + 0.5;                             // closer than life size: keep the edges of its pixels crisp
+  vec2 s = clamp((px - i - 0.5)/min(f, 1.0) + 0.5, 0.0, 1.0);
+  return textureGrad(uDesk, (i + s)/vec2(1280.0, 800.0), dx*0.85, dy*0.85).rgb;
+}
+float drawnDesk(vec2 q, float g, float gn){                   // a drawing of one, until the real one is there
+  float y0 = MONB.y - 0.030, a = 0.0;
+  if (q.y > y0) return 0.55 + 0.35*step(abs(q.x), 0.05);
+  bool right = q.x > 0.10; float lo = right ? 0.10 : -MONB.x, hi = right ? MONB.x : 0.10, mid = -0.02;
+  float top = right && q.y < mid ? mid : y0, bot = right && q.y >= mid ? mid : -MONB.y;
+  vec2 c = vec2(lo + hi, top + bot)*0.5, h = vec2(hi - lo, top - bot)*0.5 - 0.016;
+  float w = max(abs(q.x - c.x) - h.x, abs(q.y - c.y) - h.y);
+  a = w < 0.0 ? 0.10 : 0.34; a = max(a, lineAt(abs(w), g, 1.2)*0.7);
+  float ln = floor((top - q.y - 0.045)/0.040), fy = fract((top - q.y - 0.045)/0.040), fx = (q.x - lo - 0.045)/(hi - lo - 0.09);
+  if (w < -0.02 && fx > 0.0 && fx < 0.2 + 0.6*hash1(ln*3.1 + lo*7.0 + bot*3.0) && abs(fy - 0.5) < 0.18) a = max(a, 0.5);
+  return a;
+}
+bool monitor(vec3 C, vec3 r, out Px o){
+  vec3 c = toMonitor(vec3(C.x, C.y - Y0, -C.z)), d = toMonitor(MON + vec3(r.xy, -r.z));
+  float t = -c.z/d.z; vec3 q = c + d*t;
+  vec2 e = abs(q.xy) - MONB; if (max(e.x, e.y) > 0.021 || abs(q.z) > 0.01) return false;
+  // one device pixel to the side and up, on the glass
+  float k = t*W/D*gPx; vec2 ax = vec2(0.955336, 0.0), nd = vec2(0.295520, 0.0)/d.z;       // the glass turns away along x only
+  vec2 dx = (ax - d.xy*nd.x)*k, dy = vec2(0.0, 1.0)*k;
+  float g = max(length(dx), length(dy)), on = clamp(0.5 - max(e.x, e.y)/g, 0.0, 1.0);
+  vec2 sc = vec2(0.5, -0.5)/MONB, uv = clamp(vec2(0.5) + q.xy*sc, 0.0, 1.0);
+  vec3 s = vec3(0.0);
+  if (uDeskOn > 0.0){
+    s = deskAt(uv, dx*sc, dy*sc);
+    // from afar it shines, close by its colours are exactly those of the desktop
+    float far = smoothstep(0.0011, 0.0045, g*uPxr);
+    vec3 b = max(mix(vec3(dot(s, vec3(0.30, 0.59, 0.11))), s, 1.22), 0.0); s = mix(s, 1.0 - pow(1.0 - min(b, 1.0), vec3(1.50)), far);
+  }
+  if (uDeskOn < 1.0){
+    float a = drawnDesk(q.xy, g, g);
+    vec3 dr = mix(INK, PAPER, max(engrave(a, q.y, g, q.x*0.8 + q.y*0.6, g), 0.0)); if (uTone > 0.5) dr = vec3(a);
+    s = mix(dr, s, uDeskOn);
+  }
+  gGround = mix(INK, s, on); gLine = INK; o.ink = 0.0;
+  o.tone = 1.0 - clamp(dot(gGround, vec3(0.30, 0.59, 0.11))*2.3 - 0.28, 0.0, 1.0);
+  return true;
+}
+// What it throws on the room: a glow on the wall behind it, and its colours on the desk
+float spill(vec3 P, vec3 n){
+  vec3 q = toMonitor(vec3(P.x, P.y - Y0, -P.z)); vec2 e = max(abs(q.xy) - MONB, 0.0);
+  float back = 1.15*exp(-length(e)*3.4)*smoothstep(0.55, -0.10, q.z)*(0.35 + 0.65*abs(n.z));
+  vec3 l = vec3(-e*sign(q.xy), -q.z); float d2 = dot(l, l) + 0.02;
+  vec3 m = vec3(n.x, n.y, -n.z); m.xz = mat2(0.955336, 0.295520, -0.295520, 0.955336)*m.xz;
+  float front = max(q.z, 0.0)/sqrt(d2)*max(dot(m, l + vec3(0.0, 0.10, 0.0)), 0.0)/sqrt(d2)/(1.0 + 2.2*d2);
+  float a = (back*0.7 + front)*mix(0.45, 1.0, uDeskOn);
+  if (uDeskOn > 0.0 && a > 0.02){                             // the brighter half of the desktop in front of this spot
+    vec3 c = textureLod(uDesk, clamp(vec2(0.5) + q.xy*vec2(0.5, -0.5)/MONB, 0.1, 0.9), 7.0).rgb; c /= max(max(c.r, c.g), max(c.b, 0.05));
+    gGround = PAPER*mix(vec3(1.0), 0.35 + 0.75*c, clamp(front*1.4 + back*0.6, 0.0, 0.75)*uDeskOn);
+  }
+  return a;
+}
+
+// ---------------------------------------------------------------- the Journey room, at night
+
+// Here lines are light and the paper is dark, so T is brightness. Warm light is the fire's, cool the sky's.
+Px glowing(float T, float warm, float cool, float c1, float g1, float c2, float g2, float extra, vec3 ground){
+  Px o; float e = engrave(T, c1, g1, c2, g2);
+  float k = warm/max(warm + cool, 1e-3);
+  gGround = ground; gLine = mix(mix(ICE, PALE, 0.35)*0.86, mix(EMBER, vec3(1.0, 0.86, 0.62), smoothstep(0.35, 1.1, warm)), k);
+  o.ink = max(e, extra); o.tone = 1.0 - clamp(max(T*1.55, extra*0.55), 0.0, 1.0);
+  return o;
+}
+float flicker(){ return 1.0 + 0.10*(noise(vec2(uT*2.3, 4.0)) - 0.5); }
+
+Px nightThing(vec3 P, vec3 n, vec3 r, float t, float id){
+  vec3 p = vec3(P.x, P.y - Y0, -P.z), l = lightPos() + vec3(0.0, 0.06, 0.0) - P; float d2 = dot(l, l); l /= sqrt(d2);
+  float ndv = max(dot(n, -normalize(r)), 0.0), rim = pow(1.0 - ndv, 3.0);
+  float wrap = clamp((dot(n, l) + 0.25)/1.25, 0.0, 1.0), sh = wrap > 0.0 ? shadow(P + n*0.012, l, sqrt(d2)) : 0.0;
+  float ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
+  float warm = flicker()*2.6*wrap*mix(0.25, 1.0, sh)/(1.0 + 0.62*d2), cool = 0.07 + 0.20*max(n.y, 0.0) + 0.34*rim*(0.5 + 0.5*n.y);
+  float extra = 0.0, alb = 1.0; vec3 a1 = normalize(vec3(0.35, 1.0, 0.1)), a2 = normalize(vec3(n.z, 0.35, -n.x) + 1e-4);
+  if (id < 61.5){
+    alb = 0.27; a1 = normalize(vec3(0.2, 1.0, 0.0)); warm += 1.5*pow(max(dot(reflect(normalize(r), n), l), 0.0), 18.0); cool += 0.22*rim;
+  } else if (id > 65.5){ alb = 0.55; a1 = vec3(0.0, 1.0, 0.0); }
+  else {                                                      // the hands: one of screens, one of circuits
+    float g = max(rate(vec3(1,0,0), n, r, t), rate(vec3(0,1,0), n, r, t)), ink = 0.0;
+    vec2 u = p.xy; u = rot(p.x < 0.0 ? 0.12 : -0.12)*u;
+    if (id > 63.5) alb = 0.62;                                // sleeves
+    else if (id < 62.5){
+      vec2 c = u/vec2(0.098, 0.150); c.y += 0.5*mod(floor(c.x), 2.0); vec2 id2 = floor(c), f = (fract(c) - 0.5)*vec2(0.098, 0.150);
+      float w = length(max(abs(f) - vec2(0.030, 0.056), 0.0)) - 0.010; ink = lineAt(abs(w), g, 1.5);
+      float h = hash2(id2 + 3.0); alb = w < 0.0 ? 0.34 : 0.95;
+      if (w < -0.004){ float a = h < 0.34 ? step(abs(length(f - vec2(0.0, 0.015)) - 0.019), 0.005) : (h < 0.67 ? step(f.y, 0.010 + 0.016*sin(f.x*90.0 + h*20.0))*step(-0.030, f.y)*mix(step(0.5, fract(f.y/0.0068)), 0.5, smoothstep(0.0016, 0.0032, g)) : step(fract(f.y/0.020), 0.45)*step(f.x, 0.012 + 0.018*hash1(floor(f.y/0.020) + h*9.0))); ink = max(ink, a*0.85); ink = max(ink, step(abs(f.y + 0.050), 0.005)*step(abs(f.x), 0.022)); }
+    } else {
+      vec2 c = u/0.062, id2 = floor(c), f = fract(c) - 0.5; float h = hash2(id2 + 11.0); alb = 0.50;
+      float d = h < 0.40 ? abs(f.y) : (h < 0.62 ? abs(f.x) : (h < 0.81 ? abs(abs(f.x + f.y) - 0.5)*0.7071 : abs(abs(f.x - f.y) - 0.5)*0.7071));
+      ink = lineAt(d*0.062, g, 2.4); float pad = hash2(id2 + 23.0) > 0.72 ? length(f) : 9.0; ink = max(ink*step(0.20, pad), clamp(0.5 - (abs(pad - 0.17) - 0.055)*0.062/g, 0.0, 1.0));
+      vec2 b2 = u/0.31, i3 = floor(b2), f3 = (fract(b2) - 0.5)*0.31; if (hash2(i3 + 5.0) > 0.62){ float w = max(abs(f3.x) - 0.056, abs(f3.y) - 0.042); float leg = max(abs(abs(f3.y) - 0.050) - 0.010, abs(f3.x) - 0.052); if (w < 0.0) ink = w > -0.007 ? 1.0 : 0.0; else if (leg < 0.0) ink = step(0.5, fract(f3.x/0.021)); }
+    }
+    extra = ink*clamp(0.55 + 1.1*warm, 0.0, 1.0)*mix(0.5, 1.0, ao);
+  }
+  if (uTone > 0.5 && id > 61.5 && id < 63.5){ alb = 0.85; cool += 0.10; extra *= 0.35; }     // in the terminal the hands' shape counts, not what is on them
+  float I = (warm + cool)*alb*ao;
+  float wob = (noise(P.xy*3.0 + P.z*2.1) - 0.5)*0.010 + (noise(P.yz*19.0 + P.x*7.0) - 0.5)*0.0045;
+  return glowing(min(I, 0.90), warm, cool, dot(P, a1) + wob, rate(a1, n, r, t), dot(P, a2) - wob, rate(a2, n, r, t), extra, mix(NIGHT, EARTH, clamp(warm*1.5, 0.0, 1.0)));
+}
+
+// Stars are so far away that they stand still in the picture, whatever wall they are on
+float stars(vec2 w){
+  float a = 0.0;
+  for (int i = 0; i < 2; i++){
+    float s = i == 0 ? 7.0 : 17.0; vec2 c = w*s + 3.7, id = floor(c); float m = hash2(id + 17.0); if (m > (i == 0 ? 0.42 : 0.30)) continue;
+    vec2 o = vec2(hash2(id + 1.0), hash2(id + 9.0))*0.7 + 0.15; float b = hash2(id + 31.0), rad = (i == 0 ? 0.0024 : 0.0014)*(0.6 + 0.8*b);
+    float R = max(rad, 0.55*gPx*uPxr), d = length(fract(c) - o)/s;         // never smaller than a pixel, but fainter
+    a = max(a, clamp((R - d)/gPx + 0.5, 0.0, 1.0)*min(1.0, 0.25 + 0.75*rad/R)*(0.45 + 0.55*b)*(1.0 - 0.35*noise(vec2(uT*0.6, b*90.0))));
+  }
+  return a;
+}
+// The crest of a row of dunes, with one sharp peak in every stretch. d: how far past the peak
+float dune(float x, float k, out float d){
+  float P = 2.05 - 0.22*k, u = x/P + 0.37*k + 0.18*(k - 1.0)*(k - 1.0), i = floor(u + 0.5); d = u - i;
+  float s = 1.0 - abs(2.0*d); d *= P;
+  return 1.12 - 0.27*k + (0.36 - 0.035*k)*(0.65 + 0.5*hash1(i + 7.0*k + 2.0))*s*sqrt(s) + 0.035*sin(x*1.9 + k*2.0);
+}
+Px nightAround(vec3 P, vec3 n, vec3 r, float t, vec2 w, float outline){
+  vec3 p = vec3(P.x, P.y - Y0, -P.z); Px o; o.ink = 0.0; o.tone = 1.0; gGround = NIGHT; gLine = PALE;
+  float gy = rate(vec3(0,1,0), n, r, t), wob = (noise(P.xy*3.0 + P.z*2.1) - 0.5)*0.012;
+  if (n.z < -0.5){                                            // the frame around the next picture, lit from below
+    float f = rectNorm(w)/S; vec2 e = vec2(w.x > 0.0 ? w.x/VMAX.x : w.x/VMIN.x, w.y > 0.0 ? w.y/VMAX.y : w.y/VMIN.y);
+    bool side = e.x > e.y; float ext = side ? abs(w.x > 0.0 ? VMAX.x : VMIN.x) : abs(w.y > 0.0 ? VMAX.y : VMIN.y), dW = (f - 1.0)*S*ext;
+    if (dW < 0.062){
+      float m = dW/0.062, up = side ? 0.42*smoothstep(0.35, -0.25, w.y) + 0.10 : (w.y > 0.0 ? 0.12 : 0.62);
+      float T = m < 0.30 ? 0.0 : (m < 0.40 ? 0.35 + 0.5*up : (m < 0.74 ? up : (m < 0.86 ? 0.5*up + 0.08 : 0.03)));
+      float ex = max(lineAt(abs(dW - 0.062*0.30), gPx, 1.2), lineAt(0.062 - dW, gPx, 1.4))*(0.35 + 0.6*up);
+      o = glowing(T, up*0.8, 0.16, dW*W, gPx*W, (side ? w.y : w.x)*W, gPx*W, ex, NIGHT);
+      o.ink *= (1.0 - outline)*(1.0 - lineAt(dW, gPx, 1.6)); return o;
+    }
+  }
+  if (n.y > 0.5){                                             // sand, rippled by the wind
+    vec2 f = p.xz - FIRE.xz; float d2 = dot(f, f), gz = rate(vec3(0,0,1), n, r, t);
+    float c = p.z + 0.075*sin(p.x*2.3 + 0.8) + 0.045*sin(p.x*5.1 + p.z*1.7) + 0.02*sin(p.x*11.0 + p.z*4.0), v = c/0.105;
+    float rip = mix(0.5, 0.5 + 0.5*sin(v*2.0*PI), smoothstep(0.55, 0.15, gz/0.105));
+    float warm = flicker()*0.95/(1.0 + 2.1*d2)*(0.30 + 0.85*rip)*shadeAt(P, n).y, cool = 0.035 + 0.05*rip;
+    o = glowing(min(warm + cool, 0.92), warm, cool, c + wob*0.6, gz*1.05, dot(p.xz, vec2(0.8, 0.6)), rate(vec3(0.8,0,0.6), n, r, t), 0.0, mix(NIGHT, EARTH, clamp(warm*2.0, 0.0, 1.0)));
+  } else {
+    // dunes go around the corners of the room as if there were none
+    float x = n.z < -0.5 ? p.x : sign(P.x)*(RX + p.z), warm = 0.0, cool = 0.0, T = 0.0, extra = 0.0, c = p.y, lay = 0.0;
+    if (n.y > -0.5) for (int i = 0; i < 4; i++){
+      float k = float(i), d, y = dune(x, k, d), e = y - p.y; float ln = lineAt(abs(e), gy, 1.3)*(0.26 + 0.12*k);
+      if (e > 0.0){
+        lay = k + 1.0; extra = 0.0; c = p.y - 0.75*y;
+        float to = x > d ? -1.0 : 1.0, ridge = (0.30*sin(e*5.5 + k) + 0.16)*e*2.0*to;
+        float face = smoothstep(-0.012, 0.012, (d - ridge)*to)*smoothstep(0.0, 0.45, 1.0 - 2.0*abs(d)/(2.05 - 0.22*k));   // the crest comes down the dune in a curve
+        float near = 1.0/(1.0 + 0.55*x*x);
+        warm = (0.03 + 0.13*k)*(0.12 + 0.88*face)*exp(-e*1.2)*near; cool = (0.055 + 0.23*face)*exp(-e*2.0);
+      }
+      extra = max(extra, ln);
+    }
+    if (lay < 0.5){                                           // sky: hardly anything, a little lighter low down
+      cool = n.y < -0.5 ? 0.0 : 0.21*exp(-max(p.y - 0.95, 0.0)*1.9); extra = max(extra, stars(w));
+      if (extra > 0.0) cool += 1e-3;
+    }
+    T = warm + cool;
+    o = glowing(T, warm, cool, c + wob, gy*1.08, dot(P, vec3(0.6, 0.8, 0.6)), gy, extra, mix(NIGHT, EARTH, clamp(warm*2.5, 0.0, 0.8)));
+    if (lay < 0.5) gLine = mix(ICE*0.72, PALE, extra);
+  }
+  o.ink *= 1.0 - outline; o.tone = max(o.tone, outline);
+  return o;
+}
+
+// Light that lies over the lines: pale blue in the lenses, and the flame
+void light(vec2 w, float solid, bool inside, inout vec3 col, inout float tone){
+  float keep = gPx; gPx *= inside ? 1.0 : S;
+  vec3 r = vec3(w*W - uCam, D)/D;
+  float t = D - LENS.z; vec2 q = uCam + r.xy*t - vec2(0.0, Y0 + LENS.y); float g = W/D*gPx*t, s = sign(q.x);
+  if (gT > t){
+    vec2 v = vec2(abs(q.x) - LENS.x, q.y*1.04); float a = clamp(0.5 - (length(v) - 0.250)/g, 0.0, 1.0)*solid;
+    if (a > 0.0){
+      float z = v.x*s*0.62 + v.y*0.785, band = smoothstep(0.030, 0.045, z)*smoothstep(0.135, 0.12, z) + smoothstep(0.150, 0.160, z)*smoothstep(0.185, 0.175, z);
+      float h = hatch(v.y*0.62 - v.x*s*0.785, g, 0.42)*band;
+      col = mix(col, ICE*0.92, a*(0.12 + 0.12*smoothstep(-0.2, 0.25, v.y) + 0.42*h)); tone = mix(tone, 0.2, a*(0.10 + 0.25*band));
+    }
+  }
+  t = D - FIRE.z;
+  if (inside && gT > t){
+    vec2 f = uCam + r.xy*t - vec2(FIRE.x, Y0 + 0.055); float g2 = W/D*gPx*t;
+    col += EMBER*0.13*exp(-dot(f - vec2(0.0, 0.12), f - vec2(0.0, 0.12))*9.0)*(1.0 - col);
+    if (abs(f.x) < 0.16 && f.y > -0.04 && f.y < 0.46){
+      float y = f.y/0.40, sway = (noise(vec2(y*2.4 - uT*1.7, 2.0)) - 0.5)*0.13*max(y, 0.0) + 0.018*sin(y*7.0 - uT*2.6)*max(y, 0.0);
+      float x = abs(f.x - sway), wd = 0.088*sqrt(clamp(y*3.2 + 0.18, 0.0, 1.0))*pow(clamp(1.0 - y, 0.0, 1.0), 0.85);
+      float in_ = clamp(0.5 + (wd - x)/g2*0.8, 0.0, 1.0)*step(y, 1.0), core = clamp(1.0 - x/max(wd, 1e-4), 0.0, 1.0)*smoothstep(1.0, 0.35, y);
+      vec3 fc = mix(EMBER, vec3(1.0, 0.93, 0.72), smoothstep(0.10, 0.62, core));
+      fc = mix(fc, vec3(0.48, 0.21, 0.05), hatch(x/0.088 + 0.55*y, g2/0.088, 0.40*(1.0 - smoothstep(0.05, 0.60, core))));
+      col = mix(col, fc, in_); tone = mix(tone, 0.0, in_);
+    }
+  }
+  gPx = keep;
+}
+
+
+
 // Shade the inside of gRoom at picture point w
 Px look(vec2 w, bool objectsOnly, out bool hit){
-  Px o; o.ink = 0.0; o.tone = 0.0; hit = false;
+  Px o; o.ink = 0.0; o.tone = 0.0; hit = false; gGround = PAPER; gLine = INK; gT = 1e3;
   vec3 C = vec3(uCam, -D);
   vec3 r = (vec3(w*W, 0.0) - C)/D;
   float L = length(r);
@@ -801,14 +1031,17 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
   vec3 a1, a2, n, P; float T, extra = 0.0;
 
   if (t > 0.0){
-    hit = true;
-    P = C + r*t; n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
+    hit = true; gT = t;
+    P = C + r*t;
     float id = map(P).y;
+    if (gRoom == 5 && id > 59.8 && id < 60.2){ if (!monitor(C, r, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
+    n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
+    if (gRoom == 6) return nightThing(P, n, r, t, id);
     float ndv = max(dot(n, -r/L), 0.0);
     vec3 ld = normalize(lightPos() - P);
     float sh = shadow(P + n*0.012, ld, 2.2);
     float ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
-    float I = lit(P, n, sh)*ao;
+    float I = lit(P, n, sh)*ao; if (gRoom == 5) I += spill(P, n)*ao;
     float alb = 1.0;
     a1 = abs(n.y) > 0.80 ? vec3(0,0,1) : vec3(0,1,0); a2 = abs(n.y) > 0.80 ? vec3(1,0,0) : normalize(vec3(n.z, 0.35, -n.x) + 1e-4);
     float spec = pow(max(dot(reflect(r/L, n), ld), 0.0), 24.0);
@@ -879,33 +1112,16 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
           if (right && k != 1){ float m = 0.02; if (u.y > m) lo.y = m; else hi.y = m; }
           vec2 c = 0.5*(lo + hi), hs = 0.5*(hi - lo) - 0.014;
           float w = max(abs(u.x - c.x) - hs.x, abs(u.y - c.y) - hs.y);
-          glow = w < 0.0 ? 0.10 : 0.34;           // windows on a lighter wallpaper
+          glow = w < 0.0 ? 0.08 : 0.26;           // windows on a lighter wallpaper
           glow = max(glow, lineAt(abs(w), g, 1.3)*(right ? 0.55 : 1.0));
-          if (w < -0.018 && u.y > y0){ float ln = floor((hi.y - u.y - 0.03)/0.034), len = 0.25 + 0.65*hash1(ln*3.1 + floor(uT*0.35)*step(5.0, ln) + lo.x*7.0 + lo.y*3.0); float fx = (u.x - lo.x - 0.03)/(hi.x - lo.x - 0.06), fy = fract((hi.y - u.y - 0.03)/0.034); if (hash1(ln + 7.0) > 0.16 && fx > 0.0 && fx < len && fy > 0.30 && fy < 0.72) glow = right ? 0.62 : 0.95; }
-          if (u.y < y0){ glow = 0.06; float px = (u.x + b.x)/0.115; float pf = fract(px), pn = floor(px); if (pn < 5.0 && pf > 0.12 && pf < 0.88 && abs(u.y - y0 + 0.036) < 0.019) glow = pn == 2.0 ? 1.2 : 0.55; }
+          if (w < -0.018 && u.y > y0){ float ln = floor((hi.y - u.y - 0.03)/0.034), len = 0.25 + 0.65*hash1(ln*3.1 + lo.x*7.0 + lo.y*3.0); float fx = (u.x - lo.x - 0.03)/(hi.x - lo.x - 0.06), fy = fract((hi.y - u.y - 0.03)/0.034); if (hash1(ln + 7.0) > 0.16 && fx > 0.0 && fx < len && fy > 0.30 && fy < 0.72) glow = right ? 0.36 : 0.52; }
+          if (u.y < y0){ glow = 0.06; float px = (u.x + b.x)/0.115; float pf = fract(px), pn = floor(px); if (pn < 5.0 && pf > 0.12 && pf < 0.88 && abs(u.y - y0 + 0.036) < 0.019) glow = pn == 2.0 ? 0.62 : 0.34; }
           alb = 1.0; I = mix(0.10, glow, in_);
         }
       }
       else if (id < 57.5){ alb = 0.50; extra = abs(n.y) > 0.7 ? max(lineAt(abs(fract(p.x/0.034) - 0.5)*0.034, rate(vec3(1,0,0), n, r, t), 0.9), lineAt(abs(fract(p.z/0.034) - 0.5)*0.034, rate(vec3(0,0,1), n, r, t), 0.9))*0.8 : 0.0; }
       else if (id < 58.5){ alb = 0.40; a1 = normalize(vec3(0.3,1.0,0.0)); }
       else if (id < 59.5){ alb = 0.34; if (n.z < -0.0 || abs(n.x) > 0.7){ float y = p.y/0.105; extra = lineAt(min(fract(y), 1.0 - fract(y))*0.105, rate(vec3(0,1,0), n, r, t), 1.3); if (abs(fract(y) - 0.5) < 0.13 && abs(p.z - 2.16) < 0.014) alb = 6.0; } }
-      else if (id < 61.5){ alb = 0.26; I += spec*2.2; a1 = normalize(vec3(0.2,1.0,0.0)); }
-      else {                                      // the hands: one of screens, one of circuits. Up the arm they are still only outlines
-        float g = max(rate(vec3(1,0,0), n, r, t), rate(vec3(0,1,0), n, r, t)), ax = abs(p.x), bare = smoothstep(1.24, 1.50, ax + 0.05*sin(p.y*31.0)); alb = 1.05; float ink = 0.0;
-        vec2 u = p.xy; u = rot(p.x < 0.0 ? 0.12 : -0.12)*u;
-        if (id < 62.5 || (id > 63.5 && id < 64.5)){
-          vec2 c = u/vec2(0.098, 0.150); c.y += 0.5*mod(floor(c.x), 2.0); vec2 id2 = floor(c), f = (fract(c) - 0.5)*vec2(0.098, 0.150);
-          float w = length(max(abs(f) - vec2(0.030, 0.056), 0.0)) - 0.010; ink = lineAt(abs(w), g, 1.4);
-          float h = hash2(id2 + 3.0);
-          if (w < -0.004){ float a = h < 0.34 ? step(abs(length(f - vec2(0.0, 0.015)) - 0.019), 0.005) : (h < 0.67 ? step(f.y, 0.010 + 0.016*sin(f.x*90.0 + h*20.0))*step(-0.030, f.y)*0.7 : step(fract(f.y/0.020), 0.45)*step(f.x, 0.012 + 0.018*hash1(floor(f.y/0.020) + h*9.0))); ink = max(ink, a*0.85); ink = max(ink, step(abs(f.y + 0.050), 0.005)*step(abs(f.x), 0.022)); }
-        } else {
-          vec2 c = u/0.062, id2 = floor(c), f = fract(c) - 0.5; float h = hash2(id2 + 11.0);
-          float d = h < 0.40 ? abs(f.y) : (h < 0.62 ? abs(f.x) : (h < 0.81 ? abs(abs(f.x + f.y) - 0.5)*0.7071 : abs(abs(f.x - f.y) - 0.5)*0.7071));
-          ink = lineAt(d*0.062, g, 2.6); float pad = hash2(id2 + 23.0) > 0.72 ? length(f) : 9.0; ink = max(ink*step(0.20, pad), clamp(0.5 - (abs(pad - 0.17) - 0.055)*0.062/g, 0.0, 1.0));
-          vec2 b2 = u/0.31, i3 = floor(b2), f3 = (fract(b2) - 0.5)*0.31; if (hash2(i3 + 5.0) > 0.62){ float w = max(abs(f3.x) - 0.056, abs(f3.y) - 0.042); float leg = max(abs(abs(f3.y) - 0.050) - 0.010, abs(f3.x) - 0.052); if (w < 0.0) ink = 0.92; else if (leg < 0.0) ink = step(0.5, fract(f3.x/0.021)); }
-        }
-        if (id > 63.5){ bare = 1.0; alb = 1.15; } extra = ink*(1.0 - bare); a1 = normalize(vec3(0.35,1.0,0.1));
-      }
     }
     else {
       int k = int(id - 40.5); vec2 b; vec3 p = vec3(P.x, P.y - Y0, -P.z); vec3 q = toPhone(p, k, b);
@@ -925,12 +1141,13 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     T = max(T, rim*0.75);
   } else {
     if (objectsOnly && outline < 0.01) return o;
-    if (objectsOnly){ hit = true; o.ink = outline; o.tone = outline; return o; }
-    t = tw; P = C + r*t;
+    if (objectsOnly){ hit = true; if (gRoom == 5) gGround = NIGHT; o.ink = outline; o.tone = gRoom == 5 ? 1.0 : outline; return o; }
+    t = tw; P = C + r*t; gT = t;
     n = tw == D ? vec3(0,0,-1) : (tw == tx ? vec3(-sign(r.x),0,0) : vec3(0,-sign(r.y),0));
+    if (gRoom == 6) return nightAround(P, n, r, t, w, outline);
     float alb = wallTone(P, n, r, t, a1, a2, extra);
     vec2 sa = shadeAt(P, n);
-    float I = lit(P, n, sa.x)*corner(P)*sa.y;
+    float I = lit(P, n, sa.x)*corner(P)*sa.y; if (gRoom == 5) I += spill(P, n);
     // the frame of the picture on the far wall
     if (n.z < -0.5){
       float f = rectNorm(w)/S;
@@ -998,9 +1215,9 @@ void main(){
     if (hr < -0.5){ outColor = vec4(0.0); return; }
   }
 
-  vec3 paper = vec3(0.905, 0.900, 0.872), inkc = vec3(0.075, 0.070, 0.062);
+  vec3 paper = PAPER;
   float grain = noise(gl_FragCoord.xy/uPxr*0.9) - 0.5, fibre = noise(gl_FragCoord.xy/uPxr*vec2(0.035, 0.21)) - 0.5;
-  paper *= 1.0 + 0.022*grain + 0.018*fibre;
+  float sheet = 1.0 + 0.022*grain + 0.018*fibre; paper *= sheet;
   vec2 pe = (abs(fc - uPlate.xy) - uPlate.zw)/uPxr;
   float out_ = max(pe.x, pe.y);
   vec3 col; float al = 1.0;
@@ -1023,28 +1240,35 @@ void main(){
   float room = mod(uBase + lv, NR);
 
   // something in the room outside may stand in front of this picture
-  Px o; bool hit = false;
+  Px o; bool hit = false; vec2 wj = w; float glass = room > 5.5 ? 1.0 : 0.0;
   float outer = mod(room + NR - 1.0, NR);
   if (rn*k > (outer > 5.5 ? 0.33 : 0.55)){
     gRoom = int(outer + 0.5);
     float keep = gPx; gPx *= S;
     vec2 wo = w*S;
     if (gRoom == 6 || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
+    float solid = lv < 0.5 && lv > -0.5 ? uPass.x : (lv > 0.5 && lv < 1.5 ? uPass.y : 1.0);
+    if (gRoom == 6){ wj = wo; glass = solid; }
     if (hit){
-      float solid = lv < 0.5 && lv > -0.5 ? uPass.x : (lv > 0.5 && lv < 1.5 ? uPass.y : 1.0);
       if (solid < 0.999 && solid <= hash2(floor(gl_FragCoord.xy/(uPxr*1.5)) + 0.37)) hit = false;
     }
     if (!hit) gPx = keep; else room = float(gRoom);
   }
   if (!hit){ gRoom = int(room + 0.5); bool dummy; o = look(w, false, dummy); }
 
-  float ink = uTone > 0.5 ? o.tone : o.ink;
   // rooms you are not pointing at step back
   float dimmed = uHover.x < -0.5 ? 0.0 : (abs(uHover.x - room) < 0.5 ? 0.0 : uHover.y);
-
-  if (uTone > 0.5){ outColor = vec4(vec3(1.0 - ink), 1.0); return; }
-  ink = max(ink, bar(-out_*uPxr, 1.1*uPxr));
-  col = mix(paper, inkc, ink*(1.0 - 0.72*dimmed)*(0.955 + 0.06*grain));
+  col = mix(gGround*sheet, gLine, o.ink*(0.955 + 0.06*grain));
+  if (glass > 0.0) light(wj, glass, room > 5.5, col, o.tone);
+  // the line around a picture lies half on this side, so light and dark rooms meet without steps
+  if (!hit){
+    vec2 e2 = vec2(w.x > 0.0 ? w.x/VMAX.x : w.x/VMIN.x, w.y > 0.0 ? w.y/VMAX.y : w.y/VMIN.y);
+    float ext = e2.x > e2.y ? abs(w.x > 0.0 ? VMAX.x : VMIN.x) : abs(w.y > 0.0 ? VMAX.y : VMIN.y);
+    float ed = lineAt((1.0 - rn*k)*ext, gPx, 1.6); col = mix(col, INK, ed); o.tone = max(o.tone, ed*0.8);
+  }
+  if (uTone > 0.5){ outColor = vec4(vec3(1.0 - o.tone), 1.0); return; }
+  col = mix(col, paper, 0.72*dimmed);
+  col = mix(col, INK, bar(-out_*uPxr, 1.1*uPxr));
   }
   if (uHole.z > 0.0){
     float lip = smoothstep(torn + 0.7, torn - 0.7, hr + 1.6*grain);         // where the sheet tore, its white core shows

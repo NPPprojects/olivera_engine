@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <string>
 #include "ResourceManager.h"
 
 #include "PostProcessing.h"
@@ -77,7 +78,13 @@ namespace olivera
       }
     }
 
-    core->window = SDL_CreateWindow("Olivera Engine",
+    std::string title = "Olivera Engine";
+#ifdef __EMSCRIPTEN__
+    //The title of a window is the title of the page, which has its own
+    title = emscripten_run_script_string("document.title");
+#endif
+
+    core->window = SDL_CreateWindow(title.c_str(),
       SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
       _windowWidth, _windowHeight,
       SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL | SDL_WINDOW_INPUT_GRABBED);
@@ -91,28 +98,6 @@ namespace olivera
 
     if (glewInit() != GLEW_OK)
     {
-      throw std::exception();
-    }
-    
-    core->device = alcOpenDevice(NULL);
-
-    if (!core->device)
-    {
-      throw std::exception();
-    }
-
-    core->context = alcCreateContext(core->device, NULL);
-
-    if (!core->context)
-    {
-      alcCloseDevice(core->device);
-      throw std::exception();
-    }
-
-    if (!alcMakeContextCurrent(core->context))
-    {
-      alcDestroyContext(core->context);
-      alcCloseDevice(core->device);
       throw std::exception();
     }
     

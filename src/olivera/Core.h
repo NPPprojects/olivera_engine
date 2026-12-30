@@ -3,7 +3,6 @@
 #include <SDL2/SDL.h>
 
 #include <AL/al.h>
-#include <AL/alc.h>
 
 #include <glm/glm.hpp>
 
@@ -220,8 +219,6 @@ namespace olivera
       SDL_Window *window;                                                                                  //!<Window context
 
 
-      ALCdevice* device;                                                                                            //!<Audio
-      ALCcontext* context;                                                                                          //!<Audio
     
     
       std::vector<std::shared_ptr<Entity>> entities;                                               //!<Vector of all entities

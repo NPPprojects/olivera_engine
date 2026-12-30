@@ -48,6 +48,9 @@ int main(int _argc, char* _argv[])
   SDL_free(binPath);
 #endif
 
+  //Before the scenes, because starting the video part of SDL forgets how they want their window
+  SDL_Init(SDL_INIT_VIDEO);
+
   std::unique_ptr<olivera::Scene> scene;
   if (name == "picture")
   {

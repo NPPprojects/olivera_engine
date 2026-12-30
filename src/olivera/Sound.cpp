@@ -1,4 +1,5 @@
 #include "Sound.h"
+#include <AL/alc.h>
 
 #include <vorbis/vorbisfile.h>
 
@@ -11,8 +12,38 @@ namespace olivera
     load(_path);
   }
 
+  void Sound::openDevice()
+  {
+    if (alcGetCurrentContext())
+    {
+      return;
+    }
+
+    ALCdevice* device = alcOpenDevice(NULL);
+    if (!device)
+    {
+      throw std::exception();
+    }
+
+    ALCcontext* context = alcCreateContext(device, NULL);
+    if (!context)
+    {
+      alcCloseDevice(device);
+      throw std::exception();
+    }
+
+    if (!alcMakeContextCurrent(context))
+    {
+      alcDestroyContext(context);
+      alcCloseDevice(device);
+      throw std::exception();
+    }
+  }
+
   void Sound::load(std::string _path)
   {
+    openDevice();
+
     ALenum format = 0;
     ALsizei freq = 0;
     std::vector<char> bufferData;
