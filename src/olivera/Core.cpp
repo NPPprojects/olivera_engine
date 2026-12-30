@@ -40,6 +40,12 @@ namespace olivera
     core->mouse = std::make_shared<Mouse>();
     core->shadowFBO = std::make_shared<ShadowsFBO>();
 
+#ifdef __EMSCRIPTEN__
+    //Several engines can run on one page. Each draws on the canvas it was given, and only hears keys while that has the focus
+    EM_ASM({ specialHTMLTargets['#canvas'] = Module['canvas']; });
+    SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
+#endif
+
     if (SDL_Init(SDL_INIT_VIDEO) < 0)
     {
       throw std::exception();

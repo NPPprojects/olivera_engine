@@ -22,6 +22,7 @@ button[aria-pressed=true]{background:#13120f;color:#e7e6de}
 <div id="terminal" aria-hidden="true"><div id="status"><span>210 kg on the bar</span><b>~/gym</b></div></div>
 <div id="divider" role="slider" tabindex="0" aria-label="Where the picture turns into the terminal" aria-valuemin="0" aria-valuemax="100"></div>
 <footer><span id="what">Loading the gym</span><span id="how">Walk with WASD or scroll, and drag the line</span><button id="lamp" aria-pressed="false">Carry the lamp (L)</button></footer>
+<script src="olivera.js"></script>
 <script>
 const canvas = document.getElementById('canvas'), lamp = document.getElementById('lamp'), touch = matchMedia('(pointer: coarse)').matches;
 if (touch) { document.getElementById('how').textContent = 'Swipe to walk, drag the line'; lamp.textContent = 'Carry the lamp'; }
@@ -30,7 +31,7 @@ if (touch) { document.getElementById('how').textContent = 'Swipe to walk, drag t
 const carried = () => lamp.getAttribute('aria-pressed') === 'true';
 addEventListener('keyup', e => { if (e.code === 'KeyL') lamp.setAttribute('aria-pressed', !carried()); });
 lamp.onclick = () => {
-  for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyL', key: 'l', keyCode: 76, which: 76, bubbles: true }));
+  for (const type of ['keydown', 'keyup']) canvas.dispatchEvent(new KeyboardEvent(type, { code: 'KeyL', key: 'l', keyCode: 76, which: 76, bubbles: true }));
   canvas.focus();
 };
 
@@ -70,8 +71,8 @@ divider.addEventListener('keydown', e => {
   const step = { ArrowLeft: -0.05, ArrowRight: 0.05 }[e.key];
   if (step) { Module._setDivider(Module._getDivider() + step); e.stopPropagation(); e.preventDefault(); }
 });
-var Module = { canvas, print: s => console.log(s), printErr: s => console.warn(s),
-  onRuntimeInitialized() { requestAnimationFrame(follow); document.getElementById('what').textContent = 'Drawn by Olivera Engine'; } };
+let Module;
+createOlivera({ canvas, arguments: ['gym'], print: s => console.log(s), printErr: s => console.warn(s),
+  onRuntimeInitialized() { Module = this; requestAnimationFrame(follow); document.getElementById('what').textContent = 'Drawn by Olivera Engine'; } });
 </script>
-<script src="Gym.js"></script>
 </html>

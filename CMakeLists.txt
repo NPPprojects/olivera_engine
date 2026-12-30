@@ -219,7 +219,10 @@ src/TestScreen/RoomDemo.cpp
 
 target_link_libraries(TestScreen olivera)
 
-add_executable(Gym
+# Every scene of the website, and what belongs to it
+file(GLOB SITE_SOURCES CONFIGURE_DEPENDS src/Site/*.h src/Site/*.cpp)
+
+add_executable(Site
 
 src/Gym/GymCamera.h
 src/Gym/GymCamera.cpp
@@ -236,24 +239,30 @@ src/Gym/RoomWithin.cpp
 src/Gym/GymScene.h
 src/Gym/GymScene.cpp
 
-src/Gym/main.cpp
+${SITE_SOURCES}
 )
 
-target_link_libraries(Gym olivera)
+target_link_libraries(Site olivera)
 
 if(EMSCRIPTEN)
-  set_target_properties(TestScreen Gym PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/web)
-  foreach(PROGRAM TestScreen Gym)
+  set_target_properties(TestScreen Site PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/web)
+  foreach(PROGRAM TestScreen Site)
     target_link_options(${PROGRAM} PRIVATE ${WEB_PORTS} -fexceptions
       -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB -sSTACK_SIZE=1MB -sENVIRONMENT=web
     )
   endforeach()
 
-  foreach(FILE DepthShader.txt engravingShader.txt outlineShader.txt textScreenShader.txt VertFragFiles/pointLShadowsDepth.vert VertFragFiles/pointLShadowsDepth.frag VertFragFiles/engraving.vert VertFragFiles/engraving.frag VertFragFiles/outline.vert VertFragFiles/outline.frag VertFragFiles/textScreen.frag VertFragFiles/framebufferScreen.vert)
-    target_link_options(Gym PRIVATE "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/resources/shaders/${FILE}@/resources/shaders/${FILE}")
-  endforeach()
-  foreach(FILE objects/Gym/Gym.obj objects/postProcessingSquare.data textures/characters.png)
-    target_link_options(Gym PRIVATE "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
+  # What the scenes of the site load. Add a file here when a scene needs it
+  file(GLOB SITE_FILES CONFIGURE_DEPENDS RELATIVE ${PROJECT_SOURCE_DIR}/resources
+    resources/shaders/DepthShader.txt resources/shaders/engravingShader.txt resources/shaders/outlineShader.txt resources/shaders/textScreenShader.txt
+    resources/shaders/picture*Shader.txt resources/shaders/model*Shader.txt resources/shaders/dune*Shader.txt resources/shaders/sky*Shader.txt resources/shaders/chips*Shader.txt resources/shaders/wizard*Shader.txt
+    resources/shaders/VertFragFiles/pointLShadowsDepth.* resources/shaders/VertFragFiles/engraving.* resources/shaders/VertFragFiles/outline.*
+    resources/shaders/VertFragFiles/textScreen.frag resources/shaders/VertFragFiles/framebufferScreen.vert
+    resources/shaders/VertFragFiles/picture* resources/shaders/VertFragFiles/model* resources/shaders/VertFragFiles/dune* resources/shaders/VertFragFiles/sky.* resources/shaders/VertFragFiles/chips* resources/shaders/VertFragFiles/wizard*
+    resources/objects/Gym/Gym.obj resources/objects/Site/* resources/textures/Site/* resources/objects/postProcessingSquare.data resources/textures/characters.png
+  )
+  foreach(FILE ${SITE_FILES})
+    target_link_options(Site PRIVATE "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
   endforeach()
 
   # Only the files that the room uses
@@ -269,8 +278,9 @@ if(EMSCRIPTEN)
     target_link_options(TestScreen PRIVATE "SHELL:--preload-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
   endforeach()
 
-  # One file, that also runs without a server
-  target_link_options(Gym PRIVATE -sSINGLE_FILE=1)
+  # One file for every scene, that also runs without a server. A page starts as many as it has canvases
+  set_target_properties(Site PROPERTIES OUTPUT_NAME olivera)
+  target_link_options(Site PRIVATE -sSINGLE_FILE=1 -sMODULARIZE=1 -sEXPORT_NAME=createOlivera -sEXPORTED_RUNTIME_METHODS=cwrap,ccall,HEAPU8,HEAPF32,FS,GL -sEXPORTED_FUNCTIONS=_main,_malloc,_free)
 endif()
 
 if(MSVC)

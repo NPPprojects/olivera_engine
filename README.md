@@ -53,7 +53,7 @@ To build using git Bash and CMake for Visual Studio 2019:
 You need CMake, Ninja and Python 3.10 or newer. The first build also downloads Emscripten and Assimp into `tools`, about 2 GB.
 
 1. `tools/build_web.sh`
-2. Open `web/gym.html` for the gym, it needs no server
+2. Open `web/gym.html` for the gym, it needs no server. `web/olivera.js` holds that scene and all the others in `src/Site`
 3. For the room demo: `python3 -m http.server -d web 8000`, then http://localhost:8000
 
 `python3 tools/make_gym.py` writes the gym's model again after you change it.

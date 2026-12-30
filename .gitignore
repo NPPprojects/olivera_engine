@@ -5,6 +5,4 @@ tools/emsdk/
 tools/assimp/
 tools/assimp-web/
 web/TestScreen.*
-web/Gym.js
-web/Gym.wasm
-web/Gym.data
+web/olivera.js

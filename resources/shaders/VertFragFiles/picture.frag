@@ -1,0 +1,1055 @@
+#version 330 core
+precision highp float;
+precision highp int;
+
+// One picture, seven rooms. Every room has the next room hanging on its far wall,
+// and the last has the first. Each pixel works out which room it is in, then
+// looks into that room with a ray and draws what it finds as engraved lines.
+
+uniform vec2  uRes;    // canvas size in device pixels
+uniform vec4  uPlate;  // the picture on the sheet: centre x, y and half width, half height, in device pixels
+uniform vec2  uJit;    // sub-pixel offset, for smoothing a still picture
+uniform float uPxr;    // device pixels per CSS pixel
+uniform vec2  uWa;     // anchor point, in the coordinates of room uBase
+uniform vec2  uPa;     // where the anchor sits on screen (screen half-height = 1)
+uniform vec2  uDc;     // room units per screen unit at the anchor (complex)
+uniform vec2  uAl;     // twist: (1, 0) is straight, (1, -BETA) is Print Gallery
+uniform float uBase;   // room of the anchor
+uniform vec2  uCam;    // viewer's head movement, in metres
+uniform float uT;      // seconds, for the few things that move
+uniform vec3  uHole;   // hole in the paper: x, y, radius (screen units)
+uniform vec2  uHover;  // room under the pointer (-1 for none), strength
+uniform vec2  uPass;   // how solid the things in front of the picture are: room behind you, this room
+uniform float uTone;   // 1 = plain tones for the ASCII copy, 0 = engraved
+uniform float uLine;   // line spacing in CSS pixels
+uniform float uBake;   // 1 while drawing the shadow sheet
+uniform sampler2D uShade; // shadows on walls, floor and ceiling: 7 rooms down, 5 surfaces across
+
+out vec4 outColor;
+
+const float PI   = 3.14159265359;
+const float LS   = 1.10903548890;   // each room is this much deeper in, as a logarithm
+const float S    = 0.32987700;      // e^-LS: each room is about a third of the last
+const float NR   = 7.0;
+
+// the picture's edges, measured from the point everything shrinks towards
+const vec2  VMIN = vec2(-1.04, -0.70);
+const vec2  VMAX = vec2( 0.96,  0.62);
+
+const float W    = 3.60;            // metres of far wall per picture unit
+const float D    = 5.00;            // metres from the viewer to the far wall
+const float RX   = 2.00;            // half the room's width
+const float Y0   = -1.28;           // floor
+const float Y1   = 1.62;            // ceiling
+const float ZM   = 3.00;            // how far from the far wall the shadow sheet reaches
+const float TILE = 448.0;           // size of one surface on the shadow sheet
+
+int   gRoom;
+float gPx;                          // room units per device pixel
+
+vec2 cmul(vec2 a, vec2 b){ return vec2(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
+vec2 cdiv(vec2 a, vec2 b){ return vec2(dot(a,b), a.y*b.x - a.x*b.y) / dot(b,b); }
+mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+
+float hash1(float n){ return fract(sin(n*127.1)*43758.5453); }
+float hash2(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
+  return mix(mix(hash2(i), hash2(i + vec2(1,0)), f.x),
+             mix(hash2(i + vec2(0,1)), hash2(i + vec2(1,1)), f.x), f.y);
+}
+
+// 1 on the edge of the picture, smaller inside, larger outside
+float rectNorm(vec2 w){
+  return max(max(w.x/VMAX.x, w.x/VMIN.x), max(w.y/VMAX.y, w.y/VMIN.y));
+}
+
+// ---------------------------------------------------------------- shapes
+
+float sdBox(vec3 p, vec3 b){ vec3 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }
+float sdRBox(vec3 p, vec3 b, float r){ return sdBox(p, b - r) - r; }
+float sdCyl(vec2 q, float ax, float r, float h){ vec2 d = vec2(length(q) - r, abs(ax) - h); return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)); }
+float sdCaps(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba)/dot(ba, ba), 0.0, 1.0); return length(pa - ba*h) - r; }
+float sdCone(vec3 p, vec3 a, vec3 b, float r1, float r2){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba)/dot(ba, ba), 0.0, 1.0); return (length(pa - ba*h) - mix(r1, r2, h))*0.92; }
+float sdTorus(vec2 q, float ax, float R, float r){ return length(vec2(length(q) - R, ax)) - r; }
+float sdEll(vec3 p, vec3 r){ float k0 = length(p/r), k1 = length(p/(r*r)); return k0*(k0 - 1.0)/max(k1, 1e-4); }
+float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.0)/k; return min(a, b) - h*h*k*0.25; }
+
+void add(inout vec2 r, float d, float id){ if (d < r.x) r = vec2(d, id); }
+
+// Heights are measured from the floor, z from the far wall towards the viewer.
+
+vec2 mapGallery(vec3 p){
+  vec2 r = vec2(1e3, 0.0);
+  // the visitor: a wooden lay figure, hands behind its back
+  vec3 q = p - vec3(-1.22, 0.0, 1.30);
+  if (length(q - vec3(0.0, 0.85, 0.0)) < 1.25){
+    q.xz = rot(-0.42)*q.xz;
+    float b = sdEll(q - vec3(0.0, 1.565, 0.01), vec3(0.092, 0.125, 0.105));
+    b = min(b, sdCaps(q, vec3(0,1.36,0), vec3(0,1.45,0), 0.042));
+    float t = sdEll(q - vec3(0.0, 1.20, 0.0), vec3(0.185, 0.195, 0.115));
+    t = smin(t, sdEll(q - vec3(0.0, 0.915, 0.0), vec3(0.150, 0.125, 0.115)), 0.05);
+    b = min(b, t);
+    vec3 a = vec3(abs(q.x), q.yz);
+    b = min(b, length(a - vec3(0.215, 1.315, 0.0)) - 0.062);
+    b = min(b, sdCone(a, vec3(0.225,1.30,0.0), vec3(0.275,1.045,0.07), 0.052, 0.038));
+    b = min(b, sdCone(a, vec3(0.275,1.04,0.07), vec3(0.055,0.90,0.175), 0.040, 0.030));
+    b = min(b, length(a - vec3(0.275, 1.04, 0.07)) - 0.046);
+    b = min(b, sdCone(a, vec3(0.085,0.84,0.0), vec3(0.092,0.47,-0.01), 0.078, 0.052));
+    b = min(b, length(a - vec3(0.092, 0.465, -0.01)) - 0.056);
+    b = min(b, sdCone(a, vec3(0.092,0.46,-0.01), vec3(0.096,0.08,0.01), 0.053, 0.034));
+    b = min(b, sdEll(a - vec3(0.100, 0.035, -0.045), vec3(0.048, 0.036, 0.115)));
+    add(r, b, 1.0);
+  } else add(r, length(q - vec3(0.0, 0.85, 0.0)) - 1.05, 1.0);
+  // columns along both walls
+  vec3 c = vec3(RX - abs(p.x), p.y, p.z);
+  float cz = c.z - 0.12; cz -= 1.18*clamp(floor(cz/1.18 + 0.5), 0.0, 3.0);
+  float col = sdCyl(vec2(c.x - 0.02, cz), p.y - 1.45, 0.105, 1.45);
+  col = min(col, sdBox(vec3(c.x, p.y - 0.10, cz), vec3(0.17, 0.10, 0.155)));
+  col = min(col, sdBox(vec3(c.x, p.y - 2.52, cz), vec3(0.18, 0.055, 0.165)));
+  col = min(col, sdTorus(vec2(c.x - 0.02, cz), p.y - 0.235, 0.112, 0.035));
+  add(r, col, 2.0);
+  // beams
+  float bz = p.z - 0.12; bz -= 1.18*clamp(floor(bz/1.18 + 0.5), 0.0, 3.0);
+  add(r, sdBox(vec3(p.x, p.y - 2.82, bz), vec3(RX, 0.12, 0.10)), 3.0);
+  // bench
+  vec3 e = p - vec3(1.12, 0.0, 1.05); e.xz = rot(0.06)*e.xz;
+  float bn = sdRBox(e - vec3(0,0.43,0), vec3(0.20, 0.035, 0.56), 0.012);
+  bn = min(bn, sdBox(vec3(abs(e.x) - 0.15, e.y - 0.20, abs(e.z) - 0.46), vec3(0.024, 0.20, 0.024)));
+  add(r, bn, 4.0);
+  return r;
+}
+
+float plates(vec3 q){                 // along x, both ends
+  float ax = abs(q.x);
+  float d = sdCyl(q.yz, q.x, 0.019, 1.14);
+  d = min(d, sdCyl(q.yz, ax - 0.93, 0.032, 0.22));
+  for (int i = 0; i < 4; i++){
+    float x = 0.735 + float(i)*0.078;
+    float pl = sdCyl(q.yz, ax - x, 0.315, 0.029) - 0.006;
+    pl = max(pl, -sdCyl(q.yz, ax - (x + 0.036), 0.245, 0.016));
+    d = min(d, pl);
+  }
+  d = min(d, sdCyl(q.yz, ax - 1.035, 0.060, 0.020));
+  return d;
+}
+
+float kettle(vec3 q, float s){
+  q /= s;
+  float d = length(q - vec3(0.0, 0.135, 0.0)) - 0.140;
+  d = max(d, -(q.y - 0.004));
+  vec3 h = q - vec3(0.0, 0.285, 0.0);
+  float t = length(vec2(length(vec2(h.x, h.y*0.92)) - 0.094, h.z)) - 0.0215;
+  d = smin(d, t, 0.035);
+  return d*s*0.95;
+}
+
+vec2 mapGym(vec3 p){
+  vec2 r = vec2(1e3, 0.0);
+  // the bar, loaded with the current PR
+  vec3 q = p - vec3(-0.16, 0.321, 1.42); q.xz = rot(-0.50)*q.xz;
+  add(r, plates(q), 11.0);
+  // rack against the right wall
+  vec3 k = p - vec3(1.40, 0.0, 0.62);
+  vec3 a = vec3(abs(k.x) - 0.36, k.y, abs(k.z) - 0.36);
+  float rk = sdBox(a - vec3(0,1.16,0), vec3(0.036, 1.16, 0.036));
+  rk = min(rk, sdBox(vec3(abs(k.x) - 0.36, abs(k.y - 1.17) - 1.13, k.z), vec3(0.036, 0.036, 0.36)));
+  rk = min(rk, sdBox(vec3(k.x, k.y - 2.30, a.z), vec3(0.36, 0.030, 0.030)));
+  rk = min(rk, sdCyl(k.yz - vec2(1.10, 0.43), k.x, 0.017, 0.60));
+  add(r, rk, 12.0);
+  float rp = sdCyl(k.yz - vec2(1.10, 0.43), abs(k.x) - 0.50, 0.215, 0.050);
+  add(r, rp, 11.0);
+  // dumbbells on the left wall
+  vec3 s = p - vec3(-1.78, 0.0, 0.98);
+  float sy = clamp(floor((s.y - 0.30)/0.42 + 0.5), 0.0, 2.0);
+  vec3 sh = vec3(s.x, s.y - 0.30 - 0.42*sy, s.z);
+  float rackd = sdBox(sh + vec3(0,0.02,0), vec3(0.20, 0.018, 0.82));
+  rackd = min(rackd, sdBox(vec3(abs(s.x) - 0.175, s.y - 0.64, abs(s.z) - 0.80), vec3(0.022, 0.64, 0.022)));
+  rackd = min(rackd, sdBox(vec3(s.x, s.y - 1.26, abs(s.z) - 0.80), vec3(0.19, 0.020, 0.020)));
+  add(r, rackd, 12.0);
+  float dz = clamp(floor(sh.z/0.262 + 0.5), -3.0, 2.0);
+  float rad = 0.062 + 0.008*(2.0 - sy) + 0.004*dz;
+  vec3 db = vec3(sh.x, sh.y - rad, sh.z - 0.262*dz - 0.04);
+  float dd = sdCyl(db.yz, abs(db.x) - 0.115, rad, 0.052) - 0.006;
+  dd = min(dd, sdCyl(db.yz, db.x, 0.018, 0.12));
+  add(r, dd, 11.0);
+  // kettlebells
+  add(r, kettle(p - vec3(1.10, 0.0, 1.78), 1.25), 13.0);
+  add(r, kettle(p - vec3(0.74, 0.0, 1.98), 0.95), 13.0);
+  // rings on straps
+  vec3 g = p - vec3(-0.62, 2.02, 0.95);
+  g.x = abs(g.x) - 0.30;
+  float sw = 0.0;
+  add(r, sdTorus(vec2(g.x*0.88 + g.z*0.47, g.y), g.z*0.88 - g.x*0.47, 0.150, 0.024), 14.0);
+  add(r, sdBox(vec3(g.x, g.y - 0.60, g.z), vec3(0.020, 0.45, 0.006)), 12.0);
+  return r;
+}
+
+float helm(vec3 q){
+  float d = sdEll(q - vec3(0,0.03,0), vec3(0.150, 0.195, 0.180));
+  d = max(d, -(q.y + 0.13));
+  d = smin(d, sdCyl(q.xz*vec2(1.0,0.86), q.y + 0.10, 0.138, 0.055), 0.03);
+  // brow, eye slit and breaths
+  d = max(d, -sdBox(q - vec3(0.0, 0.020, 0.19), vec3(0.112, 0.0190, 0.10)));
+  vec3 b = q - vec3(0.0, -0.085, 0.19); b.x = abs(b.x) - 0.045; b.x -= 0.024*clamp(floor(b.x/0.024 + 0.5), -1.0, 1.0);
+  d = max(d, -sdBox(b, vec3(0.0062, 0.036, 0.10)));
+  d = min(d, sdBox(q - vec3(0.0, -0.045, 0.172), vec3(0.008, 0.085, 0.014)));
+  // crest
+  float cr = max(abs(q.x) - 0.011, abs(length(q.yz - vec2(0.03, -0.01)) - 0.235) - 0.050);
+  cr = max(cr, -(q.y - 0.06));
+  d = min(d, cr*0.8);
+  return d;
+}
+
+float armour(vec3 q){
+  float d = sdEll(q - vec3(0.0, 1.27, 0.0), vec3(0.205, 0.235, 0.150));
+  d = smin(d, sdEll(q - vec3(0.0, 1.05, 0.0), vec3(0.155, 0.130, 0.120)), 0.05);
+  d = min(d, sdCyl(q.xz*vec2(0.92,1.05), q.y - 1.445, 0.085, 0.035));
+  // skirt plates
+  float sk = q.y - 0.86;
+  float ly = clamp(floor(sk/0.075 + 0.5), -1.0, 1.0);
+  float lr = 0.190 - 0.020*ly;
+  d = min(d, (length(vec2(length(q.xz*vec2(0.92,1.12)) - lr, (sk - 0.075*ly)*0.72)) - 0.036)*0.8);
+  // shoulders: three overlapping plates each
+  vec3 a = vec3(abs(q.x), q.yz);
+  for (int i = 0; i < 3; i++){
+    float f = float(i);
+    vec3 c = a - vec3(0.262 + 0.036*f, 1.395 - 0.068*f, 0.0);
+    float e = max(sdEll(c, vec3(0.128 - 0.012*f, 0.115, 0.138 - 0.010*f)), -(c.y + 0.020));
+    d = min(d, e);
+  }
+  // stand
+  d = min(d, sdCyl(q.xz, q.y - 0.42, 0.024, 0.42));
+  d = min(d, sdCyl(q.xz, q.y - 0.02, 0.215, 0.018) - 0.006);
+  d = min(d, helm(q - vec3(0.0, 1.655, 0.0)));
+  return d;
+}
+
+vec2 mapWorkshop(vec3 p){
+  vec2 r = vec2(1e3, 0.0);
+  vec3 q = p - vec3(-1.20, 0.0, 1.22); q.xz = rot(-0.34)*q.xz;
+  float bs = length(q - vec3(0,0.95,0)) - 1.02;
+  if (bs < 0.12) add(r, armour(q)*0.9, 21.0); else add(r, bs, 21.0);
+  // bench
+  vec3 b = p - vec3(1.38, 0.0, 1.02);
+  float t = sdBox(b - vec3(0,0.80,0), vec3(0.42, 0.040, 0.90));
+  t = min(t, sdBox(vec3(abs(b.x) - 0.36, b.y - 0.38, abs(b.z) - 0.82), vec3(0.042, 0.38, 0.042)));
+  t = min(t, sdBox(b - vec3(0,0.20,0), vec3(0.36, 0.020, 0.82)));
+  add(r, t, 22.0);
+  // on the bench: a second helmet, unfinished, and pots
+  vec3 m = b - vec3(-0.06, 1.045, 0.42); m.xz = rot(-0.75)*m.xz;
+  add(r, helm(m*0.95)/0.95*0.9, 21.0);
+  add(r, sdCyl(b.xz - vec2(0.16, -0.10), b.y - 0.92, 0.070, 0.080), 23.0);
+  add(r, sdCyl(b.xz - vec2(-0.04, -0.26), b.y - 0.89, 0.052, 0.050), 23.0);
+  vec3 br = b - vec3(0.16, 1.02, -0.10);
+  add(r, sdCaps(br, vec3(0.0), vec3(0.05,0.20,0.03), 0.010), 22.0);
+  add(r, sdCaps(br, vec3(0.01,0,0), vec3(-0.06,0.17,-0.02), 0.009), 22.0);
+  // shield and sword on the right wall
+  vec3 h = vec3(RX - p.x, p.y - 1.95, p.z - 0.98);
+  float sd = max(length(h - vec3(-0.52,0,0)) - 0.66, length(h.yz) - 0.365);
+  sd = max(sd, -(h.x - 0.0));
+  float rim = sdTorus(h.yz, h.x - 0.05, 0.355, 0.026);
+  add(r, sd, 24.0); add(r, rim, 21.0);
+  add(r, length(h - vec3(0.12,0,0)) - 0.080, 21.0);
+  vec3 w = p - vec3(1.735, 1.72, 0.060);
+  float tp = 0.046*clamp((w.y + 0.58)/0.20, 0.0, 1.0);
+  float bl = max(sdBox(w, vec3(0.050, 0.58, 0.022)), (abs(w.x) + abs(w.z)*2.2 - tp)/2.42);
+  bl = min(bl, sdBox(w - vec3(0,0.60,0), vec3(0.150, 0.024, 0.026)));
+  bl = min(bl, sdCaps(w, vec3(0,0.62,0), vec3(0,0.80,0), 0.021));
+  bl = min(bl, length(w - vec3(0,0.845,0)) - 0.042);
+  add(r, bl, 21.0);
+  // lamp
+  vec3 l = p - vec3(0.10, 2.46, 1.05);
+  float cone = max(abs(length(l.xz) - (0.255 - 0.75*(l.y + 0.02))) - 0.010, abs(l.y - 0.10) - 0.135);
+  add(r, cone*0.72, 25.0);
+  add(r, sdCyl(l.xz, l.y - 0.34, 0.034, 0.110), 21.0);
+  add(r, sdCyl(l.xz, l.y - 0.50, 0.007, 0.32), 21.0);
+  add(r, length(l - vec3(0,-0.005,0)) - 0.062, 26.0);
+  return r;
+}
+
+vec2 mapOlivera(vec3 p){
+  vec2 r = vec2(1e3, 0.0);
+  // mirrored ball on a plinth
+  add(r, length(p - vec3(1.22, 1.115, 1.12)) - 0.455, 31.0);
+  float pl = sdBox(p - vec3(1.22, 0.30, 1.12), vec3(0.25, 0.30, 0.25));
+  pl = min(pl, sdBox(p - vec3(1.22, 0.63, 1.12), vec3(0.30, 0.035, 0.30)));
+  pl = min(pl, sdBox(p - vec3(1.22, 0.05, 1.12), vec3(0.30, 0.050, 0.30)));
+  add(r, pl, 32.0);
+  // cubes that never quite land
+  for (int i = 0; i < 5; i++){
+    float f = float(i);
+    vec3 c = i==0 ? vec3(-1.22,0.94,1.28) : i==1 ? vec3(-1.45,1.98,0.72) : i==2 ? vec3(-0.70,2.38,1.10) : i==3 ? vec3(0.42,2.45,0.86) : vec3(1.42,2.28,0.80);
+    float s = i==0 ? 0.265 : i==1 ? 0.175 : i==2 ? 0.135 : i==3 ? 0.105 : 0.155;
+    vec3 q = p - c; q.y += 0.035*sin(uT*0.7 + f*1.9);
+    float b = length(q) - s*1.9;
+    if (b < 0.10){
+      q.xz = rot(uT*0.16*(mod(f,2.0)*2.0 - 1.0) + f*1.3 + 0.55)*q.xz;
+      q.xy = rot(0.46 + f*0.8)*q.xy;
+      b = sdRBox(q, vec3(s), 0.012);
+      // every second one is only its edges
+      if (i==1 || i==3){
+        vec3 a = abs(q) - s;
+        float e = s*0.15;
+        vec3 g = abs(a + e) - e;
+        float fr = min(min(length(max(vec3(a.x, g.y, g.z), 0.0)) + min(max(a.x, max(g.y, g.z)), 0.0),
+                           length(max(vec3(g.x, a.y, g.z), 0.0)) + min(max(g.x, max(a.y, g.z)), 0.0)),
+                           length(max(vec3(g.x, g.y, a.z), 0.0)) + min(max(g.x, max(g.y, a.z)), 0.0));
+        b = fr;
+      }
+    }
+    add(r, b, 33.0 + mod(f, 2.0));
+  }
+  // axes
+  vec3 g = p - vec3(-0.52, 0.03, 1.80);
+  add(r, min(sdCyl(g.yz, g.x - 0.21, 0.016, 0.21), sdCone(g, vec3(0.42,0,0), vec3(0.54,0,0), 0.045, 0.002)), 35.0);
+  add(r, min(sdCyl(g.xz, g.y - 0.21, 0.016, 0.21), sdCone(g, vec3(0,0.42,0), vec3(0,0.54,0), 0.045, 0.002)), 35.0);
+  add(r, min(sdCyl(g.xy, g.z - 0.21, 0.016, 0.21), sdCone(g, vec3(0,0,0.42), vec3(0,0,0.54), 0.045, 0.002)), 35.0);
+  add(r, length(g) - 0.035, 35.0);
+  return r;
+}
+
+vec3 gPhone;                          // last phone hit, in its own coordinates
+float phone(vec3 q, vec2 b){ return sdRBox(q, vec3(b, 0.034), 0.030); }
+
+vec3 toPhone(vec3 p, int i, out vec2 b){
+  vec3 q;
+  if (i==0){ b = vec2(0.330,0.690); q = p - vec3(-1.36,0.695,0.92); q.xz = rot(-0.66)*q.xz; }
+  else if (i==1){ b = vec2(0.265,0.550); q = p - vec3(-0.92,0.553,1.72); q.xz = rot(-0.30)*q.xz; }
+  else if (i==2){ b = vec2(0.330,0.690); q = p - vec3(1.30,0.695,1.16); q.xz = rot(0.62)*q.xz; }
+  else if (i==3){ b = vec2(0.215,0.445); q = p - vec3(-0.66,2.30,1.05); q.xy = rot(1.17 + 0.05*sin(uT*0.5))*q.xy; q.xz = rot(-0.30)*q.xz; }
+  else { b = vec2(0.215,0.445); q = p - vec3(1.12,2.18,0.86); q.xy = rot(-0.42 + 0.05*sin(uT*0.6 + 1.0))*q.xy; q.xz = rot(0.36)*q.xz; }
+  return q;
+}
+
+const float PILE[7] = float[7](11.0, 7.0, 14.0, 5.0, 9.0, 3.0, 6.0);
+
+vec2 mapWork(vec3 p){                 // a hen, a table of poker chips, and a phone held up to the stars
+  vec2 r = vec2(1e3, 0.0);
+  vec3 c = p - vec3(-1.30, 0.0, 1.28); c.xz = rot(-0.35)*c.xz;
+  float cr = sdBox(c - vec3(0.0, 0.235, 0.0), vec3(0.31, 0.235, 0.27));
+  cr = max(cr, -sdBox(vec3(abs(c.x) - 0.0, abs(c.y - 0.235) - 0.075, c.z - 0.27), vec3(0.262, 0.045, 0.022)));
+  add(r, cr, 22.0);
+  vec3 h = (c - vec3(0.0, 0.47, 0.0))/1.30;
+  if (length(h - vec3(0.02, 0.30, 0.0)) < 0.55){
+    float b = sdEll(h - vec3(-0.02, 0.235, 0.0), vec3(0.205, 0.145, 0.140));
+    b = smin(b, sdCone(h, vec3(0.10, 0.27, 0.0), vec3(0.185, 0.455, 0.0), 0.098, 0.052), 0.07);
+    b = smin(b, length(h - vec3(0.195, 0.478, 0.0)) - 0.062, 0.03);
+    b = smin(b, sdCone(h, vec3(-0.15, 0.27, 0.0), vec3(-0.30, 0.43, 0.0), 0.085, 0.026), 0.07);
+    vec3 w = vec3(h.xy, abs(h.z));
+    b = min(b, sdEll(w - vec3(-0.045, 0.245, 0.120), vec3(0.135, 0.085, 0.045)));
+    add(r, b*1.30*0.9, 51.0);
+    float k = sdCone(h, vec3(0.245, 0.474, 0.0), vec3(0.312, 0.458, 0.0), 0.022, 0.003);
+    k = min(k, length(h - vec3(0.232, 0.538, 0.0)) - 0.022); k = min(k, length(h - vec3(0.200, 0.552, 0.0)) - 0.026); k = min(k, length(h - vec3(0.164, 0.540, 0.0)) - 0.021);
+    k = min(k, sdEll(h - vec3(0.240, 0.420, 0.0), vec3(0.014, 0.030, 0.012)));
+    k = min(k, sdCaps(w, vec3(0.0, 0.0, 0.055), vec3(-0.01, 0.12, 0.055), 0.011));
+    k = min(k, sdCaps(w, vec3(0.0, 0.006, 0.055), vec3(0.065, 0.006, 0.075), 0.009));
+    add(r, k*1.30*0.9, 52.0);
+  } else add(r, (length(h - vec3(0.02, 0.30, 0.0)) - 0.42)*1.30, 51.0);
+  vec3 t = p - vec3(1.27, 0.0, 1.18);
+  float tb = sdCyl(t.xz, t.y - 0.70, 0.52, 0.028) - 0.006;
+  tb = min(tb, sdCyl(t.xz, t.y - 0.35, 0.050, 0.34)); tb = min(tb, sdCyl(t.xz, t.y - 0.022, 0.27, 0.018) - 0.006);
+  add(r, tb, 22.0);
+  float ch = 1e3;
+  if (length(t - vec3(0.0, 0.88, 0.0)) < 0.80) for (int i = 0; i < 7; i++){
+    float a = float(i)*0.8976 + 0.3, H = PILE[i]*0.0135;
+    vec2 q = t.xz - (i == 6 ? vec2(0.0) : vec2(cos(a), sin(a))*0.255);
+    ch = min(ch, sdCyl(q, t.y - 0.735 - H, 0.094, H));
+  } else ch = length(t - vec3(0.0, 0.88, 0.0)) - 0.60;
+  add(r, ch, 53.0);
+  vec2 b2; vec3 q = toPhone(p, 3, b2); add(r, phone(q, b2), 44.0);
+  return r;
+}
+
+// Screens in the control room: 0 left, 1 right above, 2 right below
+vec3 toScreen(vec3 p, int i, out vec2 b){
+  vec3 q;
+  if (i == 0){ b = vec2(0.66, 0.42); q = p - vec3(-1.44, 1.50, 0.98); q.xz = rot(-0.86)*q.xz; }
+  else if (i == 1){ b = vec2(0.52, 0.30); q = p - vec3(1.52, 1.98, 0.86); q.xz = rot(0.86)*q.xz; }
+  else { b = vec2(0.56, 0.33); q = p - vec3(1.45, 1.25, 1.02); q.xz = rot(0.80)*q.xz; }
+  return q;
+}
+
+vec2 mapControl(vec3 p){
+  vec2 r = vec2(1e3, 0.0);
+  for (int i = 0; i < 3; i++){
+    vec2 b; vec3 q = toScreen(p, i, b);
+    add(r, sdRBox(q, vec3(b + 0.022, 0.026), 0.014), 54.0 + float(i));
+    if (i != 1) add(r, sdCaps(q, vec3(0.0, -b.y, -0.04), vec3(0.0, -b.y - 0.36, -0.06), 0.022), 12.0);
+  }
+  vec3 d = vec3(abs(p.x), p.yz);                              // a desk along both walls
+  float ds = sdRBox(d - vec3(1.50, 0.735, 1.20), vec3(0.50, 0.026, 1.00), 0.012);
+  ds = min(ds, sdBox(vec3(d.x - 1.07, d.y - 0.36, abs(d.z - 1.20) - 0.93), vec3(0.030, 0.35, 0.030)));
+  add(r, ds, 22.0);
+  vec3 k = d - vec3(1.22, 0.775, 1.30); k.xz = rot(p.x > 0.0 ? 1.35 : 1.35)*k.xz;
+  float kb = sdRBox(k, vec3(0.255, 0.014, 0.085), 0.008);
+  add(r, kb, 57.0);
+  add(r, sdEll(d - vec3(1.19, 0.775, 1.74), vec3(0.036, 0.024, 0.056)), 12.0);
+  add(r, sdCyl(p.xz - vec2(-1.24, 0.72), p.y - 0.815, 0.043, 0.055), 23.0);
+  // the chair, pushed back
+  vec3 c = p - vec3(-0.66, 0.0, 1.62); c.xz = rot(0.95)*c.xz;
+  float ce = sdRBox(c - vec3(0.0, 0.47, 0.0), vec3(0.225, 0.045, 0.215), 0.035);
+  ce = min(ce, sdRBox(c - vec3(0.0, 0.88, 0.235 - 0.05*(c.y - 0.88)), vec3(0.200, 0.300, 0.032), 0.030));
+  ce = min(ce, sdBox(c - vec3(0.0, 0.60, 0.245), vec3(0.030, 0.16, 0.014)));
+  add(r, ce, 58.0);
+  float cs = sdCyl(c.xz, c.y - 0.27, 0.026, 0.18);
+  float an = atan(c.z, c.x); an = mod(an + 0.6283, 1.2566) - 0.6283; vec3 cl = vec3(length(c.xz)*cos(an), c.y, length(c.xz)*sin(an));
+  cs = min(cs, sdCone(cl, vec3(0.0, 0.105, 0.0), vec3(0.255, 0.070, 0.0), 0.026, 0.017)); cs = min(cs, length(cl - vec3(0.262, 0.036, 0.0)) - 0.034);
+  add(r, cs, 12.0);
+  add(r, sdRBox(p - vec3(1.70, 0.36, 2.02), vec3(0.17, 0.32, 0.24), 0.015), 59.0);
+  return r;
+}
+
+vec2 mapJourney(vec3 p){              // two hands that hold one Frame, and finish each other
+  vec2 r = vec2(1e3, 0.0);
+  vec3 q = vec3(abs(p.x), p.y - 0.77, p.z - 1.78);
+  // the Frame: round lenses, a thick rim
+  float rim = sdTorus((q.xy - vec2(0.325, 0.0))*vec2(1.0, 1.04), q.z, 0.262, 0.036);
+  float up = max(abs(length((q.xy - vec2(0.325, 0.0))*vec2(1.0, 1.04)) - 0.272) - 0.034, max(abs(q.z) - 0.032, 0.06 - q.y));
+  float f = smin(rim, up*0.9, 0.03);
+  f = smin(f, sdCaps(q, vec3(0.0, 0.098, 0.018), vec3(0.075, 0.072, 0.010), 0.030), 0.05);
+  f = smin(f, sdRBox(q - vec3(0.585, 0.125, -0.020), vec3(0.048, 0.052, 0.045), 0.02), 0.05);
+  f = min(f, sdRBox(q - vec3(0.610, 0.125, -0.36), vec3(0.018, 0.040, 0.34), 0.014));
+  f = min(f, sdCone(q, vec3(0.610, 0.120, -0.69), vec3(0.600, -0.10, -0.95), 0.036, 0.026));
+  add(r, f, 61.0);
+  // one hand, seen twice in a mirror
+  float side = p.x < 0.0 ? 62.0 : 63.0;
+  if (length(q - vec3(1.30, -0.02, -0.05)) < 1.02){
+    vec3 pq = q - vec3(1.085, 0.015, -0.035); pq.xy = rot(0.13)*pq.xy; pq.xz = rot(-0.22)*pq.xz;
+    float b = sdRBox(pq, vec3(0.150, 0.178, 0.052), 0.050);                          // the back of the hand
+    b = smin(b, sdCone(q, vec3(1.17, -0.02, -0.02), vec3(1.40, -0.08, -0.05), 0.108, 0.086), 0.08);
+    b = smin(b, sdCone(q, vec3(1.40, -0.08, -0.05), vec3(1.66, -0.15, -0.08), 0.086, 0.100), 0.04);
+    for (int i = 0; i < 4; i++){                              // fingers: the first two hold the rim, the others hang free
+      float k = float(i), y = 0.165 - 0.100*k;
+      vec3 A = vec3(0.985 + 0.012*k*(3.0 - k), y, -0.030), B, C, E;
+      if (i == 0){ B = vec3(0.835, 0.250, 0.015); C = vec3(0.715, 0.235, 0.060); E = vec3(0.640, 0.190, 0.068); }
+      else if (i == 1){ B = vec3(0.810, 0.085, 0.055); C = vec3(0.690, 0.095, 0.088); E = vec3(0.608, 0.070, 0.080); }
+      else if (i == 2){ B = vec3(0.850, -0.075, 0.055); C = vec3(0.745, -0.110, 0.035); E = vec3(0.690, -0.120, -0.020); }
+      else { B = vec3(0.895, -0.200, 0.045); C = vec3(0.815, -0.245, 0.020); E = vec3(0.775, -0.250, -0.030); }
+      float g = sdCone(q, A, B, 0.050, 0.044); g = smin(g, sdCone(q, B, C, 0.045, 0.038), 0.012); g = smin(g, sdCone(q, C, E, 0.038, 0.031), 0.010);
+      b = smin(b, g, 0.014);
+    }
+    float th = sdCone(q, vec3(1.08, 0.115, -0.090), vec3(0.880, 0.165, -0.130), 0.066, 0.050);  // the thumb is behind
+    th = smin(th, sdCone(q, vec3(0.880, 0.165, -0.130), vec3(0.690, 0.135, -0.085), 0.050, 0.036), 0.02);
+    b = smin(b, th, 0.04);
+    // a sleeve, for now only a drawing of one
+    float sl = sdCone(q, vec3(1.50, -0.108, -0.062), vec3(2.12, -0.27, -0.17), 0.150, 0.215);
+    sl = max(sl, -sdCone(q, vec3(1.30, -0.06, -0.03), vec3(1.62, -0.14, -0.08), 0.118, 0.124));
+    sl += 0.007*sin(q.x*34.0 + q.y*13.0)*smoothstep(1.52, 1.75, q.x);
+    add(r, sl*0.8, side + 2.0);
+    add(r, b*0.93, side);
+  } else add(r, length(q - vec3(1.30, -0.02, -0.05)) - 0.90, side);
+  return r;
+}
+
+vec2 map(vec3 P){
+  vec3 p = vec3(P.x, P.y - Y0, -P.z);
+  if (gRoom == 0) return mapGallery(p);
+  if (gRoom == 1) return mapGym(p);
+  if (gRoom == 2) return mapWorkshop(p);
+  if (gRoom == 3) return mapOlivera(p);
+  if (gRoom == 4) return mapWork(p);
+  if (gRoom == 5) return mapControl(p);
+  return mapJourney(p);
+}
+
+const vec3 BC[42] = vec3[42](
+  vec3(-1.22,0.86,1.30), vec3(1.12,0.24,1.05), vec3(-1.90,1.45,1.90), vec3(1.90,1.45,1.90), vec3(0.0,2.82,1.90), vec3(0.0,9.0,0.0),
+  vec3(-0.16,0.33,1.42), vec3(1.40,1.17,0.66), vec3(-1.78,0.65,0.98), vec3(0.94,0.26,1.86), vec3(-0.62,2.35,0.95), vec3(0.0,9.0,0.0),
+  vec3(-1.20,1.00,1.22), vec3(1.38,0.66,1.02), vec3(1.88,1.95,1.00), vec3(0.10,2.62,1.05), vec3(1.735,1.87,0.07), vec3(0.0,9.0,0.0),
+  vec3(1.22,0.80,1.12), vec3(-1.22,0.94,1.28), vec3(-1.45,1.98,0.72), vec3(-0.14,2.42,0.98), vec3(1.42,2.28,0.80), vec3(-0.25,0.29,2.07),
+  vec3(-1.28,0.68,1.28), vec3(1.27,0.60,1.18), vec3(-0.66,2.30,1.05), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
+  vec3(-1.44,1.32,0.98), vec3(1.50,1.60,0.95), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.66,0.60,1.62), vec3(0.0,9.0,0.0),
+  vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0));
+const vec3 BH[42] = vec3[42](
+  vec3(0.42,0.92,0.42), vec3(0.32,0.30,0.66), vec3(0.18,1.50,1.95), vec3(0.18,1.50,1.95), vec3(2.05,0.18,1.95), vec3(0.01),
+  vec3(1.24,0.40,0.92), vec3(0.66,1.24,0.70), vec3(0.26,0.69,0.88), vec3(0.42,0.33,0.36), vec3(0.54,0.56,0.22), vec3(0.01),
+  vec3(0.46,1.06,0.46), vec3(0.50,0.74,0.97), vec3(0.18,0.44,0.44), vec3(0.36,0.38,0.36), vec3(0.20,0.78,0.10), vec3(0.01),
+  vec3(0.52,0.84,0.52), vec3(0.52,0.52,0.52), vec3(0.36,0.38,0.36), vec3(0.90,0.36,0.40), vec3(0.34,0.38,0.34), vec3(0.36,0.36,0.36),
+  vec3(0.56,0.70,0.50), vec3(0.56,0.62,0.56), vec3(0.54,0.44,0.20), vec3(0.01), vec3(0.01), vec3(0.01),
+  vec3(0.50,0.66,0.58), vec3(0.48,0.76,0.52), vec3(0.54,0.46,1.04), vec3(0.54,0.46,1.06), vec3(0.42,0.66,0.42), vec3(0.01),
+  vec3(0.68,0.34,0.62), vec3(0.78,0.44,0.40), vec3(0.78,0.44,0.40), vec3(0.01), vec3(0.01), vec3(0.01));
+
+// The stretch of a ray worth walking along, or nothing
+bool span(vec3 ro, vec3 rd, inout float t0, inout float t1){
+  vec3 o = vec3(ro.x, ro.y - Y0, -ro.z), d = vec3(rd.xy, -rd.z);
+  vec3 inv = 1.0/(d + vec3(lessThan(abs(d), vec3(1e-6)))*1e-5);
+  float a = 1e9, b = -1e9;
+  for (int i = 0; i < 6; i++){
+    vec3 m = (BC[gRoom*6 + i] - o)*inv, k = abs(inv)*BH[gRoom*6 + i];
+    float n = max(max(m.x - k.x, m.y - k.y), m.z - k.z), f = min(min(m.x + k.x, m.y + k.y), m.z + k.z);
+    if (f > max(n, 0.0)){ a = min(a, n); b = max(b, f); }
+  }
+  t0 = max(t0, a); t1 = min(t1, b);
+  return t1 > t0;
+}
+
+vec3 normalAt(vec3 p, float e){
+  vec3 n = vec3(0.0);
+  for (int i = 0; i < 4; i++){
+    vec3 k = 0.5773*(2.0*vec3((((i + 3) >> 1) & 1), ((i >> 1) & 1), (i & 1)) - 1.0);
+    n += k*map(p + k*e).x;
+  }
+  return normalize(n);
+}
+
+// ---------------------------------------------------------------- lines
+
+// Overlap of one device pixel with a line of half-width h at distance d
+float bar(float d, float h){ return clamp(min(h, d + 0.5) - max(-h, d - 0.5), 0.0, 1.0); }
+
+// Parallel lines that keep the same spacing on paper however far you zoom in:
+// as they spread apart, new ones grow between them.
+float hatch(float c, float g, float T){
+  if (T <= 0.0) return 0.0;
+  float sp = uLine*uPxr;
+  float lod = clamp(-log2(max(g, 1e-7)*sp), -6.0, 14.0);
+  float n = floor(lod), f = lod - n, k = exp2(n);
+  float u = c*k, px = 1.0/(max(g, 1e-7)*k);
+  float b = smoothstep(0.0, 1.0, f);
+  float tot = T*px*0.5;
+  float i1 = bar(abs(fract(u + 0.5) - 0.5)*px, tot/(1.0 + b));
+  float i2 = bar(abs(fract(u) - 0.5)*px, tot*b/(1.0 + b));
+  return max(i1, i2);
+}
+
+// Tone T as ink: one set of lines, and a second across it in the darks
+float engrave(float T, float c1, float g1, float c2, float g2){
+  T = clamp(T, 0.0, 1.0);
+  T = max(0.0, (T - 0.045)/0.955);
+  float T2 = 0.62*smoothstep(0.60, 0.97, T);
+  float T1 = clamp(1.0 - (1.0 - T)/(1.0 - T2), 0.0, 1.0);
+  float a = hatch(c1, g1, T1), b = hatch(c2, g2, T2);
+  return max(1.0 - (1.0 - a)*(1.0 - b), smoothstep(0.95, 0.995, T));
+}
+
+// How fast a surface coordinate (direction a) changes per device pixel
+float rate(vec3 a, vec3 n, vec3 r, float t){
+  float nr = dot(n, r); nr = abs(nr) < 0.04 ? (nr < 0.0 ? -0.04 : 0.04) : nr;
+  vec3 dx = vec3(1,0,0) - r*n.x/nr, dy = vec3(0,1,0) - r*n.y/nr;
+  return t*W/D*gPx*length(vec2(dot(a, dx), dot(a, dy)));
+}
+
+float lineAt(float d, float g, float w){ return bar(d/max(g, 1e-7), w*0.5*uPxr); }
+
+// ---------------------------------------------------------------- rays
+
+float march(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
+  edge = 1e9;
+  if (!span(ro, rd, t0, t1)) return -1.0;
+  float t = t0, prev = 1e9, low = 1e9;
+  float k = W/D*gPx;
+  for (int i = 0; i < 84; i++){
+    float d = map(ro + rd*t).x;
+    float ratio = d/(k*t);
+    if (d < 0.0006*t || ratio < 0.12) return t;
+    if (d > prev){ edge = min(edge, low); low = 1e9; } else low = min(low, ratio);
+    prev = d;
+    t += d/L*0.96;
+    if (t > t1) break;
+  }
+  edge = min(edge, low);
+  return -1.0;
+}
+
+float shadow(vec3 p, vec3 l, float maxd){
+  float t = 0.03, s = 1.0;
+  for (int i = 0; i < 26; i++){
+    float d = map(p + l*t).x;
+    s = min(s, 9.0*d/t);
+    t += clamp(d, 0.02, 0.35);
+    if (s < 0.01 || t > maxd) break;
+  }
+  return clamp(s, 0.0, 1.0);
+}
+
+vec3 lightPos(){
+  if (gRoom == 0) return vec3(0.55, Y0 + 2.62, -2.35);
+  if (gRoom == 1) return vec3(0.35, Y0 + 2.75, -2.75);
+  if (gRoom == 2) return vec3(0.10, Y0 + 2.36, -1.05);
+  if (gRoom == 5) return vec3(0.0, Y0 + 2.62, -1.75);
+  if (gRoom == 6) return vec3(-0.35, Y0 + 2.70, -3.05);
+  if (gRoom == 3) return vec3(-0.25, Y0 + 2.70, -2.55);
+  return vec3(0.05, Y0 + 2.70, -2.60);
+}
+
+float lit(vec3 P, vec3 n, float sh){
+  vec3 lp = lightPos() - P; float dl = length(lp); lp /= dl;
+  float la = max(dot(n, lp), 0.0);
+  float fall = 1.0/(1.0 + 0.12*dl*dl);
+  return (gRoom == 2 ? 0.40 : gRoom == 5 ? 0.24 : 0.30) + 1.62*la*fall*mix(0.10, 1.0, sh);
+}
+
+vec3 onSurface(int k, vec2 u, out vec3 n){
+  float x = mix(-RX, RX, u.x), z = -u.y*ZM;
+  if (k == 0){ n = vec3(0,1,0);  return vec3(x, Y0, z); }
+  if (k == 1){ n = vec3(0,-1,0); return vec3(x, Y1, z); }
+  if (k == 2){ n = vec3(1,0,0);  return vec3(-RX, mix(Y0, Y1, u.x), z); }
+  if (k == 3){ n = vec3(-1,0,0); return vec3( RX, mix(Y0, Y1, u.x), z); }
+  n = vec3(0,0,-1); return vec3(x, mix(Y0, Y1, u.y), 0.0);
+}
+
+vec2 shade(vec3 P, vec3 n){           // shadows on a surface: light, contact
+  vec3 l = lightPos() - P; float dl = length(l);
+  return vec2(shadow(P + n*0.015, l/dl, min(dl - 0.10, 3.0)), clamp(0.30 + 0.70*map(P + n*0.09).x/0.09, 0.0, 1.0));
+}
+
+vec2 shadeAt(vec3 P, vec3 n){         // the same, read back from the sheet
+  vec2 u; float k;
+  if (abs(n.y) > 0.5){ u = vec2((P.x + RX)/(2.0*RX), -P.z/ZM); k = n.y > 0.0 ? 0.0 : 1.0; }
+  else if (abs(n.x) > 0.5){ u = vec2((P.y - Y0)/(Y1 - Y0), -P.z/ZM); k = n.x > 0.0 ? 2.0 : 3.0; }
+  else { u = vec2((P.x + RX)/(2.0*RX), (P.y - Y0)/(Y1 - Y0)); k = 4.0; }
+  u = clamp(u, 0.6/TILE, 1.0 - 0.6/TILE);
+  return textureLod(uShade, (vec2(k, float(gRoom)) + u)/vec2(5.0, NR), 0.0).rg;
+}
+
+float corner(vec3 P){                 // rooms are darker where planes meet
+  float a = 1.0;
+  a *= 1.0 - 0.34*exp(-(RX - abs(P.x))*3.2);
+  a *= 1.0 - 0.34*exp(-(P.y - Y0)*3.6);
+  a *= 1.0 - 0.30*exp(-(Y1 - P.y)*3.2);
+  a *= 1.0 - 0.26*exp(P.z*3.2);
+  return a;
+}
+
+float aaBox(vec2 q, vec2 b, float g){ vec2 d = abs(q) - b; return clamp(0.5 - max(d.x, d.y)/g, 0.0, 1.0); }
+
+// Screens of the phones: a few plausible layouts, no real app
+float phoneInk(vec3 q, vec2 b, float i, float g, out float line){
+  vec2 u = q.xy; vec2 s = b - vec2(0.022);
+  float inS = aaBox(u, s, g);
+  line = lineAt(max(abs(u.x) - s.x, abs(u.y) - s.y), g, 1.0);
+  float k = b.x/0.33; vec2 v = u/k; float h = s.y/k; g /= k;
+  float a = 0.0;
+  float notch = aaBox(v - vec2(0.0, h - 0.035), vec2(0.055, 0.012), g);
+  if (i < 0.5){                       // a graph over a list
+    float y = 0.18 + 0.085*sin(v.x*13.0) + 0.045*sin(v.x*31.0 + 1.0);
+    a = max(a, (v.y < y && v.y > -0.02 && abs(v.x) < 0.25) ? 0.62 : 0.0);
+    float ly = v.y + 0.12; float n = clamp(floor(-ly/0.105 + 0.5), 0.0, 3.0);
+    a = max(a, aaBox(v - vec2(0.045, -0.12 - 0.105*n), vec2(0.195 - 0.03*mod(n,2.0), 0.014), g));
+    a = max(a, clamp(0.5 - (length(v - vec2(-0.215, -0.12 - 0.105*n)) - 0.028)/g, 0.0, 1.0));
+    a = max(a, aaBox(v - vec2(-0.11, 0.44), vec2(0.13, 0.030), g));
+  } else if (i < 1.5){                // a dial
+    float r = length(v - vec2(0.0, 0.14));
+    float an = atan(v.x, v.y - 0.14);
+    a = max(a, clamp(0.5 - (abs(r - 0.185) - 0.030)/g, 0.0, 1.0)*(an < 1.7 ? 1.0 : 0.22));
+    a = max(a, aaBox(v - vec2(0.0, 0.14), vec2(0.060, 0.030), g));
+    a = max(a, aaBox(v - vec2(0.0, -0.33), vec2(0.215, 0.055), g));
+    a = max(a, aaBox(v - vec2(0.0, -0.17), vec2(0.13, 0.012), g));
+  } else if (i < 2.5){                // messages
+    for (int j = 0; j < 5; j++){
+      float f = float(j), side = mod(f, 2.0)*2.0 - 1.0;
+      a = max(a, aaBox(v - vec2(side*0.075, 0.40 - 0.185*f), vec2(0.165 - 0.02*mod(f*1.7,3.0), 0.058), g)*(side > 0.0 ? 1.0 : 0.30));
+    }
+  } else if (i < 3.5){                // a grid of icons
+    vec2 c = (v - vec2(0.0, 0.02))/0.185; vec2 id = clamp(floor(c + 0.5), vec2(-1.0,-2.0), vec2(1.0,2.0));
+    vec2 f = (c - id)*0.185;
+    float r = length(max(abs(f) - 0.040, 0.0)) - 0.026;
+    a = max(a, clamp(0.5 - r/g, 0.0, 1.0)*(mod(id.x + id.y, 2.0) == 0.0 ? 1.0 : 0.38));
+  } else {                            // a picture and a button
+    a = max(a, aaBox(v - vec2(0.0, 0.15), vec2(0.235, 0.255), g)*0.34);
+    a = max(a, (v.y < 0.06 + 0.13*(1.0 - abs(v.x + 0.05)*6.0) && v.y > -0.10 && abs(v.x) < 0.235) ? 0.85 : 0.0);
+    a = max(a, clamp(0.5 - (length(v - vec2(0.12, 0.28)) - 0.040)/g, 0.0, 1.0));
+    a = max(a, aaBox(v - vec2(0.0, -0.36), vec2(0.17, 0.048), g));
+  }
+  return max(a, notch)*inS;
+}
+
+// Walls, floor and ceiling. Returns the tone and picks the direction of the lines.
+float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out float extra){
+  vec3 p = vec3(P.x, P.y - Y0, -P.z);
+  float alb = 0.95; extra = 0.0;
+  float gx = rate(vec3(1,0,0), n, r, t), gy = rate(vec3(0,1,0), n, r, t), gz = rate(vec3(0,0,1), n, r, t);
+  if (n.y > 0.5){                                  // floor
+    a1 = vec3(0,0,1); a2 = vec3(0.80,0,0.60);
+    if (gRoom == 5){                               // raised floor
+      alb = 0.40; vec2 u = p.xz/0.50; vec2 f = min(fract(u), 1.0 - fract(u))*0.50;
+      extra = max(lineAt(f.x, gx, 1.4), lineAt(f.y, gz, 1.4)); extra = max(extra, clamp(0.5 - (abs(length(f - 0.05) - 0.012) - 0.004)/max(gx, gz), 0.0, 1.0));
+    } else if (gRoom == 6){                        // rings on water
+      float d = length((p.xz - vec2(0.0, 1.55))*vec2(1.0, 1.25)); a1 = normalize(vec3(0.001,0,1)); alb = 0.72 + 0.50*smoothstep(-0.3, 0.7, cos(d*17.0 - uT*0.8));
+    } else if (gRoom == 0 || gRoom == 3){
+      float c = gRoom == 0 ? 0.50 : 0.40;
+      vec2 u = vec2(p.x + c*0.5, p.z)/c; vec2 id = floor(u);
+      alb = mod(id.x + id.y, 2.0) < 0.5 ? 1.12 : 0.16;
+    } else if (gRoom == 1){
+      alb = 0.56; vec2 u = p.xz/0.62; vec2 f = abs(fract(u) - 0.5)*0.62;
+      extra = max(lineAt(abs(f.x - 0.31), gx, 1.6), lineAt(abs(f.y - 0.31), gz, 1.6));
+      alb = mix(alb, 1.3, step(0.985, hash2(floor(p.xz/0.026))));
+    } else if (gRoom == 2){
+      a1 = vec3(1,0,0); a2 = vec3(0.60,0,0.80);
+      float bx = p.x/0.235; float id = floor(bx);
+      alb = 0.80 + 0.30*hash1(id + 3.0);
+      extra = lineAt(abs(fract(bx) - 0.5)*0.235 - 0.1175, gx, 1.8);
+      extra = max(extra, lineAt(min(fract(bx), 1.0 - fract(bx))*0.235, gx, 1.8));
+      float jz = (p.z + 1.9*hash1(id + 9.0))/1.9;
+      extra = max(extra, lineAt(min(fract(jz), 1.0 - fract(jz))*1.9, gz, 1.6));
+    } else {
+      alb = 0.97;
+      vec2 u = p.xz/0.62; extra = max(lineAt(min(fract(u.x), 1.0 - fract(u.x))*0.62, gx, 1.0), lineAt(min(fract(u.y), 1.0 - fract(u.y))*0.62, gz, 1.0));
+    }
+  } else if (n.y < -0.5){                          // ceiling
+    a1 = vec3(1,0,0); a2 = vec3(0.60,0,0.80); alb = 0.86;
+    if (gRoom == 4){                               // the night sky, with the Milky Way across it
+      vec2 u = p.xz; float band = exp(-pow((u.y - 1.35 + 0.42*u.x)*1.9, 2.0)), cloud = noise(u*5.0 + 3.0)*0.65 + noise(u*13.0)*0.35;
+      alb = 0.06 + band*smoothstep(0.32, 0.85, cloud)*0.95;
+      for (int i = 0; i < 2; i++){ vec2 c = u*(i == 0 ? 9.0 : 21.0), id = floor(c); vec2 o = vec2(hash2(id + 1.0), hash2(id + 9.0))*0.7 + 0.15; float m = hash2(id + 17.0);
+        if (m > (i == 0 ? 0.45 : 0.40 - 0.35*band)) alb = max(alb, 9.0*clamp(1.0 - (length(fract(c) - o) - 0.055*m)/max(max(gx, gz)*(i == 0 ? 9.0 : 21.0), 0.02), 0.0, 1.0)); }
+    }
+    if (gRoom == 5){ float f = max(abs(p.x) - 0.42, abs(p.z - 1.75) - 0.10); alb = f < 0.0 ? 9.0 : 0.38; extra = lineAt(abs(f), max(gx, gz), 1.4); }
+    if (gRoom == 3){ vec2 u = p.xz/0.40; extra = max(lineAt(min(fract(u.x), 1.0 - fract(u.x))*0.40, gx, 1.0), lineAt(min(fract(u.y), 1.0 - fract(u.y))*0.40, gz, 1.0)); }
+    if (gRoom == 2){ float z = p.z/0.55; float f = abs(fract(z) - 0.5)*0.55; alb = f < 0.055 ? 0.30 : 0.80; }
+    if (gRoom == 1){ float z = abs(fract(p.x/1.3 + 0.5) - 0.5)*1.3; alb = (z < 0.10 && p.z > 0.35) ? 1.6 : 0.52; }
+  } else {                                         // walls
+    bool far = n.z < -0.5;
+    a1 = vec3(0,1,0); a2 = far ? vec3(0.80,0.60,0) : vec3(0,0.60,0.80);
+    if (far && gRoom == 0){ a1 = vec3(1,0,0); a2 = vec3(0.60,0.80,0); }
+    float hx = far ? p.x : p.z, gh = far ? gx : gz;
+    if (gRoom == 0){
+      extra = lineAt(abs(p.y - 0.16), gy, 1.6);
+      if (!far){                                   // small prints between the columns
+        float z = p.z - 0.71; z -= 1.18*clamp(floor(z/1.18 + 0.5), 0.0, 2.0);
+        vec2 q = vec2(z, p.y - 1.50); float g = max(gz, gy);
+        vec2 b = vec2(0.255, 0.335);
+        float id = floor((p.z - 0.12)/1.18) + (P.x > 0.0 ? 7.0 : 0.0);
+        float fr = max(abs(q.x) - b.x, abs(q.y) - b.y);
+        if (fr < 0.0) alb = 0.10;
+        if (fr < -0.032) alb = 1.7;
+        if (fr < -0.075){
+          float k = mod(id, 6.0), l = length(q);
+          if (k < 0.5) alb = l < 0.135 ? (dot(q, vec2(-0.6,0.8)) > 0.02 ? 1.5 : 0.30) : (q.y < -0.09 ? 0.45 : 1.7);
+          else if (k < 1.5){ vec2 e = abs(q)/vec2(0.18,0.26); float m = max(e.x, e.y); alb = fract(-log(max(m, 0.02))*1.55) < 0.42 ? 0.12 : 1.7; }
+          else if (k < 2.5){ vec2 u = q/0.090; u += 0.17*sin(u.yx*PI*2.0); alb = mod(floor(u.x) + floor(u.y), 2.0) < 0.5 ? 0.14 : 1.7; }
+          else if (k < 3.5){ float st = floor((q.x + 0.18)/0.060)*0.066 - 0.20; alb = q.y < st ? (q.y > st - 0.016 ? 1.7 : 0.34) : 1.7; }
+          else if (k < 4.5){ float a = atan(q.y, q.x); alb = fract(-log(max(l, 0.01))*0.72 + a/(2.0*PI)) < 0.46 ? 0.12 : 1.7; }
+          else { float r = l/0.150; alb = r < 1.0 ? (r < 0.36 ? 0.10 : (r < 0.86 ? 0.75 : 0.10)) : 1.7; }
+        }
+        extra = max(extra, lineAt(abs(fr), g, 1.4));
+      }
+    } else if (gRoom == 1){
+      a1 = vec3(0,1,0);
+      vec2 u = vec2(hx/0.42, p.y/0.145); u.x += 0.5*mod(floor(u.y), 2.0);
+      vec2 f = min(fract(u), 1.0 - fract(u))*vec2(0.42, 0.145);
+      extra = max(lineAt(f.x, gh, 0.9), lineAt(f.y, gy, 0.9))*0.75;
+      alb = 0.92 + 0.20*hash2(floor(u) + 5.0);
+    } else if (gRoom == 2){
+      if (p.y < 0.92){ float b = hx/0.17; extra = lineAt(min(fract(b), 1.0 - fract(b))*0.17, gh, 1.1); alb = 0.70; }
+      extra = max(extra, max(lineAt(abs(p.y - 0.92), gy, 1.8), lineAt(abs(p.y - 0.99), gy, 1.2)));
+      if (!far && P.x < 0.0){                       // templates pinned to the wall
+        for (int i = 0; i < 4; i++){
+          float f = float(i);
+          vec2 q = vec2(p.z, p.y) - vec2(0.42 + 0.60*f, 1.36 + 0.07*mod(f*1.7, 2.0)); q = rot(0.05*sin(f*4.0))*q;
+          float g = max(gz, gy); vec2 b = vec2(0.24, 0.30);
+          float m = max(abs(q.x) - b.x, abs(q.y) - b.y);
+          if (m < 0.0){
+            alb = 1.75; extra = 0.0;
+            float sh = i==0 ? max(length(q - vec2(0,-0.05)) - 0.19, -(length(q - vec2(0,-0.17)) - 0.115))
+                     : i==1 ? max(abs(q.x) + 0.45*q.y - 0.12, abs(q.y) - 0.21)
+                     : i==2 ? length(q*vec2(1.0,0.62)) - 0.125
+                     : max(length(q - vec2(0.13,0)) - 0.25, length(q + vec2(0.13,0)) - 0.25);
+            extra = max(extra, lineAt(abs(sh), g, 1.7));
+            float an = atan(q.y, q.x);
+            extra = max(extra, lineAt(abs(sh + 0.026), g, 1.2)*step(0.5, fract(an*9.0)));
+            extra = max(extra, clamp(0.5 - (length(q - vec2(0.0, 0.265)) - 0.012)/g, 0.0, 1.0));
+          }
+          extra = max(extra, lineAt(abs(m), g, 1.4));
+          if (m > 0.0 && max(abs(q.x - 0.020) - b.x, abs(q.y + 0.024) - b.y) < 0.0) alb *= 0.35;
+        }
+      }
+    } else if (gRoom == 3){
+      a1 = far ? vec3(1,0,0) : vec3(0,0,1); a2 = far ? vec3(0.60,0.80,0) : vec3(0,0.80,0.60);
+      vec2 u = vec2(hx, p.y)/0.40; vec2 f = min(fract(u), 1.0 - fract(u))*0.40;
+      extra = max(lineAt(f.x, gh, 1.0), lineAt(f.y, gy, 1.0));
+    } else if (gRoom == 5){                        // dark panels, with a row of small lights
+      vec2 u = vec2(hx/0.62, p.y/0.725); vec2 f = min(fract(u), 1.0 - fract(u))*vec2(0.62, 0.725);
+      extra = max(lineAt(f.x, gh, 1.6), lineAt(f.y, gy, 1.6)); alb = 0.42 + 0.10*hash2(floor(u) + 2.0);
+      if (abs(p.y - 2.62) < 0.05){ vec2 l = vec2(fract(hx/0.075) - 0.5, (p.y - 2.62)/0.075); if (length(l) < 0.24) alb = hash1(floor(hx/0.075) + floor(uT*0.7 + hash1(floor(hx/0.075))*9.0)) > 0.35 ? 9.0 : 0.1; }
+    } else if (gRoom == 6){                        // layers of hills, further and further away
+      a1 = vec3(0,1,0); float lay = 0.0;
+      for (int i = 0; i < 4; i++){ float k = float(i); float y = 1.55 - 0.36*k + 0.16*sin(hx*(1.7 + 0.6*k) + k*2.1 + (far ? 0.0 : 1.3)) + 0.06*sin(hx*(4.1 + k) + k); if (p.y < y) lay = k + 1.0; extra = max(extra, lineAt(abs(p.y - y), gy, 1.3)*step(lay - 0.5, k + 1.0)); }
+      alb = lay < 0.5 ? 1.18 : 1.02 - 0.17*lay;
+      if (far){ float d = length(vec2(hx + 1.52, p.y - 2.36)) - 0.20; if (d < 0.0) alb = 2.0; extra = max(extra*step(0.0, d), lineAt(abs(d), gh, 1.6)); }
+    } else {
+      // interlocking tiles: squares whose edges have been pushed about
+      vec2 u = vec2(hx, p.y)/0.52;
+      vec2 v = u + vec2(0.17*sin(u.y*PI*2.0), 0.17*sin(u.x*PI*2.0));
+      vec2 id = floor(v); vec2 f = fract(v);
+      float ck = mod(id.x + id.y, 2.0);
+      alb = ck < 0.5 ? 1.05 : 0.50;
+      vec2 e = min(f, 1.0 - f)*0.52;
+      extra = max(lineAt(e.x, gh, 1.3), lineAt(e.y, gy, 1.3));
+      float eye = length((f - vec2(0.66, 0.62))*0.52);
+      extra = max(extra, clamp(0.5 - (eye - 0.026)/max(gh, gy), 0.0, 1.0));
+    }
+  }
+  return alb;
+}
+
+struct Px { float ink; float tone; };
+
+// Shade the inside of gRoom at picture point w
+Px look(vec2 w, bool objectsOnly, out bool hit){
+  Px o; o.ink = 0.0; o.tone = 0.0; hit = false;
+  vec3 C = vec3(uCam, -D);
+  vec3 r = (vec3(w*W, 0.0) - C)/D;
+  float L = length(r);
+  // where the ray leaves the room
+  float tx = (r.x > 0.0 ? RX - C.x : -RX - C.x)/(abs(r.x) < 1e-6 ? (r.x > 0.0 ? 1e-6 : -1e-6) : r.x);
+  float ty = (r.y > 0.0 ? Y1 - C.y : Y0 - C.y)/(abs(r.y) < 1e-6 ? (r.y > 0.0 ? 1e-6 : -1e-6) : r.y);
+  float tw = min(min(tx, ty), D);
+  float edge; float t = march(C, r, L, 1.9, tw, edge);
+  float outline = edge < 1e8 ? clamp(1.0 - (edge - 0.65*uPxr), 0.0, 1.0) : 0.0;
+  vec3 a1, a2, n, P; float T, extra = 0.0;
+
+  if (t > 0.0){
+    hit = true;
+    P = C + r*t; n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
+    float id = map(P).y;
+    float ndv = max(dot(n, -r/L), 0.0);
+    vec3 ld = normalize(lightPos() - P);
+    float sh = shadow(P + n*0.012, ld, 2.2);
+    float ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
+    float I = lit(P, n, sh)*ao;
+    float alb = 1.0;
+    a1 = abs(n.y) > 0.80 ? vec3(0,0,1) : vec3(0,1,0); a2 = abs(n.y) > 0.80 ? vec3(1,0,0) : normalize(vec3(n.z, 0.35, -n.x) + 1e-4);
+    float spec = pow(max(dot(reflect(r/L, n), ld), 0.0), 24.0);
+    if (id < 1.5){ a1 = normalize(vec3(0.12,1.0,0.10)); alb = 1.02; }
+    else if (id < 2.5){ a1 = abs(n.y) > 0.7 ? vec3(0,0,1) : vec3(0,1,0); alb = 1.0; }
+    else if (id < 3.5) alb = 0.80;
+    else if (id < 4.5) alb = 0.62;
+    else if (id < 11.5){ alb = 0.36; I += spec*2.2; a1 = normalize(vec3(0.25,1.0,0.0)); }
+    else if (id < 12.5){ alb = 0.62; I += spec*0.8; }
+    else if (id < 13.5){ alb = 0.30; I += spec*3.0; a1 = normalize(vec3(0.10,1.0,0.15)); }
+    else if (id < 14.5){ alb = 0.80; a1 = normalize(vec3(0.8,0.6,0.0)); }
+    else if (id < 21.5){ alb = 0.86; I = I*0.9 + spec*3.0; a1 = normalize(vec3(0.05,1.0,0.10)); }
+    else if (id < 22.5){ alb = 0.78; a1 = abs(n.x) > 0.7 ? vec3(0,1,0) : vec3(1,0,0); a2 = vec3(0,0.7,0.7); }
+    else if (id < 23.5) alb = 0.80;
+    else if (id < 24.5){ alb = 0.66; a1 = normalize(vec3(0,1,1)); a2 = normalize(vec3(0,1,-1)); }
+    else if (id < 25.5){ alb = 0.36; I = max(I, n.y < -0.05 ? 2.6 : 0.0); }
+    else if (id < 26.5) I = 9.0;
+    else if (id < 31.5){                           // the mirror
+      vec3 rr = reflect(r, n); float LL = length(rr);
+      vec3 o2 = P + n*0.02;
+      float qx = (rr.x > 0.0 ? RX - o2.x : -RX - o2.x)/rr.x;
+      float qy = (rr.y > 0.0 ? Y1 - o2.y : Y0 - o2.y)/rr.y;
+      float qz = (rr.z > 0.0 ? -o2.z : -6.0 - o2.z)/rr.z;
+      float te = min(min(qx, qy), qz);
+      float e2, tt = 0.02; float hitT = -1.0;
+      for (int i = 0; i < 40; i++){ float d = map(o2 + rr*tt).x; if (d < 0.004){ hitT = tt; break; } tt += d/LL; if (tt > te) break; }
+      vec3 Q = o2 + rr*(hitT > 0.0 ? hitT : te);
+      float al = 0.9;
+      if (hitT > 0.0){ vec3 nn = normalAt(Q, 0.004); al = 0.55*lit(Q, nn, 1.0) + 0.05; }
+      else {
+        vec3 q = vec3(Q.x, Q.y - Y0, -Q.z);
+        if (te == qy && rr.y < 0.0){ vec2 u = vec2(q.x + 0.2, q.z)/0.40; al = mod(floor(u.x) + floor(u.y), 2.0) < 0.5 ? 1.0 : 0.10; }
+        else if (te == qz && rr.z > 0.0){
+          vec2 pw = Q.xy/W; float f = rectNorm(pw)/S;
+          al = f < 1.0 ? (rectNorm(pw)/S < 0.33 ? 0.4 : 0.85) : (f < 1.16 ? 0.05 : 0.72);
+        }
+        else if (te == qz){                        // a tall window behind the viewer
+          vec2 u = vec2(Q.x, q.y - 1.55); al = (abs(u.x) < 0.80 && abs(u.y) < 0.95) ? ((abs(abs(u.x) - 0.40) < 0.03 || abs(u.y) < 0.03 || abs(u.x) < 0.03) ? 0.12 : 1.5) : 0.34;
+        }
+        else {
+          vec2 u = (te == qx ? vec2(q.z, q.y) : q.xz)/0.40; vec2 f = min(fract(u), 1.0 - fract(u))*0.40;
+          al = min(f.x, f.y) < 0.012 ? 0.15 : 0.62;
+        }
+      }
+      I = al*(0.55 + 0.45*ndv); alb = 1.0; a1 = normalize(vec3(0.0,1.0,0.0)); a2 = normalize(vec3(1.0,0.2,0.3));
+    }
+    else if (id < 32.5) alb = 0.95;
+    else if (id < 33.5){ alb = 0.92; vec3 nn = n; a1 = abs(nn.y) > 0.6 ? vec3(1,0,0) : normalize(vec3(0.2,1,0)); }
+    else if (id < 34.5) alb = 0.30;
+    else if (id < 35.5) alb = 0.24;
+    else if (id > 50.0){
+      vec3 p = vec3(P.x, P.y - Y0, -P.z);
+      if (id < 51.5){ alb = 0.98; a1 = normalize(vec3(0.5,1.0,0.2)); vec2 u = vec2(p.x + p.z, p.y)/0.075; u.x += 0.5*mod(floor(u.y), 2.0); vec2 f = fract(u) - vec2(0.5, 0.9); extra = lineAt(abs(length(f) - 0.62)*0.075, rate(vec3(0,1,0), n, r, t), 0.9)*step(f.y, 0.0)*0.8; }
+      else if (id < 52.5) alb = 0.45;
+      else if (id < 53.5){                        // poker chips
+        a1 = vec3(0,1,0); alb = 0.95; float y = (p.y - 0.735)/0.027, g = rate(vec3(0,1,0), n, r, t);
+        if (abs(n.y) < 0.5){ extra = lineAt(min(fract(y), 1.0 - fract(y))*0.027, g, 1.3); float w = atan(n.x, n.z)*8.0/(2.0*PI) + hash1(floor(y))*3.0; alb = fract(w) < 0.42 ? 0.14 : (mod(floor(y*0.31 + p.x*3.0), 2.0) < 0.5 ? 1.05 : 0.55); }
+        else { vec3 c = p - vec3(1.27, 0.0, 1.18); float best = 9.0; for (int i = 0; i < 7; i++){ float a = float(i)*0.8976 + 0.3; best = min(best, length(c.xz - (i == 6 ? vec2(0.0) : vec2(cos(a), sin(a))*0.255))); } extra = lineAt(abs(best - 0.058), rate(vec3(1,0,0), n, r, t), 1.3); }
+      }
+      else if (id < 56.5){                        // screens: tiled windows and a bar
+        int k = int(id - 53.5); vec2 b, bb; vec3 q = toScreen(p, k, b), q2 = toScreen(p + vec3(n.x, n.y, -n.z)*0.01, k, bb);
+        alb = 0.20; I += spec;
+        if ((q2 - q).z > 0.009){
+          float g = max(rate(vec3(0,1,0), n, r, t), 1e-6); vec2 u = q.xy; a1 = vec3(0,1,0);
+          float in_ = aaBox(u, b - 0.008, g), glow = 0.0, y0 = -b.y + 0.075;
+          float split = k == 0 ? 0.08 : (k == 1 ? -0.10 : 0.0);
+          bool right = u.x > split; vec2 lo = vec2(right ? split : -b.x, y0), hi = vec2(right ? b.x : split, b.y);
+          if (right && k != 1){ float m = 0.02; if (u.y > m) lo.y = m; else hi.y = m; }
+          vec2 c = 0.5*(lo + hi), hs = 0.5*(hi - lo) - 0.014;
+          float w = max(abs(u.x - c.x) - hs.x, abs(u.y - c.y) - hs.y);
+          glow = w < 0.0 ? 0.10 : 0.34;           // windows on a lighter wallpaper
+          glow = max(glow, lineAt(abs(w), g, 1.3)*(right ? 0.55 : 1.0));
+          if (w < -0.018 && u.y > y0){ float ln = floor((hi.y - u.y - 0.03)/0.034), len = 0.25 + 0.65*hash1(ln*3.1 + floor(uT*0.35)*step(5.0, ln) + lo.x*7.0 + lo.y*3.0); float fx = (u.x - lo.x - 0.03)/(hi.x - lo.x - 0.06), fy = fract((hi.y - u.y - 0.03)/0.034); if (hash1(ln + 7.0) > 0.16 && fx > 0.0 && fx < len && fy > 0.30 && fy < 0.72) glow = right ? 0.62 : 0.95; }
+          if (u.y < y0){ glow = 0.06; float px = (u.x + b.x)/0.115; float pf = fract(px), pn = floor(px); if (pn < 5.0 && pf > 0.12 && pf < 0.88 && abs(u.y - y0 + 0.036) < 0.019) glow = pn == 2.0 ? 1.2 : 0.55; }
+          alb = 1.0; I = mix(0.10, glow, in_);
+        }
+      }
+      else if (id < 57.5){ alb = 0.50; extra = abs(n.y) > 0.7 ? max(lineAt(abs(fract(p.x/0.034) - 0.5)*0.034, rate(vec3(1,0,0), n, r, t), 0.9), lineAt(abs(fract(p.z/0.034) - 0.5)*0.034, rate(vec3(0,0,1), n, r, t), 0.9))*0.8 : 0.0; }
+      else if (id < 58.5){ alb = 0.40; a1 = normalize(vec3(0.3,1.0,0.0)); }
+      else if (id < 59.5){ alb = 0.34; if (n.z < -0.0 || abs(n.x) > 0.7){ float y = p.y/0.105; extra = lineAt(min(fract(y), 1.0 - fract(y))*0.105, rate(vec3(0,1,0), n, r, t), 1.3); if (abs(fract(y) - 0.5) < 0.13 && abs(p.z - 2.16) < 0.014) alb = 6.0; } }
+      else if (id < 61.5){ alb = 0.26; I += spec*2.2; a1 = normalize(vec3(0.2,1.0,0.0)); }
+      else {                                      // the hands: one of screens, one of circuits. Up the arm they are still only outlines
+        float g = max(rate(vec3(1,0,0), n, r, t), rate(vec3(0,1,0), n, r, t)), ax = abs(p.x), bare = smoothstep(1.24, 1.50, ax + 0.05*sin(p.y*31.0)); alb = 1.05; float ink = 0.0;
+        vec2 u = p.xy; u = rot(p.x < 0.0 ? 0.12 : -0.12)*u;
+        if (id < 62.5 || (id > 63.5 && id < 64.5)){
+          vec2 c = u/vec2(0.098, 0.150); c.y += 0.5*mod(floor(c.x), 2.0); vec2 id2 = floor(c), f = (fract(c) - 0.5)*vec2(0.098, 0.150);
+          float w = length(max(abs(f) - vec2(0.030, 0.056), 0.0)) - 0.010; ink = lineAt(abs(w), g, 1.4);
+          float h = hash2(id2 + 3.0);
+          if (w < -0.004){ float a = h < 0.34 ? step(abs(length(f - vec2(0.0, 0.015)) - 0.019), 0.005) : (h < 0.67 ? step(f.y, 0.010 + 0.016*sin(f.x*90.0 + h*20.0))*step(-0.030, f.y)*0.7 : step(fract(f.y/0.020), 0.45)*step(f.x, 0.012 + 0.018*hash1(floor(f.y/0.020) + h*9.0))); ink = max(ink, a*0.85); ink = max(ink, step(abs(f.y + 0.050), 0.005)*step(abs(f.x), 0.022)); }
+        } else {
+          vec2 c = u/0.062, id2 = floor(c), f = fract(c) - 0.5; float h = hash2(id2 + 11.0);
+          float d = h < 0.40 ? abs(f.y) : (h < 0.62 ? abs(f.x) : (h < 0.81 ? abs(abs(f.x + f.y) - 0.5)*0.7071 : abs(abs(f.x - f.y) - 0.5)*0.7071));
+          ink = lineAt(d*0.062, g, 2.6); float pad = hash2(id2 + 23.0) > 0.72 ? length(f) : 9.0; ink = max(ink*step(0.20, pad), clamp(0.5 - (abs(pad - 0.17) - 0.055)*0.062/g, 0.0, 1.0));
+          vec2 b2 = u/0.31, i3 = floor(b2), f3 = (fract(b2) - 0.5)*0.31; if (hash2(i3 + 5.0) > 0.62){ float w = max(abs(f3.x) - 0.056, abs(f3.y) - 0.042); float leg = max(abs(abs(f3.y) - 0.050) - 0.010, abs(f3.x) - 0.052); if (w < 0.0) ink = 0.92; else if (leg < 0.0) ink = step(0.5, fract(f3.x/0.021)); }
+        }
+        if (id > 63.5){ bare = 1.0; alb = 1.15; } extra = ink*(1.0 - bare); a1 = normalize(vec3(0.35,1.0,0.1));
+      }
+    }
+    else {
+      int k = int(id - 40.5); vec2 b; vec3 p = vec3(P.x, P.y - Y0, -P.z); vec3 q = toPhone(p, k, b);
+      vec3 nq = vec3(0.0); { vec2 bb; vec3 q2 = toPhone(p + vec3(n.x, n.y, -n.z)*0.01, k, bb); nq = (q2 - q)/0.01; }
+      alb = 0.16; I += spec*0.8;
+      if (nq.z > 0.9){
+        float g = rate(vec3(1,0,0), n, r, t)*0.9; float ln;
+        float a = phoneInk(q, b, float(k), max(g, 1e-6), ln);
+        float inS = step(max(abs(q.x) - b.x, abs(q.y) - b.y), -0.022);
+        alb = 1.0; I = inS > 0.5 ? mix(1.15, 0.03, a) : 0.10; extra = ln;
+        vec2 e = vec2(1,0);
+      }
+      a1 = vec3(0,1,0);
+    }
+    T = 1.0 - clamp(I*alb, 0.0, 1.0);
+    float rim = 1.0 - smoothstep(0.0, 0.26, ndv);
+    T = max(T, rim*0.75);
+  } else {
+    if (objectsOnly && outline < 0.01) return o;
+    if (objectsOnly){ hit = true; o.ink = outline; o.tone = outline; return o; }
+    t = tw; P = C + r*t;
+    n = tw == D ? vec3(0,0,-1) : (tw == tx ? vec3(-sign(r.x),0,0) : vec3(0,-sign(r.y),0));
+    float alb = wallTone(P, n, r, t, a1, a2, extra);
+    vec2 sa = shadeAt(P, n);
+    float I = lit(P, n, sa.x)*corner(P)*sa.y;
+    // the frame of the picture on the far wall
+    if (n.z < -0.5){
+      float f = rectNorm(w)/S;
+      vec2 e = vec2(w.x > 0.0 ? w.x/VMAX.x : w.x/VMIN.x, w.y > 0.0 ? w.y/VMAX.y : w.y/VMIN.y);
+      bool side = e.x > e.y;
+      float ext = side ? abs(w.x > 0.0 ? VMAX.x : VMIN.x) : abs(w.y > 0.0 ? VMAX.y : VMIN.y);
+      float g = gPx/(S*ext);
+      float dW = (f - 1.0)*S*ext;                  // distance from the picture, in picture units
+      float gd = gPx;
+      if (dW < 0.062){
+        float m = dW/0.062;
+        float lightSide = side ? (w.x > 0.0 ? 0.35 : 0.85) : (w.y > 0.0 ? 0.95 : 0.22);
+        float tone = m < 0.30 ? 0.0 : (m < 0.40 ? 0.95 : (m < 0.74 ? 1.0 - lightSide*0.75 : (m < 0.86 ? 0.30 : 0.96)));
+        T = tone; extra = 0.0;
+        extra = max(extra, lineAt(abs(dW - 0.062*0.30), gd, 1.2));
+        extra = max(extra, lineAt(abs(dW - 0.062), gd, 1.4));
+        extra = max(extra, lineAt(abs(dW), gd, 1.6));
+        o.tone = max(T, extra*0.8);
+        o.ink = max(engrave(T, dW*W, gd*W, (side ? w.y : w.x)*W, gd*W), extra);
+        o.ink = max(o.ink, outline); o.tone = max(o.tone, outline);
+        return o;
+      }
+      // its shadow on the wall
+      vec2 ws = w - vec2(0.020, -0.034); float fs = rectNorm(ws)/S;
+      vec2 es = vec2(ws.x > 0.0 ? ws.x/VMAX.x : ws.x/VMIN.x, ws.y > 0.0 ? ws.y/VMAX.y : ws.y/VMIN.y);
+      float exs = es.x > es.y ? abs(ws.x > 0.0 ? VMAX.x : VMIN.x) : abs(ws.y > 0.0 ? VMAX.y : VMIN.y);
+      I *= mix(0.30, 1.0, smoothstep(0.050, 0.085, (fs - 1.0)*S*exs));
+    }
+    T = 1.0 - clamp(I*alb*1.16, 0.0, 1.0);
+    // edges of the room
+    float g = W/D*gPx*t;
+    float cr = max(max(lineAt(RX - abs(P.x), rate(vec3(1,0,0), n, r, t), abs(n.x) > 0.5 ? 0.0 : 1.5),
+                       lineAt(min(P.y - Y0, Y1 - P.y), rate(vec3(0,1,0), n, r, t), abs(n.y) > 0.5 ? 0.0 : 1.5)),
+                       lineAt(-P.z, rate(vec3(0,0,1), n, r, t), abs(n.z) > 0.5 ? 0.0 : 1.5));
+    extra = max(extra, cr);
+  }
+
+  // a hand cut these lines
+  float wob = (noise(P.xy*3.0 + P.z*2.1) - 0.5)*0.010 + (noise(P.yz*19.0 + P.x*7.0) - 0.5)*0.0045;
+  float g1 = rate(a1, n, r, t), g2 = rate(a2, n, r, t);
+  o.tone = max(max(T, extra*(uTone > 0.5 ? 0.25 : 0.7)), outline);
+  o.ink = max(max(engrave(T, dot(P, a1) + wob, g1, dot(P, a2) - wob, g2), extra), outline);
+  return o;
+}
+
+void main(){
+  if (uBake > 0.5){
+    vec2 g = gl_FragCoord.xy/TILE; ivec2 c = ivec2(floor(g));
+    gRoom = c.y; vec3 n; vec3 P = onSurface(c.x, fract(g), n);
+    outColor = vec4(shade(P, n), 0.0, 1.0);
+    return;
+  }
+  vec2 fc = gl_FragCoord.xy + uJit;
+  vec2 p = (fc - uPlate.xy)/uPlate.w;
+
+  // the hole in the paper
+  float hr = 1e3, torn = 0.0;
+  if (uHole.z > 0.0){
+    vec2 h = p - uHole.xy; float a = atan(h.y, h.x);
+    vec2 c = vec2(cos(a), sin(a));
+    float rag = 0.60*(noise(c*1.7 + 3.0) - 0.5) + 0.34*(noise(c*4.6 + 11.0) - 0.5) + 0.16*(noise(c*13.0 + 5.0) - 0.5) + 0.07*(noise(c*37.0) - 0.5);
+    float R = uHole.z*(1.0 + rag*0.34);
+    hr = (length(h) - R)*uPlate.w/uPxr;            // CSS px outside the hole
+    torn = 2.0 + 7.5*smoothstep(0.25, 0.80, noise(c*2.6 + 21.0)) + 2.2*(noise(c*19.0 + 7.0) - 0.5);
+    if (hr < -0.5){ outColor = vec4(0.0); return; }
+  }
+
+  vec3 paper = vec3(0.905, 0.900, 0.872), inkc = vec3(0.075, 0.070, 0.062);
+  float grain = noise(gl_FragCoord.xy/uPxr*0.9) - 0.5, fibre = noise(gl_FragCoord.xy/uPxr*vec2(0.035, 0.21)) - 0.5;
+  paper *= 1.0 + 0.022*grain + 0.018*fibre;
+  vec2 pe = (abs(fc - uPlate.xy) - uPlate.zw)/uPxr;
+  float out_ = max(pe.x, pe.y);
+  vec3 col; float al = 1.0;
+  if (out_ > 0.0 && uTone < 0.5){
+    col = paper*(1.0 - 0.075*exp(-abs(out_ - 5.0)*0.9)*(0.5 + 0.5*step(out_, 5.0)));
+  } else {
+  // screen -> picture
+  vec2 q = vec2(1.0, 0.0) + cmul(p - uPa, cdiv(uDc, cmul(uAl, uWa)));
+  float lr = 0.5*log(max(dot(q, q), 1e-20)), th = atan(q.y, q.x);
+  vec2 e = cmul(uAl, vec2(lr, th));
+  float m = exp(e.x);
+  vec2 w = cmul(uWa, m*vec2(cos(e.y), sin(e.y)));
+  gPx = length(uDc)*exp(e.x - lr)/uPlate.w;
+
+  // which room
+  float rn = rectNorm(w);
+  float lv = floor(-log(rn)/LS);
+  float k = exp(lv*LS);
+  w *= k; gPx *= k;
+  float room = mod(uBase + lv, NR);
+
+  // something in the room outside may stand in front of this picture
+  Px o; bool hit = false;
+  float outer = mod(room + NR - 1.0, NR);
+  if (rn*k > (outer > 5.5 ? 0.33 : 0.55)){
+    gRoom = int(outer + 0.5);
+    float keep = gPx; gPx *= S;
+    vec2 wo = w*S;
+    if (gRoom == 6 || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
+    if (hit){
+      float solid = lv < 0.5 && lv > -0.5 ? uPass.x : (lv > 0.5 && lv < 1.5 ? uPass.y : 1.0);
+      if (solid < 0.999 && solid <= hash2(floor(gl_FragCoord.xy/(uPxr*1.5)) + 0.37)) hit = false;
+    }
+    if (!hit) gPx = keep; else room = float(gRoom);
+  }
+  if (!hit){ gRoom = int(room + 0.5); bool dummy; o = look(w, false, dummy); }
+
+  float ink = uTone > 0.5 ? o.tone : o.ink;
+  // rooms you are not pointing at step back
+  float dimmed = uHover.x < -0.5 ? 0.0 : (abs(uHover.x - room) < 0.5 ? 0.0 : uHover.y);
+
+  if (uTone > 0.5){ outColor = vec4(vec3(1.0 - ink), 1.0); return; }
+  ink = max(ink, bar(-out_*uPxr, 1.1*uPxr));
+  col = mix(paper, inkc, ink*(1.0 - 0.72*dimmed)*(0.955 + 0.06*grain));
+  }
+  if (uHole.z > 0.0){
+    float lip = smoothstep(torn + 0.7, torn - 0.7, hr + 1.6*grain);         // where the sheet tore, its white core shows
+    col = mix(col, paper*(1.045 + 0.05*grain - 0.10*smoothstep(1.6, 0.0, hr)), lip);
+    al = clamp(hr + 0.5, 0.0, 1.0);
+  }
+  outColor = vec4(col*al, al);
+}
