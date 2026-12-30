@@ -80,6 +80,17 @@ namespace olivera
       ********************************************************************/
       void addTexture(std::shared_ptr<Texture> _texture);
 
+      /*******************************************************************
+      @brief Draw only on top of what is there already
+
+      *Where the window is still transparent it stays that way, so the
+      effect follows the outline of what the other cameras have drawn
+
+      @param bool isOnTop
+
+      ********************************************************************/
+      void setIsOnTop(bool _isOnTop);
+
     /*********************
     @brief Getter for FBO
     **********************/
@@ -105,6 +116,8 @@ namespace olivera
       bool filter;
 
       bool hasOwnSize = false;                      //!<If true the camera's whole view goes in, whatever the window's size
+
+      bool isOnTop = false;                                 //!<If true it keeps to where something is drawn already
 
       int width;                                                                                                //!<Width of Framebuffer
       int height;                                                                                              //!<Height of Framebuffer

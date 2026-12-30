@@ -81,6 +81,16 @@ namespace olivera
       *****************************************/
         void setDivider(float _divider);
 
+      /**********************************************************************
+      @brief Setter for the part of the window that can turn into text
+
+      *The whole window, unless this is called
+
+      @param glm::vec4 left, bottom, width and height, each from 0 to 1
+
+      ***********************************************************************/
+        void setArea(glm::vec4 _area);
+
     private:
     /****************************************************************************************************/
 
@@ -96,6 +106,7 @@ namespace olivera
       glm::vec3 edge;                                               //!< Color of characters along an edge
 
       float divider;                                     //!< Where the text starts, from 0 to 1
+      glm::vec4 area;                                       //!< Part of the window that can be text
 
     /****************************************************************************************************/
   };

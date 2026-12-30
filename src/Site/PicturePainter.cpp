@@ -1,6 +1,7 @@
 #include "PicturePainter.h"
 #include "PictureBuffer.h"
 #include "PicturePage.h"
+#include "PictureText.h"
 
 #include <algorithm>
 #include <cmath>
@@ -48,6 +49,12 @@ void PicturePainter::onInitialise(std::shared_ptr<PictureWalk> _walk)
   climbs = 0;
   test = 0.0;
   isWeak = false;
+}
+
+void PicturePainter::setText(std::shared_ptr<PictureText> _text, std::shared_ptr<olivera::CurrentCamera> _camera)
+{
+  text = _text;
+  textContext = _camera;
 }
 
 #ifdef __EMSCRIPTEN__
@@ -223,6 +230,27 @@ PicturePainter::Sheet PicturePainter::getSheet(float _quality)
   }
   scale = sheet.pixelRatio;
   return sheet;
+}
+
+void PicturePainter::drawText()
+{
+  if (shader.expired() || !text.lock()->getIsOn())
+  {
+    return;
+  }
+
+  //The text screen has chosen the size, and it isn't exactly the shape of the window
+  GLint viewport[4];
+  glGetIntegerv(GL_VIEWPORT, viewport);
+  glm::vec2 window = glm::vec2(core.lock()->getScreenWidth(), core.lock()->getScreenHeight()) / core.lock()->getPixelRatio();
+  glm::vec2 perPixel = glm::vec2(viewport[2], viewport[3]) / window;
+  glm::vec4 plate = glm::vec4(walk.lock()->getPlate());
+
+  Sheet sheet;
+  sheet.plate = glm::vec4((plate.x + plate.z / 2.0f) * perPixel.x, (window.y - plate.y - plate.w / 2.0f) * perPixel.y, plate.z / 2.0f * perPixel.x, plate.w / 2.0f * perPixel.y);
+  sheet.pixelRatio = perPixel.y;
+  sheet.isTone = true;
+  draw(walk.lock()->getView(), glm::dvec3(0.0), sheet);
 }
 
 void PicturePainter::drawMoving(float _quality)
@@ -480,6 +508,14 @@ void PicturePainter::onTick()
 
 void PicturePainter::onDisplay()
 {
+  GLint framebuffer;
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+  if (framebuffer == textContext.lock()->getFrameBuffer()->getFBO())
+  {
+    drawText();
+    return;
+  }
+
   //The window forgets its picture after every frame, so it always gets the last one again
   if (shown.expired())
   {

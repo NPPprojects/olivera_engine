@@ -1,6 +1,7 @@
 #include "PictureScene.h"
 #include "PicturePage.h"
 #include "PicturePainter.h"
+#include "PictureText.h"
 #include "PictureWalk.h"
 
 #ifdef __EMSCRIPTEN__
@@ -24,11 +25,30 @@ void PictureScene::sceneSetup()
   //Post Processing Resources
   engine->getResources()->create<olivera::VertexArray>(std::string("PostProcessingSquare"), std::string("../resources/objects/postProcessingSquare.data"));
 
+  engine->getResources()->create<olivera::ShaderProgram>(std::string("textScreenShader"), std::string("../resources/shaders/textScreenShader.txt"));
+  engine->getResources()->create<olivera::Texture>(std::string("characters"), std::string("../resources/textures/characters.png"));
+
+  //The text goes first in the list of cameras: it draws into a framebuffer of its own, and after that the window is cleared
+  std::shared_ptr<olivera::CurrentCamera> textContext = std::make_shared<olivera::CurrentCamera>();
+  textContext->setViewport(glm::vec4(0, 0, windowWidth, windowHeight));
+  textContext->setFrameBuffer(engine, "textScreenShader", "PostProcessingSquare");
+  textContext->getFrameBuffer()->setIsOnTop(true);
+  engine->getCameraList()->addCamera(textContext);
+
   //Picture
   std::shared_ptr<olivera::Entity> picture = engine->addEntity();
   std::shared_ptr<PictureWalk> walk = picture->addComponent<PictureWalk>();
   std::shared_ptr<PicturePainter> painter = picture->addComponent<PicturePainter>(walk);
+
+  //Text
+  std::shared_ptr<olivera::Entity> textEntity = engine->addEntity();
+  std::shared_ptr<olivera::TextScreen> textScreen = textEntity->addComponent<olivera::TextScreen>(textContext, "textScreenShader", "characters");
+  textScreen->setColors(glm::vec3(29, 32, 33) / 255.0f, glm::vec3(89, 89, 89) / 255.0f, glm::vec3(235, 219, 178) / 255.0f, glm::vec3(236, 160, 93) / 255.0f);
+  std::shared_ptr<PictureText> text = picture->addComponent<PictureText>(walk, textScreen);
+  painter->setText(text, textContext);
+
   PicturePage::walk = walk;
+  PicturePage::text = text;
   PicturePage::painter = painter;
 
 #ifndef __EMSCRIPTEN__

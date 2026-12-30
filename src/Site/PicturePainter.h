@@ -8,6 +8,7 @@
 #include <vector>
 
 class PictureBuffer;
+class PictureText;
 
 //Draws what PictureWalk sees. Coarser on a slow machine while it moves, and smoother once it stands still
 class PicturePainter : public olivera::Component
@@ -15,6 +16,9 @@ class PicturePainter : public olivera::Component
 
 public:
   void onInitialise(std::shared_ptr<PictureWalk> _walk);
+
+  //The camera that turns into text draws plain tones, the engraved lines are too fine for it
+  void setText(std::shared_ptr<PictureText> _text, std::shared_ptr<olivera::CurrentCamera> _camera);
 
   void onTick();
 
@@ -63,6 +67,8 @@ private:
 
   void drawTones(int _width, int _height, PictureWalk::View _view);
 
+  void drawText();
+
   void drawMoving(float _quality);
 
   //Average a few slightly shifted pictures, one more every time
@@ -101,6 +107,8 @@ private:
 
   std::weak_ptr<olivera::Core> core;
   std::weak_ptr<PictureWalk> walk;
+  std::weak_ptr<PictureText> text;
+  std::weak_ptr<olivera::CurrentCamera> textContext;
   std::weak_ptr<olivera::ShaderProgram> shader;
   std::weak_ptr<olivera::ShaderProgram> copyShader;
   std::weak_ptr<olivera::VertexArray> mesh;

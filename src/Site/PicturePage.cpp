@@ -1,5 +1,6 @@
 #include "PicturePage.h"
 #include "PicturePainter.h"
+#include "PictureText.h"
 #include "PictureWalk.h"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 
 std::weak_ptr<PictureWalk> PicturePage::walk;
 std::weak_ptr<PicturePainter> PicturePage::painter;
+std::weak_ptr<PictureText> PicturePage::text;
 double PicturePage::numbers[4096];
 
 void PicturePage::tell(int _news, int _value)
@@ -82,6 +84,12 @@ extern "C"
   EMSCRIPTEN_KEEPALIVE float pictureScale()
   {
     return PicturePage::painter.lock()->getScale();
+  }
+
+  //Where the picture turns into text, from 0 on the left to 1 on the right
+  EMSCRIPTEN_KEEPALIVE void pictureText(float _start)
+  {
+    PicturePage::text.lock()->setStart(_start);
   }
 
   EMSCRIPTEN_KEEPALIVE void pictureCalm(int _isCalm)

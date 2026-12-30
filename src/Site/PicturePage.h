@@ -6,6 +6,7 @@
 #include <memory>
 
 class PicturePainter;
+class PictureText;
 
 //The picture's side of the page. The functions that print.js calls are at the end of PicturePage.cpp
 class PicturePage
@@ -30,6 +31,7 @@ public:
 
   static std::weak_ptr<PictureWalk> walk;
   static std::weak_ptr<PicturePainter> painter;
+  static std::weak_ptr<PictureText> text;
 
   //Room for a list of numbers, or a mask of cells, that goes to the page or comes from it
   static double numbers[4096];

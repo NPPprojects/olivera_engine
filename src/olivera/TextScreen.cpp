@@ -23,6 +23,7 @@ namespace olivera
     light = glm::vec3(1.0f);
     edge = glm::vec3(1.0f);
     divider = 0.0f;
+    area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
   }
 
   void TextScreen::onTick()
@@ -36,16 +37,19 @@ namespace olivera
     int rows = std::max(1.0f, std::round(height / (characterSize.y * pixelRatio)));
     camera->getFrameBuffer()->resize(columns * 4, rows * 8);
 
-    int left = std::round(divider * width);
-    camera->setViewport(glm::vec4(left, 0, width - left, height));
+    int right = std::round((area.x + area.z) * width);
+    int left = std::min((int)std::round(std::max(divider, area.x) * width), right);
+    int bottom = std::round(area.y * height);
+    int top = std::round((area.y + area.w) * height);
+    camera->setViewport(glm::vec4(left, bottom, right - left, top - bottom));
 
     shader.lock()->useShader();
     shader.lock()->setInt("screenTexture", 0);
     shader.lock()->setInt("characters", 1);
     shader.lock()->setVec2("grid", glm::vec2(columns, rows));
-    glm::vec4 area = core.lock()->getPictureArea();
-    shader.lock()->setVec2("corner", glm::vec2(area.x, area.y));
-    shader.lock()->setVec2("cellSize", glm::vec2(area.z / columns, area.w / rows));
+    glm::vec4 picture = core.lock()->getPictureArea();
+    shader.lock()->setVec2("corner", glm::vec2(picture.x, picture.y));
+    shader.lock()->setVec2("cellSize", glm::vec2(picture.z / columns, picture.w / rows));
     shader.lock()->setVec3("backgroundColor", background);
     shader.lock()->setVec3("darkColor", dark);
     shader.lock()->setVec3("lightColor", light);
@@ -74,6 +78,11 @@ namespace olivera
   void TextScreen::setDivider(float _divider)
   {
     divider = glm::clamp(_divider, 0.0f, 1.0f);
+  }
+
+  void TextScreen::setArea(glm::vec4 _area)
+  {
+    area = _area;
   }
 
 }

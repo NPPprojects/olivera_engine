@@ -62,10 +62,24 @@ namespace olivera
     // the last entity can leave another texture unit active
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, textureColorBuffer);
+    if (isOnTop == true)
+    {
+      glEnable(GL_BLEND);
+      glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_ZERO, GL_ONE);
+    }
     glDrawArrays(GL_TRIANGLES, 0, rectangleMesh.lock()->getVerticiesCount());
+    if (isOnTop == true)
+    {
+      glDisable(GL_BLEND);
+    }
 
     glBindVertexArray(0);
     glUseProgram(0);
+  }
+
+  void PostProcessing::setIsOnTop(bool _isOnTop)
+  {
+    isOnTop = _isOnTop;
   }
 
   void PostProcessing::depthMapConfiguration()
