@@ -870,9 +870,11 @@ float spill(vec3 P, vec3 n){
   vec3 m = vec3(n.x, n.y, -n.z); m.xz = mat2(0.955336, 0.295520, -0.295520, 0.955336)*m.xz;
   float front = max(q.z, 0.0)/sqrt(d2)*max(dot(m, l + vec3(0.0, 0.10, 0.0)), 0.0)/sqrt(d2)/(1.0 + 2.2*d2);
   float a = (back*0.7 + front)*mix(0.45, 1.0, uDeskOn);
-  if (uDeskOn > 0.0 && a > 0.02){                             // the brighter half of the desktop in front of this spot
+  if (uDeskOn > 0.0 && a > 0.001){                            // the part of the desktop in front of this spot
     vec3 c = textureLod(uDesk, clamp(vec2(0.5) + q.xy*vec2(0.5, -0.5)/MONB, 0.1, 0.9), 7.0).rgb; c /= max(max(c.r, c.g), max(c.b, 0.05));
-    gGround = PAPER*mix(vec3(1.0), 0.35 + 0.75*c, clamp(front*1.4 + back*0.6, 0.0, 0.75)*uDeskOn);
+    // Only a tint: the soft limit keeps even a desktop of one glaring colour from painting the paper
+    vec3 less = (1.0 - c)*0.34*(1.0 - exp(-front*2.2 - back*0.9))*uDeskOn;
+    gGround = PAPER*(1.0 - less/(1.0 + less*5.0));
   }
   return a;
 }
@@ -1161,7 +1163,7 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
         float m = dW/0.062;
         float lightSide = side ? (w.x > 0.0 ? 0.35 : 0.85) : (w.y > 0.0 ? 0.95 : 0.22);
         float tone = m < 0.30 ? 0.0 : (m < 0.40 ? 0.95 : (m < 0.74 ? 1.0 - lightSide*0.75 : (m < 0.86 ? 0.30 : 0.96)));
-        T = tone; extra = 0.0;
+        T = tone; extra = 0.0; gGround = PAPER;      // no tint here, on the white mat it would be a coloured strip
         extra = max(extra, lineAt(abs(dW - 0.062*0.30), gd, 1.2));
         extra = max(extra, lineAt(abs(dW - 0.062), gd, 1.4));
         extra = max(extra, lineAt(abs(dW), gd, 1.6));

@@ -1,0 +1,568 @@
+#include "PicturePainter.h"
+#include "PictureBuffer.h"
+#include "PicturePage.h"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+const std::vector<float> PicturePainter::COARSE = { 1.0f, 0.84f, 0.70f, 0.58f, 0.48f, 0.40f };
+
+void PicturePainter::onInitialise(std::shared_ptr<PictureWalk> _walk)
+{
+  core = getCore();
+  walk = _walk;
+  mesh = core.lock()->getResources()->load<olivera::VertexArray>("PostProcessingSquare");
+  cameraContext = std::make_shared<olivera::CurrentCamera>();
+  core.lock()->getCameraList()->addCamera(cameraContext);
+
+  shadows = std::make_shared<PictureBuffer>(false);
+  moving = std::make_shared<PictureBuffer>(false);
+  still = std::make_shared<PictureBuffer>(true);
+  tones = std::make_shared<PictureBuffer>(false);
+
+  preparedProgram = 0;
+
+  //One pixel, until there is a desktop
+  unsigned char pixel[4] = { 0, 0, 0, 255 };
+  glGenTextures(1, &deskTexture);
+  glBindTexture(GL_TEXTURE_2D, deskTexture);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  hasDesk = false;
+  isDeskOld = false;
+  isMonitorOld = false;
+  flameFrames = 0;
+
+  stillFrames = 0;
+  passes = 0;
+  scale = 1.0f;
+  level = 0;
+  blame = 0;
+  good = 0;
+  climbs = 0;
+  test = 0.0;
+  isWeak = false;
+}
+
+#ifdef __EMSCRIPTEN__
+void PicturePainter::compileInBackground(std::string _path, GLenum _type)
+{
+  //The browser only recognises it if every letter is the same as in ShaderProgram
+  std::ifstream file(_path);
+  std::string line;
+  std::getline(file, line);
+  std::string code = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp samplerCube;\n";
+  while (!file.eof())
+  {
+    std::getline(file, line);
+    code += line + "\n";
+  }
+
+  GLuint compiled = glCreateShader(_type);
+  const char* text = code.c_str();
+  glShaderSource(compiled, 1, &text, NULL);
+  glCompileShader(compiled);
+  glAttachShader(preparedProgram, compiled);
+  glDeleteShader(compiled);
+}
+
+bool PicturePainter::prepareShaders()
+{
+  if (preparedProgram == 0)
+  {
+    preparedProgram = glCreateProgram();
+    compileInBackground("../resources/shaders/VertFragFiles/framebufferScreen.vert", GL_VERTEX_SHADER);
+    compileInBackground("../resources/shaders/VertFragFiles/picture.frag", GL_FRAGMENT_SHADER);
+    glLinkProgram(preparedProgram);
+  }
+
+  //GL_COMPLETION_STATUS_KHR, print.js only asks if the browser has it
+  GLint isCompleted = 0;
+  glGetProgramiv(preparedProgram, 0x91B1, &isCompleted);
+  return isCompleted;
+}
+#endif
+
+bool PicturePainter::loadShaders()
+{
+  shader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureShader"), std::string("../resources/shaders/pictureShader.txt"));
+  copyShader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureCopyShader"), std::string("../resources/shaders/pictureCopyShader.txt"));
+
+  GLint isLinked = 0;
+  glGetProgramiv(shader.lock()->getID(), GL_LINK_STATUS, &isLinked);
+  GLint isCopyLinked = 0;
+  glGetProgramiv(copyShader.lock()->getID(), GL_LINK_STATUS, &isCopyLinked);
+  if (preparedProgram != 0)
+  {
+    glDeleteProgram(preparedProgram);
+  }
+  return isLinked && isCopyLinked;
+}
+
+/**********************************************************DRAWING*************************************************************************/
+
+void PicturePainter::drawSquare()
+{
+  glDisable(GL_DEPTH_TEST);
+  glBindVertexArray(mesh.lock()->getVAO());
+  glDrawArrays(GL_TRIANGLES, 0, mesh.lock()->getVerticiesCount());
+  glBindVertexArray(0);
+  glUseProgram(0);
+}
+
+void PicturePainter::draw(PictureWalk::View _view, glm::dvec3 _hole, Sheet _sheet)
+{
+  PictureWalk::State* state = walk.lock()->getState();
+  glm::vec2 hover = glm::vec2(-1.0f, state->hoverA);
+  if (state->hoverA > 0.01)
+  {
+    hover.x = state->hover;
+  }
+
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D, deskTexture);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, shadows->getTexture());
+
+  shader.lock()->useShader();
+  shader.lock()->setInt("uShade", 0);
+  shader.lock()->setInt("uDesk", 2);
+  shader.lock()->setFloat("uDeskOn", (float)hasDesk);
+  shader.lock()->setFloat("uBake", 0.0f);
+  shader.lock()->setVec4("uPlate", _sheet.plate);
+  shader.lock()->setVec2("uJit", _sheet.jitter);
+  shader.lock()->setFloat("uPxr", _sheet.pixelRatio);
+  shader.lock()->setFloat("uLine", _sheet.line);
+  shader.lock()->setFloat("uTone", (float)_sheet.isTone);
+  shader.lock()->setVec2("uWa", glm::vec2(_view.wa));
+  shader.lock()->setVec2("uPa", glm::vec2(_view.pa));
+  shader.lock()->setVec2("uDc", glm::vec2(_view.dc));
+  shader.lock()->setVec2("uAl", glm::vec2(_view.al));
+  shader.lock()->setVec2("uPass", glm::vec2(_view.pass));
+  shader.lock()->setFloat("uBase", _view.base);
+  shader.lock()->setVec2("uCam", glm::vec2(walk.lock()->getHead()));
+  shader.lock()->setFloat("uT", state->time);
+  shader.lock()->setVec3("uHole", glm::vec3(_hole));
+  shader.lock()->setVec2("uHover", hover);
+  drawSquare();
+}
+
+void PicturePainter::bake()
+{
+  shadows->resize(TILE * 5, TILE * PictureWalk::ROOMS);
+  shadows->bind();
+
+  //The shader can't read the sheet it is drawing on, so it gets another texture
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D, deskTexture);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, deskTexture);
+
+  shader.lock()->useShader();
+  shader.lock()->setInt("uShade", 0);
+  shader.lock()->setInt("uDesk", 2);
+  shader.lock()->setFloat("uBake", 1.0f);
+  shader.lock()->setFloat("uT", 0.0f);
+  drawSquare();
+
+  //Reading a pixel waits until it's done
+  unsigned char pixel[4];
+  glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void PicturePainter::warm(int _room)
+{
+  drawTones(96, 60, walk.lock()->getStraightView(_room, 0.0));
+}
+
+void PicturePainter::drawTones(int _width, int _height, PictureWalk::View _view)
+{
+  tones->resize(_width, _height);
+  tones->bind();
+  tonePixels.resize(_width * _height * 4);
+
+  Sheet sheet;
+  sheet.plate = glm::vec4(_width, _height, _width, _height) / 2.0f;
+  sheet.pixelRatio = 0.8f;
+  sheet.line = 3.0f;
+  sheet.isTone = true;
+  draw(_view, glm::dvec3(0.0), sheet);
+  glReadPixels(0, 0, _width, _height, GL_RGBA, GL_UNSIGNED_BYTE, tonePixels.data());
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+unsigned char* PicturePainter::getTones(int _width, int _height)
+{
+  if (isDeskOld == true)
+  {
+    uploadDesk();
+  }
+  PictureWalk::View view = walk.lock()->getPlainView(glm::dvec2(_width, _height));
+  drawTones(_width, _height, view);
+  return tonePixels.data();
+}
+
+PicturePainter::Sheet PicturePainter::getSheet(float _quality)
+{
+  Sheet sheet;
+  sheet.pixelRatio = core.lock()->getPixelRatio() * _quality;
+  glm::dvec4 plate = walk.lock()->getPlate();
+  float height = std::round(core.lock()->getScreenHeight() * _quality);
+  sheet.plate = glm::vec4(plate.x + plate.z / 2.0, 0.0, plate.z / 2.0, plate.w / 2.0) * sheet.pixelRatio;
+  sheet.plate.y = height - (plate.y + plate.w / 2.0) * sheet.pixelRatio;
+  if (walk.lock()->getIsTall() == true)
+  {
+    sheet.line = 2.9f;
+  }
+  scale = sheet.pixelRatio;
+  return sheet;
+}
+
+void PicturePainter::drawMoving(float _quality)
+{
+  Sheet sheet = getSheet(_quality);
+  moving->resize(std::round(core.lock()->getScreenWidth() * _quality), std::round(core.lock()->getScreenHeight() * _quality));
+  moving->bind();
+  draw(walk.lock()->getView(), walk.lock()->getHole(), sheet);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  shown = moving;
+  isMonitorOld = false;
+}
+
+void PicturePainter::drawStill()
+{
+  if (still->resize(core.lock()->getScreenWidth(), core.lock()->getScreenHeight()) == true)
+  {
+    passes = 0;
+  }
+  if (isWeak == true || !still->getIsComplete())
+  {
+    float quality = 1.0f;
+    if (isWeak == true)
+    {
+      quality = getQuality();
+    }
+    drawMoving(quality);
+    passes = PASSES;
+    return;
+  }
+
+  if (passes == 0)
+  {
+    isMonitorOld = false;
+  }
+  still->bind();
+  addStill(passes, 1.0f / (passes + 1));
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  shown = still;
+  passes++;
+}
+
+void PicturePainter::addStill(int _shift, float _weight)
+{
+  Sheet sheet = getSheet(1.0f);
+  if (_shift > 0)
+  {
+    sheet.jitter = glm::vec2(std::fmod(_shift * 0.7549, 1.0) - 0.5, std::fmod(_shift * 0.5698, 1.0) - 0.5);
+  }
+  if (_weight < 1.0f)
+  {
+    glEnable(GL_BLEND);
+    glBlendColor(0.0f, 0.0f, 0.0f, _weight);
+    glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+  }
+  draw(walk.lock()->getView(), walk.lock()->getHole(), sheet);
+  glDisable(GL_BLEND);
+}
+
+double PicturePainter::setScissor(std::vector<glm::dvec2> _corners)
+{
+  glm::dvec2 low = glm::dvec2(1e9);
+  glm::dvec2 high = glm::dvec2(-1e9);
+  for (glm::dvec2 corner : _corners)
+  {
+    low = glm::min(low, corner);
+    high = glm::max(high, corner);
+  }
+
+  //In pixels from the bottom, with a little more around it
+  glm::dvec2 window = glm::dvec2(still->getWidth(), still->getHeight());
+  double pixelRatio = core.lock()->getPixelRatio();
+  glm::dvec2 bottomLeft = glm::clamp(glm::floor(glm::dvec2(low.x * pixelRatio, window.y - high.y * pixelRatio) - 3.0), glm::dvec2(0.0), window);
+  glm::dvec2 topRight = glm::clamp(glm::ceil(glm::dvec2(high.x * pixelRatio, window.y - low.y * pixelRatio) + 3.0), glm::dvec2(0.0), window);
+  glm::dvec2 size = topRight - bottomLeft;
+  glEnable(GL_SCISSOR_TEST);
+  glScissor(bottomLeft.x, bottomLeft.y, size.x, size.y);
+  return size.x * size.y / (window.x * window.y);
+}
+
+void PicturePainter::drawMonitor()
+{
+  isMonitorOld = false;
+  still->bind();
+  for (int depth = -1; depth < 2; depth++)
+  {
+    if (!walk.lock()->getIsAtMonitor(depth))
+    {
+      continue;
+    }
+
+    double area = setScissor(walk.lock()->getMonitor(depth));
+    if (area > 0.0)
+    {
+      int count = glm::clamp((int)(1.2 / area), 1, MONITOR_PASSES);
+      for (int i = 0; i < count; i++)
+      {
+        addStill(i, 1.0f / (i + 1));
+      }
+    }
+    glDisable(GL_SCISSOR_TEST);
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void PicturePainter::drawFlame()
+{
+  //30 times a second is enough for a fire
+  flameFrames++;
+  if (flameFrames % 2 == 1)
+  {
+    return;
+  }
+
+  bool isInside = walk.lock()->getIsAtFlame(0);
+  if (isInside == true && getQuality() < 1.0f)
+  {
+    drawMoving(getQuality());
+    return;
+  }
+  if (shown.lock() != still)
+  {
+    //It was coarser until now
+    passes = 0;
+    return;
+  }
+  still->bind();
+  if (!isInside)
+  {
+    setScissor(walk.lock()->getPictureOnWall());
+  }
+  addStill(flameFrames / 2 % PASSES, 0.2f);
+  glDisable(GL_SCISSOR_TEST);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+/**********************************************************DRAWING*************************************************************************/
+
+void PicturePainter::uploadDesk()
+{
+  isDeskOld = false;
+#ifdef __EMSCRIPTEN__
+  glActiveTexture(GL_TEXTURE2);
+  glBindTexture(GL_TEXTURE_2D, deskTexture);
+  EM_ASM({
+    //Straight from the page's canvas, its first row is the top
+    const desk = Module['pictureDesk'];
+    if ($0) return GLctx.texSubImage2D(GLctx.TEXTURE_2D, 0, 0, 0, GLctx.RGBA, GLctx.UNSIGNED_BYTE, desk);
+    GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA8, GLctx.RGBA, GLctx.UNSIGNED_BYTE, desk);
+    const sharp = GLctx.getExtension('EXT_texture_filter_anisotropic');
+    if (sharp) GLctx.texParameterf(GLctx.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  }, hasDesk);
+  if (!hasDesk)
+  {
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  }
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glActiveTexture(GL_TEXTURE0);
+  hasDesk = true;
+#endif
+}
+
+bool PicturePainter::changeDesk()
+{
+  isDeskOld = true;
+  if (!hasDesk)
+  {
+    walk.lock()->wake(false);
+    return true;
+  }
+  //Anywhere else it's too small to notice, and waits until the picture moves again
+  return getSeesMonitor() == true && !isWeak;
+}
+
+bool PicturePainter::getSeesMonitor()
+{
+  return hasDesk && getIsAtMonitor();
+}
+
+bool PicturePainter::getIsAtMonitor()
+{
+  //On a tall screen you also see a part of the room outside
+  return walk.lock()->getIsAtMonitor(0) || walk.lock()->getIsAtMonitor(1) || (walk.lock()->getIsAtMonitor(-1) && walk.lock()->getIsTall());
+}
+
+void PicturePainter::onTick()
+{
+  if (shader.expired() || walk.lock()->getState()->mode == PictureWalk::OFF)
+  {
+    return;
+  }
+  core.lock()->fillWindow();
+  if (!walk.lock()->getIsFresh() || core.lock()->getScreenWidth() < 2 || core.lock()->getScreenHeight() < 2)
+  {
+    return;
+  }
+
+  if (walk.lock()->takeHasWoken() == true)
+  {
+    stillFrames = 0;
+    passes = 0;
+  }
+
+  bool isMoving = walk.lock()->getIsMoving();
+  bool isDone = passes >= PASSES && !isMoving;
+  bool isAtFlame = walk.lock()->getIsAtFlame(0) || walk.lock()->getIsAtFlame(1);
+  if (isDeskOld == true && (!isDone || getSeesMonitor() == true))
+  {
+    uploadDesk();
+    isMonitorOld = getSeesMonitor() && !isWeak;
+  }
+
+  if (isMoving == true)
+  {
+    stillFrames = 0;
+    passes = 0;
+    drawMoving(getQuality());
+    tune(walk.lock()->getFrameTime());
+  }
+  else
+  {
+    stillFrames++;
+    if (stillFrames > 2 && passes < PASSES)
+    {
+      drawStill();
+    }
+    else if (isDone && isMonitorOld == true)
+    {
+      drawMonitor();
+    }
+    if (isDone && isAtFlame == true)
+    {
+      drawFlame();
+      tune(walk.lock()->getFrameTime());
+    }
+  }
+
+  PicturePage::tell(PicturePage::FRAME, isMoving);
+
+  //Nothing left to do. The page goes on by itself where something of its own can move, like the desktop
+  if (!isMoving && !isAtFlame && passes >= PASSES && !isMonitorOld && !(isDeskOld == true && getSeesMonitor() == true))
+  {
+    PicturePage::tell(PicturePage::REST, getIsAtMonitor() || walk.lock()->getState()->mode == PictureWalk::PRINT);
+  }
+}
+
+void PicturePainter::onDisplay()
+{
+  //The window forgets its picture after every frame, so it always gets the last one again
+  if (shown.expired())
+  {
+    glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    return;
+  }
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, shown.lock()->getTexture());
+  copyShader.lock()->useShader();
+  copyShader.lock()->setInt("screenTexture", 1);
+  drawSquare();
+
+  //The next frame draws into it
+  glBindTexture(GL_TEXTURE_2D, 0);
+  glActiveTexture(GL_TEXTURE0);
+}
+
+float PicturePainter::getQuality()
+{
+  if (test > 0.0)
+  {
+    return 0.5f;
+  }
+  return COARSE.at(level);
+}
+
+float PicturePainter::getScale()
+{
+  return scale;
+}
+
+void PicturePainter::tune(double _frameTime)
+{
+  //Slow frames can also mean a screen that only refreshes 30 times a second, so first try whether coarser is any faster
+  if (_frameTime > 3.0)
+  {
+    return;
+  }
+  recent.push_back(_frameTime);
+  if (recent.size() < 8)
+  {
+    return;
+  }
+  std::sort(recent.begin(), recent.end());
+  double middle = recent.at(4);
+  recent.clear();
+
+  if (test > 0.0)
+  {
+    blame = -1;
+    if (middle < test * 0.8)
+    {
+      blame = 1;
+      level = COARSE.size() - 1;
+      for (int i = COARSE.size() - 1; i >= 0; i--)
+      {
+        if (COARSE.at(i) * COARSE.at(i) * test < 0.0165)
+        {
+          level = i;
+        }
+      }
+    }
+    test = 0.0;
+  }
+  else if (middle > 0.0215 && blame >= 0)
+  {
+    good = 0;
+    if (blame == 0)
+    {
+      test = middle;
+    }
+    else if (level < COARSE.size() - 1)
+    {
+      level++;
+    }
+    else if (middle > 0.1)
+    {
+      isWeak = true;
+      walk.lock()->setIsWeak(true);
+    }
+  }
+  else if (level > 0 && middle < 0.0175 && climbs < 2)
+  {
+    good++;
+    if (good > 75)
+    {
+      level--;
+      climbs++;
+      good = 0;
+    }
+  }
+}

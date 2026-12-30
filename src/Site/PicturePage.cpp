@@ -1,0 +1,253 @@
+#include "PicturePage.h"
+#include "PicturePainter.h"
+#include "PictureWalk.h"
+
+#include <algorithm>
+#include <vector>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+std::weak_ptr<PictureWalk> PicturePage::walk;
+std::weak_ptr<PicturePainter> PicturePage::painter;
+double PicturePage::numbers[4096];
+
+void PicturePage::tell(int _news, int _value)
+{
+#ifdef __EMSCRIPTEN__
+  EM_ASM({ if (Module['pictureNews']) Module['pictureNews']($0, $1); }, _news, _value);
+#endif
+}
+
+void PicturePage::writeView(PictureWalk::View _view, glm::dvec3 _hole)
+{
+  double values[14] = { _view.wa.x, _view.wa.y, _view.pa.x, _view.pa.y, _view.dc.x, _view.dc.y, _view.al.x, _view.al.y, _view.pass.x, _view.pass.y, (double)_view.base, _hole.x, _hole.y, _hole.z };
+  std::copy(values, values + 14, numbers);
+}
+
+void PicturePage::writePlace(PictureWalk::Place _place)
+{
+  double values[5] = { (double)_place.room, _place.w.x, _place.w.y, _place.d.x, _place.d.y };
+  std::copy(values, values + 5, numbers);
+}
+
+#ifdef __EMSCRIPTEN__
+extern "C"
+{
+  //Where the page finds the lists that the functions below fill
+  EMSCRIPTEN_KEEPALIVE double* pictureNumbers()
+  {
+    return PicturePage::numbers;
+  }
+
+  EMSCRIPTEN_KEEPALIVE double* pictureState()
+  {
+    return (double*)PicturePage::walk.lock()->getState();
+  }
+
+  //Ask until it says 1, and load after that. Without it loading works too, but the page stands still
+  EMSCRIPTEN_KEEPALIVE int picturePrepare()
+  {
+    return PicturePage::painter.lock()->prepareShaders();
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureLoad()
+  {
+    return PicturePage::painter.lock()->loadShaders();
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureBake()
+  {
+    PicturePage::painter.lock()->bake();
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureWarm(int _room)
+  {
+    PicturePage::painter.lock()->warm(_room);
+  }
+
+  //The loop goes on turning while you're in the terminal
+  EMSCRIPTEN_KEEPALIVE unsigned char* pictureTones(int _width, int _height, double _seconds)
+  {
+    PicturePage::walk.lock()->turn(_seconds);
+    return PicturePage::painter.lock()->getTones(_width, _height);
+  }
+
+  EMSCRIPTEN_KEEPALIVE float pictureQuality()
+  {
+    return PicturePage::painter.lock()->getQuality();
+  }
+
+  EMSCRIPTEN_KEEPALIVE float pictureScale()
+  {
+    return PicturePage::painter.lock()->getScale();
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureCalm(int _isCalm)
+  {
+    PicturePage::walk.lock()->setIsCalm(_isCalm);
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureWake(int _hasSlept)
+  {
+    PicturePage::walk.lock()->wake(_hasSlept);
+  }
+
+  //The loop starts again to show another desktop, and nothing else has changed
+  EMSCRIPTEN_KEEPALIVE void pictureSlept()
+  {
+    PicturePage::walk.lock()->setHasSlept(true);
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureDeskChanged()
+  {
+    return PicturePage::painter.lock()->changeDesk();
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureLayout(double _width, double _height, double _x, double _y, double _plateWidth, double _plateHeight)
+  {
+    PicturePage::walk.lock()->setLayout(glm::dvec2(_width, _height), glm::dvec4(_x, _y, _plateWidth, _plateHeight));
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureShow(int _mode, int _room)
+  {
+    PicturePage::walk.lock()->show(_mode, _room);
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureLook(double _x, double _y)
+  {
+    PicturePage::walk.lock()->look(_x, _y);
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureHover(int _room, double _amount)
+  {
+    PicturePage::walk.lock()->hover(_room, _amount);
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureDive(double _x, double _y)
+  {
+    return PicturePage::walk.lock()->dive(glm::dvec2(_x, _y));
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureRise(double _x, double _y)
+  {
+    PicturePage::walk.lock()->rise(glm::dvec2(_x, _y));
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureWalk(double _rooms)
+  {
+    PicturePage::walk.lock()->walk(_rooms);
+  }
+
+  EMSCRIPTEN_KEEPALIVE void picturePush(double _distance)
+  {
+    PicturePage::walk.lock()->push(_distance);
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureRest(double _direction)
+  {
+    PicturePage::walk.lock()->rest(_direction);
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureIris(double _to, double _seconds)
+  {
+    PicturePage::walk.lock()->moveIris(_to, _seconds);
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureZoom(double _to)
+  {
+    return PicturePage::walk.lock()->moveZoom(_to);
+  }
+
+  //Four corners, or nothing when the control room isn't what you're standing in
+  EMSCRIPTEN_KEEPALIVE int pictureMonitor()
+  {
+    if (!PicturePage::walk.lock()->getIsAtMonitor(0))
+    {
+      return 0;
+    }
+    int i = 0;
+    for (glm::dvec2 corner : PicturePage::walk.lock()->getMonitor(0))
+    {
+      PicturePage::numbers[i++] = corner.x;
+      PicturePage::numbers[i++] = corner.y;
+    }
+    return 1;
+  }
+
+  //What is under a point on the page: its kind, and a place in the numbers
+  EMSCRIPTEN_KEEPALIVE int pictureAt(double _x, double _y)
+  {
+    PictureWalk::Place place;
+    int kind = PicturePage::walk.lock()->at(glm::dvec2(_x, _y), place);
+    PicturePage::writePlace(place);
+    return kind;
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureView()
+  {
+    PicturePage::writeView(PicturePage::walk.lock()->getView(), PicturePage::walk.lock()->getHole());
+  }
+
+  //Takes a view, as pictureView writes it
+  EMSCRIPTEN_KEEPALIVE void pictureLocate(double _x, double _y)
+  {
+    double* n = PicturePage::numbers;
+    PictureWalk::View view;
+    view.wa = glm::dvec2(n[0], n[1]);
+    view.pa = glm::dvec2(n[2], n[3]);
+    view.dc = glm::dvec2(n[4], n[5]);
+    view.al = glm::dvec2(n[6], n[7]);
+    view.base = (int)n[10];
+    PicturePage::writePlace(PicturePage::walk.lock()->locate(view, glm::dvec2(_x, _y)));
+  }
+
+  EMSCRIPTEN_KEEPALIVE void picturePlanDive(double _x, double _y)
+  {
+    PictureWalk::Dive dive = PicturePage::walk.lock()->planDive(glm::dvec2(_x, _y));
+    double values[13] = { (double)dive.room, dive.wa.x, dive.wa.y, dive.p0.x, dive.p0.y, dive.p1.x, dive.p1.y, dive.l0.x, dive.l0.y, dive.l1, dive.lm, dive.pass, 0.0 };
+    std::copy(values, values + 13, PicturePage::numbers);
+  }
+
+  //Takes a dive, as picturePlanDive writes it, and writes a view
+  EMSCRIPTEN_KEEPALIVE void pictureDiving(double _t)
+  {
+    double* n = PicturePage::numbers;
+    PictureWalk::Dive dive;
+    dive.room = (int)n[0];
+    dive.wa = glm::dvec2(n[1], n[2]);
+    dive.p0 = glm::dvec2(n[3], n[4]);
+    dive.p1 = glm::dvec2(n[5], n[6]);
+    dive.l0 = glm::dvec2(n[7], n[8]);
+    dive.l1 = n[9];
+    dive.lm = n[10];
+    dive.pass = n[11];
+    PicturePage::writeView(PicturePage::walk.lock()->getDivingView(dive, _t), PicturePage::walk.lock()->getDivingHole(dive, _t));
+  }
+
+  EMSCRIPTEN_KEEPALIVE double pictureDiveTime()
+  {
+    return PicturePage::walk.lock()->getDive().t;
+  }
+
+  //Takes where the tags were, x, y and whether there was one, and after those a byte for every cell that no tag may be in.
+  //Writes the new places over the old ones
+  EMSCRIPTEN_KEEPALIVE void pictureSpots(int _columns, int _rows)
+  {
+    std::vector<glm::dvec3> spots;
+    for (int i = 0; i < PictureWalk::ROOMS; i++)
+    {
+      spots.push_back(glm::dvec3(PicturePage::numbers[i * 3], PicturePage::numbers[i * 3 + 1], PicturePage::numbers[i * 3 + 2]));
+    }
+    const unsigned char* mask = (const unsigned char*)(PicturePage::numbers + PictureWalk::ROOMS * 3);
+    spots = PicturePage::walk.lock()->findSpots(spots, mask, _columns, _rows);
+    for (int i = 0; i < PictureWalk::ROOMS; i++)
+    {
+      PicturePage::numbers[i * 3] = spots.at(i).x;
+      PicturePage::numbers[i * 3 + 1] = spots.at(i).y;
+      PicturePage::numbers[i * 3 + 2] = spots.at(i).z;
+    }
+  }
+}
+#endif
