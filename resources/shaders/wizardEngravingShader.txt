@@ -1,0 +1,2 @@
+../resources/shaders/VertFragFiles/wizardEngraving.vert
+../resources/shaders/VertFragFiles/wizardEngraving.frag

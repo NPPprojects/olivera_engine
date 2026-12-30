@@ -1,0 +1,2 @@
+../resources/shaders/VertFragFiles/wizardOutline.vert
+../resources/shaders/VertFragFiles/wizardOutline.frag
