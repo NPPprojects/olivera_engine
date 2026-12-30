@@ -179,7 +179,6 @@ namespace olivera
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
      
-    shadowFBO->configureFBO();
 
 #ifdef __EMSCRIPTEN__
     //The browser calls every frame itself, a loop that doesn't return would freeze the page

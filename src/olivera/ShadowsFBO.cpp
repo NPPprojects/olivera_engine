@@ -52,6 +52,12 @@ namespace olivera
 
   void ShadowsFBO::bindFBO(std::shared_ptr<ResourceManager> _resourceManager, std::string _shader)
   {
+    //It takes 100 MB, so only when something casts a shadow
+    if (!FBO)
+    {
+      configureFBO();
+    }
+
     glViewport(0, 0, resolution, resolution);
     glBindFramebuffer(GL_FRAMEBUFFER, FBO);
 #ifdef __EMSCRIPTEN__

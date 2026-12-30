@@ -85,8 +85,8 @@ namespace olivera
      
       const unsigned int resolution = 2048;                                                         //</ Shadows Resolution
 
-      unsigned int depthCubemap;                                                           //</ Texture CubeMap for Shadows
-      unsigned int FBO;                                                                             //</ Framebuffer Object
+      unsigned int depthCubemap = 0;                                                           //</ Texture CubeMap for Shadows
+      unsigned int FBO = 0;                                                                             //</ Framebuffer Object
 
       const float farPlane = 100.f;                                                              //</ Far plane for shadows
       const float nearPlane = 0.1f;                                                             //</ Near plane for shadpws
