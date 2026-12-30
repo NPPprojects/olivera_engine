@@ -255,10 +255,10 @@ if(EMSCRIPTEN)
   # What the scenes of the site load. Add a file here when a scene needs it
   file(GLOB SITE_FILES CONFIGURE_DEPENDS RELATIVE ${PROJECT_SOURCE_DIR}/resources
     resources/shaders/DepthShader.txt resources/shaders/engravingShader.txt resources/shaders/outlineShader.txt resources/shaders/textScreenShader.txt
-    resources/shaders/picture*Shader.txt resources/shaders/model*Shader.txt resources/shaders/dune*Shader.txt resources/shaders/sky*Shader.txt resources/shaders/chips*Shader.txt resources/shaders/wizard*Shader.txt
+    resources/shaders/picture*Shader.txt resources/shaders/model*Shader.txt resources/shaders/dune*Shader.txt resources/shaders/sky*Shader.txt resources/shaders/chips*Shader.txt resources/shaders/wizard*Shader.txt resources/shaders/maze*Shader.txt resources/shaders/sneeze*Shader.txt
     resources/shaders/VertFragFiles/pointLShadowsDepth.* resources/shaders/VertFragFiles/engraving.* resources/shaders/VertFragFiles/outline.*
     resources/shaders/VertFragFiles/textScreen.frag resources/shaders/VertFragFiles/framebufferScreen.vert
-    resources/shaders/VertFragFiles/picture* resources/shaders/VertFragFiles/model* resources/shaders/VertFragFiles/dune* resources/shaders/VertFragFiles/sky.* resources/shaders/VertFragFiles/chips* resources/shaders/VertFragFiles/wizard*
+    resources/shaders/VertFragFiles/picture* resources/shaders/VertFragFiles/model* resources/shaders/VertFragFiles/dune* resources/shaders/VertFragFiles/sky.* resources/shaders/VertFragFiles/chips* resources/shaders/VertFragFiles/wizard* resources/shaders/VertFragFiles/maze* resources/shaders/VertFragFiles/sneeze*
     resources/objects/Gym/Gym.obj resources/objects/Site/* resources/textures/Site/* resources/objects/postProcessingSquare.data resources/textures/characters.png
   )
   foreach(FILE ${SITE_FILES})

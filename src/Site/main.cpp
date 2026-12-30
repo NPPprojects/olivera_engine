@@ -5,6 +5,8 @@
 #include "SkyScene.h"
 #include "ChipsScene.h"
 #include "WizardScene.h"
+#include "MazeScene.h"
+#include "SneezeScene.h"
 
 #include <string>
 
@@ -70,6 +72,14 @@ int main(int _argc, char* _argv[])
   else if (name == "wizard")
   {
     scene = std::make_unique<WizardScene>();
+  }
+  else if (name == "maze")
+  {
+    scene = std::make_unique<MazeScene>();
+  }
+  else if (name == "sneeze")
+  {
+    scene = std::make_unique<SneezeScene>();
   }
   else
   {
