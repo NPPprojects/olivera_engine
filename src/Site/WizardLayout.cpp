@@ -11,7 +11,8 @@ void WizardLayout::setSize(float _width, float _height)
   width = _width;
   height = _height;
   isTall = width < 620.0f;
-  size = 0.66f;
+  //A phone shows all of the figure, smaller
+  size = glm::clamp(width * 0.00164f, 0.46f, 0.66f);
   if (isTall == false)
   {
     size = glm::clamp(width / 1000.0f, 0.74f, 1.0f);
@@ -21,10 +22,10 @@ void WizardLayout::setSize(float _width, float _height)
   frameSize = glm::vec2(276.0f, 148.0f);
   if (isTall == true)
   {
-    hand = glm::vec2(width * 0.225f, 288.0f);
+    hand = glm::vec2(width * 0.40f, 75.0f + 310.0f * size);
     orb = hand + glm::vec2(25.0f, -248.0f) * size;
-    runeRadius = std::min(54.0f, width * 0.158f);
-    rune = glm::vec2(width * 0.625f, 205.0f);
+    runeRadius = std::min(54.0f, width * 0.146f);
+    rune = glm::vec2(hand.x + 86.0f * size + runeRadius, 190.0f);
     frame = glm::vec2(std::round(std::min(hand.x + 40.0f * size, (width - frameSize.x) / 2.0f)), height - frameSize.y - 12.0f);
     tower = glm::vec2(width * 0.87f, 354.0f);
     towerSize = 0.52f;

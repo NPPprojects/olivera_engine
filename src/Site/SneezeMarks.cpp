@@ -142,7 +142,7 @@ void SneezeMarks::addRow(int _row)
   glm::vec2 right = camera.lock()->project(_row, end, 0.0f, 0.0f);
   for (int i = 0; i < 3; i++)
   {
-    if (state == SneezeSound::DONE || i == SneezeSound::YOU)
+    if (state == SneezeSound::DONE || (state == SneezeSound::PLAYING && i == SneezeSound::YOU) || (state == SneezeSound::EXAMPLE && i == SneezeSound::SNEEZE))
     {
       glm::vec2 lane = glm::vec2(0.0f, -camera.lock()->getLane(i));
       addLine(front + lane, right + lane, 1.0f, 1.0f);

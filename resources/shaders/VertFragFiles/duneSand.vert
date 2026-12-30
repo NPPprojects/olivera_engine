@@ -49,7 +49,7 @@ void main()
     vec3 cool = vec3(0.62, 0.78, 0.96);
     vec3 warm = mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.70, 0.34), exp(-away * 0.7));
 
-    // The hand on the left is the app and the one on the right the firmware: pale blue and ember
+    // The hand on the left is pale blue, the one on the right ember
     cool = mix(cool, vec3(0.45, 0.80, 1.0), max(-aSeed.z, 0.0) * 0.8);
     cool = mix(cool, vec3(1.0, 0.72, 0.42), max(aSeed.z, 0.0) * 0.75);
     vec3 color = sand * (cool * fromMoon * 1.5 + warm * fromFlame * flameLight * 2.3 / (0.5 + away * away * 0.55));

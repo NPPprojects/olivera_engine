@@ -13,11 +13,11 @@ void WizardCostume::build(std::shared_ptr<WizardLayout> _layout, std::shared_ptr
   shape = _shape;
   hand = layout->toDepth(layout->hand, STAFF_DEPTH);
 
-  //A phone has no room for all of it, so there the wizard stands closer to the staff
+  //On a phone the wizard stands closer to the staff, and behind the screen
   body = hand + glm::vec3(-1.95f, 0.0f, -0.35f);
   if (layout->isTall == true)
   {
-    body = hand + glm::vec3(-1.62f, 0.0f, -1.25f);
+    body = hand + glm::vec3(-1.76f, 0.0f, -1.70f);
   }
   front = glm::normalize(glm::vec3(0.80f, 0.0f, -0.60f));
   side = glm::vec3(-front.z, 0.0f, front.x);
@@ -207,11 +207,13 @@ void WizardCostume::addSleeve()
   //The arm inside it
   shape->setMaterial(WizardShape::SKIN, 0.9f);
   shape->setIsAlong(false);
-  std::vector<glm::vec3> arm = WizardShape::curve({ hand + glm::vec3(-1.35f, 0.02f, 0.02f), hand + glm::vec3(-0.90f, 0.02f, 0.0f), hand + glm::vec3(-0.58f, 0.02f, 0.0f), hand + glm::vec3(-0.42f, 0.03f, 0.02f) }, 6);
+  glm::vec3 wrist = glm::vec3(-0.58f, 0.02f, -0.07f);
+  glm::vec3 elbow = shoulder + glm::vec3(0.0f, -0.62f, -0.30f);
+  std::vector<glm::vec3> arm = WizardShape::curve({ hand + glm::mix(wrist, elbow, 0.75f), hand + glm::mix(wrist, elbow, 0.35f), hand + wrist, hand + glm::vec3(-0.42f, 0.03f, 0.02f) }, 6);
   std::vector<float> thickness;
   for (int i = 0; i < (int)arm.size(); i++)
   {
-    thickness.push_back(0.21f - 0.035f * WizardLayout::smooth(6.0f, 15.0f, i));
+    thickness.push_back(0.12f + 0.025f * WizardLayout::smooth(6.0f, 15.0f, i));
   }
   shape->addTube(arm, thickness, 20);
 }
@@ -222,14 +224,14 @@ void WizardCostume::addHand()
   shape->setIsAlong(false);
 
   //The back of the hand
-  std::vector<glm::vec3> palm = WizardShape::curve({ glm::vec3(-0.56f, 0.03f, -0.01f), glm::vec3(-0.44f, 0.04f, 0.02f), glm::vec3(-0.32f, 0.03f, 0.05f), glm::vec3(-0.20f, 0.02f, 0.08f) }, 6);
+  std::vector<glm::vec3> palm = WizardShape::curve({ glm::vec3(-0.56f, 0.03f, -0.07f), glm::vec3(-0.44f, 0.04f, 0.0f), glm::vec3(-0.32f, 0.03f, 0.05f), glm::vec3(-0.20f, 0.02f, 0.08f) }, 6);
   std::vector<glm::vec3> points;
   const int columns = 28;
   for (int r = 0; r < (int)palm.size(); r++)
   {
     float along = (float)r / (palm.size() - 1);
     float tall = glm::mix(0.17f, 0.36f, WizardLayout::smooth(0.0f, 0.62f, along));
-    float thick = glm::mix(0.16f, 0.125f, along);
+    float thick = glm::mix(0.135f, 0.125f, along);
     if (r == (int)palm.size() - 1)
     {
       tall = 0.02f;

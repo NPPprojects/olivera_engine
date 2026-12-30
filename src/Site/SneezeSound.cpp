@@ -27,11 +27,11 @@ void SneezeSound::onTick()
   //The core clears the window with this color
   glClearColor(paper.x, paper.y, paper.z, 1.0f);
 
-  if (state != DONE)
+  if (state == WAITING || state == PLAYING)
   {
     reveal = 0.0f;
   }
-  else if (isCalm == true)
+  else if (state == EXAMPLE || isCalm == true)
   {
     reveal = 1.0f;
   }
@@ -197,5 +197,5 @@ bool SneezeSound::getIsCalm()
 
 bool SneezeSound::getIsStill()
 {
-  return state == WAITING || (state == DONE && reveal >= 1.0f);
+  return state == WAITING || (state != PLAYING && reveal >= 1.0f);
 }

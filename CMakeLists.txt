@@ -281,7 +281,7 @@ if(EMSCRIPTEN)
 
   # One file for every scene, that also runs without a server. A page starts as many as it has canvases
   set_target_properties(Site PROPERTIES OUTPUT_NAME olivera)
-  target_link_options(Site PRIVATE -sSINGLE_FILE=1 -sMODULARIZE=1 -sEXPORT_NAME=createOlivera -sEXPORTED_RUNTIME_METHODS=cwrap,ccall,HEAPU8,HEAPF32,FS,GL -sEXPORTED_FUNCTIONS=_main,_malloc,_free)
+  target_link_options(Site PRIVATE -sSINGLE_FILE=1 -sMODULARIZE=1 -sEXPORT_NAME=createOlivera -sEXPORTED_RUNTIME_METHODS=cwrap,ccall,HEAPU8,HEAPF32,FS,GL,JSEvents -sEXPORTED_FUNCTIONS=_main,_malloc,_free)
 endif()
 
 if(MSVC)

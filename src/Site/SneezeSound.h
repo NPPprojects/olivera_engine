@@ -16,7 +16,8 @@ public:
   {
     WAITING,
     PLAYING,
-    DONE
+    DONE,
+    EXAMPLE
   };
 
   enum Lane

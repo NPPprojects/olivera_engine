@@ -15,7 +15,7 @@ void SneezeCamera::onInitialise(std::shared_ptr<SneezeSound> _sound)
   cameraContext = std::make_shared<olivera::CurrentCamera>();
   core.lock()->getCameraList()->addCamera(cameraContext);
 
-  pageSize = glm::vec2(1000.0f, 552.0f);
+  pageSize = glm::vec2(1000.0f, 486.0f);
   pixelRatio = 1.0f;
   turn = 0.0f;
   tilt = REST;
@@ -110,11 +110,11 @@ glm::mat4 SneezeCamera::getProjection()
 glm::mat4 SneezeCamera::getView(int _row)
 {
   float gutter = 84.0f;
-  float head = 46.0f;
+  float head = 42.0f;
   if (getIsSmall() == true)
   {
     gutter = 62.0f;
-    head = 34.0f;
+    head = 28.0f;
   }
   float rowHeight = (pageSize.y + 6.0f) / getRowCount();
   float front = pageSize.y - _row * rowHeight - head - getDepth() * std::sin(REST);
@@ -152,9 +152,9 @@ int SneezeCamera::getLineCount()
 {
   if (getIsSmall() == true)
   {
-    return 24;
+    return 17;
   }
-  return 32;
+  return 35;
 }
 
 //Seconds in a row
@@ -179,7 +179,7 @@ float SneezeCamera::getDepth()
   {
     return 4.0f * (getLineCount() - 1) / std::sin(REST);
   }
-  return 5.0f * (getLineCount() - 1) / std::sin(REST);
+  return 4.0f * (getLineCount() - 1) / std::sin(REST);
 }
 
 //Height of the loudest sound
@@ -187,16 +187,16 @@ float SneezeCamera::getPeak()
 {
   if (getIsSmall() == true)
   {
-    return 38.0f;
+    return 32.0f;
   }
-  return 52.0f;
+  return 48.0f;
 }
 
 float SneezeCamera::getLaneSpace()
 {
   if (getIsSmall() == true)
   {
-    return 15.0f;
+    return 12.0f;
   }
   return 18.0f;
 }
@@ -204,6 +204,10 @@ float SneezeCamera::getLaneSpace()
 //How far a lane is below the front of its row
 float SneezeCamera::getLane(int _lane)
 {
+  if (getIsSmall() == true)
+  {
+    return 12.0f + getLaneSpace() * _lane;
+  }
   return 15.0f + getLaneSpace() * _lane;
 }
 

@@ -56,7 +56,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void sneezeHear(const float* _power, int _frameC
   pageSound.lock()->hear(_power, _frameCount, _binCount, _binWidth, _frameLength, _firstFrame);
 }
 
-//0 before the sound, 1 while it plays and 2 when it's over
+//0 before the sound, 1 while it plays, 2 when it's over and 3 for an example that nobody plays
 extern "C" EMSCRIPTEN_KEEPALIVE void sneezeState(int _state)
 {
   pageSound.lock()->setState(_state);
