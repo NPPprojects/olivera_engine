@@ -15,8 +15,7 @@ uniform vec3 viewPos;
 uniform vec3 moon;
 uniform vec3 flamePos;
 uniform float flameLight;
-uniform vec4 magus[3];
-uniform vec4 spark[2];
+uniform vec4 spark[6];
 uniform mat4 moonView;
 uniform sampler2D flameShadow;
 uniform sampler2D moonShadow;
@@ -557,10 +556,6 @@ void main()
         color *= mix(vec3(0.75, 1.0, 1.05), vec3(1.05, 0.8, 1.2), smoothstep(0.1, 0.7, side));
         vec3 toFlame = normalize(flamePos - FragPos);
         color += vec3(1.0, 0.52, 0.18) * flameLight * mirror * pow(max(dot(r, toFlame), 0.0), 60.0) * 2.0;
-        for(int i = 0; i < 3; i++)
-        {
-            color += vec3(0.5, 0.8, 1.0) * magus[i].w * mirror * pow(max(dot(r, normalize(magus[i].xyz - FragPos)), 0.0), 160.0) * 3.0;
-        }
         float cover = (0.10 - 0.05 * held + 0.25 * mirror) * smoothstep(0.0, 0.2, edge);
         FragColor = vec4(color * smoothstep(0.0, 0.2, edge) + vec3(0.004, 0.006, 0.009) * cover, cover);
         return;
@@ -604,28 +599,18 @@ void main()
         color += (s.color + 0.12) * inside * warm * behind * 0.15;
     }
 
-    // The magus' own light
-    for(int i = 0; i < 3; i++)
+    // Lightning at the bare wires. It is short, so most of the time there is nothing to work out
+    for(int i = 0; i < 6; i++)
     {
-        vec3 there = magus[i].xyz - FragPos;
-        float far = length(there) * 0.1 / size;
-        there = normalize(there) * far;
-        vec3 light = vec3(0.34, 0.66, 1.0) * magus[i].w * 0.52 / (0.030 + far * far * 1.6);
-        color += lampOn(s, n, v, there / far, min(light, vec3(material == SKIN || material == NAIL ? 1.5 : 5.0)), mix(0.4, 1.0, open), 0.06);
-        if(s.through.r < 50.0)
+        if(spark[i].w < 0.002)
         {
-            color += s.color * vec3(0.9, 0.55, 0.5) * light * 0.05 * exp(-far * 5.0);
+            continue;
         }
-    }
-
-    // Sparks
-    for(int i = 0; i < 2; i++)
-    {
         vec3 there = spark[i].xyz - FragPos;
         float far = length(there) * 0.1 / size;
         there = normalize(there) * far;
-        vec3 light = (i == 0 ? vec3(0.62, 0.82, 1.0) * 5.2 : vec3(1.0, 0.5, 0.17) * 1.2) * spark[i].w / (0.05 + far * far * 1.5);
-        color += lampOn(s, n, v, there / far, min(light, vec3(24.0)), mix(0.25, 1.0, deep), 0.03);
+        vec3 light = vec3(0.13, 0.46, 1.30) * 2.0 * spark[i].w / (0.05 + far * far * 3.6);
+        color += lampOn(s, n, v, there / far, min(light, vec3(9.0)), mix(0.25, 1.0, deep), 0.03);
     }
 
     // The moon behind draws a line around everything
@@ -638,7 +623,7 @@ void main()
 
     if(material == ACETATE || material == HINGE || material == MARK)
     {
-        // What the two hands are here for: light runs along its edges, cold from the magus and warm from the flame
+        // What the two hands are here for: light runs along its edges, cold from the moon and warm from the flame
         float edgeOn = pow(1.0 - clamp(dot(plain, v), 0.0, 1.0), 2.0);
         vec3 cold = vec3(0.36, 0.56, 0.86) * mix(1.25, 0.7, smoothstep(-6.0, 6.0, place.x));
         vec3 around_ = mix(vec3(0.95, 0.42, 0.13) * 0.8, cold, smoothstep(-0.45, 0.35, plain.y));

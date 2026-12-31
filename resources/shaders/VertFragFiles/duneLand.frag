@@ -9,8 +9,7 @@ uniform vec3 viewPos;
 uniform vec3 moon;
 uniform vec3 flamePos;
 uniform float flameLight;
-uniform vec4 magus[3];
-uniform vec4 spark[2];
+uniform vec4 spark[6];
 uniform mat4 moonView;
 uniform sampler2D moonShadow;
 uniform vec3 pageColor;
@@ -102,19 +101,12 @@ void main()
     vec3 warm = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.66, 0.30), exp(-distance * 0.8));
     color += sand * warm * strength * (facing * 0.9 + 0.1);
 
-    // The magus and the sparks
-    for(int i = 0; i < 3; i++)
-    {
-        vec3 there = magus[i].xyz - FragPos;
-        float far = dot(there, there);
-        color += sand * vec3(0.30, 0.52, 0.80) * magus[i].w * 0.20 * max(dot(normal, there) / sqrt(far), 0.0) / (0.6 + far);
-    }
-    for(int i = 0; i < 2; i++)
+    // Lightning at the bare wires, and the sparks that fell. Near the flame its own light stays the stronger one
+    for(int i = 0; i < 6; i++)
     {
         vec3 there = spark[i].xyz - FragPos;
         float far = dot(there, there);
-        vec3 kind = i == 0 ? vec3(0.62, 0.80, 1.0) * 1.7 : vec3(1.0, 0.55, 0.2) * 0.9;
-        color += sand * kind * spark[i].w * max(dot(normal, there) / sqrt(far) * 0.9 + 0.1, 0.0) / (0.25 + far);
+        color += sand * vec3(0.16, 0.50, 1.35) * 0.75 / (1.0 + strength * 2.5) * spark[i].w * max(dot(normal, there) / sqrt(far) * 0.9 + 0.1, 0.0) / (0.22 + far * 1.5);
     }
 
     // Single grains catch the light

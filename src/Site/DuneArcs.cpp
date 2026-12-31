@@ -1,13 +1,13 @@
-#include "DuneThreads.h"
+#include "DuneArcs.h"
 #include "DuneCamera.h"
 
 #include <algorithm>
 #include <cmath>
 
-void DuneThreads::onInitialise(std::shared_ptr<DuneCamera> _camera)
+void DuneArcs::onInitialise(std::shared_ptr<DuneCamera> _camera)
 {
   camera = _camera;
-  shader = getCore()->getResources()->load<olivera::ShaderProgram>("duneThreadShader");
+  shader = getCore()->getResources()->load<olivera::ShaderProgram>("duneArcShader");
   glGenVertexArrays(1, &VAO);
   glGenBuffers(1, &VBO);
   glBindVertexArray(VAO);
@@ -24,12 +24,12 @@ void DuneThreads::onInitialise(std::shared_ptr<DuneCamera> _camera)
   glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
-void DuneThreads::addCorner(glm::vec3 _position, glm::vec2 _place, glm::vec3 _color, float _kind)
+void DuneArcs::addCorner(glm::vec3 _position, glm::vec2 _place, glm::vec3 _color, float _kind)
 {
   corners.insert(corners.end(), { _position.x, _position.y, _position.z, _place.x, _place.y, _color.x, _color.y, _color.z, _kind });
 }
 
-void DuneThreads::addLine(const std::vector<glm::vec3> &_points, const std::vector<float> &_widths, const std::vector<glm::vec3> &_colors)
+void DuneArcs::addLine(const std::vector<glm::vec3> &_points, const std::vector<float> &_widths, const std::vector<glm::vec3> &_colors, float _heat)
 {
   glm::vec3 eye = camera.lock()->getPosition();
   std::vector<glm::vec3> sides;
@@ -47,31 +47,34 @@ void DuneThreads::addLine(const std::vector<glm::vec3> &_points, const std::vect
   }
   for (int i = 0; i + 1 < _points.size(); i++)
   {
-    addCorner(_points.at(i) - sides.at(i), glm::vec2(-1.0f, 0.0f), _colors.at(i), -1.0f);
-    addCorner(_points.at(i) + sides.at(i), glm::vec2(1.0f, 0.0f), _colors.at(i), -1.0f);
-    addCorner(_points.at(i + 1) + sides.at(i + 1), glm::vec2(1.0f, 0.0f), _colors.at(i + 1), -1.0f);
-    addCorner(_points.at(i) - sides.at(i), glm::vec2(-1.0f, 0.0f), _colors.at(i), -1.0f);
-    addCorner(_points.at(i + 1) + sides.at(i + 1), glm::vec2(1.0f, 0.0f), _colors.at(i + 1), -1.0f);
-    addCorner(_points.at(i + 1) - sides.at(i + 1), glm::vec2(-1.0f, 0.0f), _colors.at(i + 1), -1.0f);
+    addCorner(_points.at(i) - sides.at(i), glm::vec2(-1.0f, _heat), _colors.at(i), 0.0f);
+    addCorner(_points.at(i) + sides.at(i), glm::vec2(1.0f, _heat), _colors.at(i), 0.0f);
+    addCorner(_points.at(i + 1) + sides.at(i + 1), glm::vec2(1.0f, _heat), _colors.at(i + 1), 0.0f);
+    addCorner(_points.at(i) - sides.at(i), glm::vec2(-1.0f, _heat), _colors.at(i), 0.0f);
+    addCorner(_points.at(i + 1) + sides.at(i + 1), glm::vec2(1.0f, _heat), _colors.at(i + 1), 0.0f);
+    addCorner(_points.at(i + 1) - sides.at(i + 1), glm::vec2(-1.0f, _heat), _colors.at(i + 1), 0.0f);
   }
 }
 
-void DuneThreads::addSign(glm::vec3 _position, float _size, float _angle, glm::vec3 _color, int _sign)
+void DuneArcs::addGlow(glm::vec3 _position, float _size, glm::vec3 _color, bool _isHaze)
 {
+  float kind = 2.0f;
+  if (_isHaze == true)
+  {
+    kind = 1.0f;
+  }
   glm::mat4 view = camera.lock()->getCurrentContext()->getView();
-  glm::vec3 right = glm::vec3(view[0][0], view[1][0], view[2][0]);
-  glm::vec3 up = glm::vec3(view[0][1], view[1][1], view[2][1]);
-  glm::vec3 x = (right * std::cos(_angle) + up * std::sin(_angle)) * _size;
-  glm::vec3 y = (up * std::cos(_angle) - right * std::sin(_angle)) * _size;
+  glm::vec3 right = glm::vec3(view[0][0], view[1][0], view[2][0]) * _size;
+  glm::vec3 up = glm::vec3(view[0][1], view[1][1], view[2][1]) * _size;
   const float PLACES[12] = { -1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1 };
   for (int i = 0; i < 6; i++)
   {
     glm::vec2 place = glm::vec2(PLACES[i * 2], PLACES[i * 2 + 1]);
-    addCorner(_position + x * place.x + y * place.y, place, _color, _sign);
+    addCorner(_position + right * place.x + up * place.y, place, _color, kind);
   }
 }
 
-void DuneThreads::onDisplay()
+void DuneArcs::onDisplay()
 {
   if (corners.empty())
   {

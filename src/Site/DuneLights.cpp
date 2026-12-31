@@ -12,15 +12,13 @@ void DuneLights::onInitialise()
   flameLight = 0.0f;
   middle = glm::vec3(0.0f, 2.0f, 0.0f);
   moonView = glm::mat4(1.0f);
-  for (int i = 0; i < 3; i++)
-  {
-    magusPosition[i] = glm::vec3(0.0f);
-    magusLight[i] = 0.0f;
-  }
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i < 6; i++)
   {
     sparkPosition[i] = glm::vec3(0.0f);
     sparkLight[i] = 0.0f;
+  }
+  for (int i = 0; i < 2; i++)
+  {
     createMap(i);
   }
 }
@@ -49,12 +47,6 @@ void DuneLights::setFlame(glm::vec3 _position, float _light)
 {
   flamePosition = _position;
   flameLight = _light;
-}
-
-void DuneLights::setMagus(int _finger, glm::vec3 _position, float _light)
-{
-  magusPosition[_finger] = _position;
-  magusLight[_finger] = _light;
 }
 
 void DuneLights::setSpark(int _number, glm::vec3 _position, float _light)
@@ -111,11 +103,7 @@ void DuneLights::use(std::shared_ptr<olivera::ShaderProgram> _shader)
   _shader->setVec3("moon", MOON);
   _shader->setVec3("flamePos", flamePosition);
   _shader->setFloat("flameLight", flameLight);
-  for (int i = 0; i < 3; i++)
-  {
-    _shader->setVec4("magus[" + std::to_string(i) + "]", glm::vec4(magusPosition[i], magusLight[i]));
-  }
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i < 6; i++)
   {
     _shader->setVec4("spark[" + std::to_string(i) + "]", glm::vec4(sparkPosition[i], sparkLight[i]));
   }

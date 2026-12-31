@@ -1,4 +1,5 @@
 #include "DuneHold.h"
+#include "DuneArcs.h"
 #include "DuneCamera.h"
 #include "DuneExposure.h"
 #include "DuneLights.h"
@@ -64,7 +65,6 @@ void DuneHold::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   hasMetal = false;
   loadingStep = -1;
   createTextures();
-  loadPoints();
   pageHold = getEntity()->getComponent<DuneHold>();
 
 #ifndef __EMSCRIPTEN__
@@ -76,6 +76,16 @@ void DuneHold::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
 void DuneHold::setSand(std::shared_ptr<DuneSand> _sand)
 {
   sand = _sand;
+}
+
+void DuneHold::setArcs(std::shared_ptr<DuneArcs> _arcs)
+{
+  arcs = _arcs;
+}
+
+const std::vector<DuneHold::End> &DuneHold::getEnds()
+{
+  return ends;
 }
 
 void DuneHold::loadHands()
@@ -114,7 +124,6 @@ void DuneHold::loadStep()
   {
     const std::string PATHS[3] = { "", "../resources/objects/Site/duneMagus.obj", "../resources/objects/Site/duneSmith.obj" };
     const int MATERIALS[3] = { ACETATE, SKIN, PLATE };
-    loadPoints();
     if (!geometries.at(number).loadFile(PATHS[number], MATERIALS[number]))
     {
       geometries.at(number) = DuneStandIn::getHand(number * 2 - 3);
@@ -127,6 +136,10 @@ void DuneHold::loadStep()
       {
         hasMetal = false;
       }
+    }
+    if (number == 2)
+    {
+      loadEnds();
     }
 #ifdef __EMSCRIPTEN__
     //Files are kept in memory there, and nobody reads them twice
@@ -198,33 +211,85 @@ void DuneHold::loadTexture(int _number)
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-void DuneHold::loadPoints()
+void DuneHold::loadEnds()
 {
-  points["magus.thumb"] = std::make_pair(glm::vec3(-7.6f, 0.5f, 0.2f), glm::vec3(1.0f, 0.3f, -0.4f));
-  points["magus.index"] = std::make_pair(glm::vec3(-7.3f, 2.2f, -0.7f), glm::vec3(0.6f, -0.7f, 0.0f));
-  points["magus.middle"] = std::make_pair(glm::vec3(-7.7f, 1.4f, -2.2f), glm::vec3(0.5f, -0.6f, 0.4f));
-  points["magus.ring"] = std::make_pair(glm::vec3(-8.6f, -5.4f, -4.0f), glm::vec3(0.4f, -0.9f, 0.3f));
-  points["magus.little"] = std::make_pair(glm::vec3(-12.6f, -8.8f, -4.4f), glm::vec3(0.2f, -0.9f, 0.3f));
-  points["smith.spark1"] = std::make_pair(glm::vec3(26.0f, 3.6f, 1.0f), glm::vec3(-0.7f, 0.6f, 0.2f));
-  points["smith.spark2"] = std::make_pair(glm::vec3(24.2f, 4.6f, 0.4f), glm::vec3(-0.7f, 0.6f, 0.2f));
-  points["smith.spark3"] = std::make_pair(glm::vec3(28.6f, -11.4f, 1.8f), glm::vec3(-0.6f, -0.7f, 0.3f));
-  points["smith.spark4"] = std::make_pair(glm::vec3(26.6f, -12.0f, 1.2f), glm::vec3(-0.6f, -0.7f, 0.3f));
-  points["smith.spark5"] = std::make_pair(glm::vec3(31.0f, 2.4f, -1.0f), glm::vec3(-0.3f, 0.9f, 0.2f));
-
-  for (std::string path : { "duneHands.txt", "duneHands.magus.txt", "duneHands.smith.txt" })
+  //Where they are on the plain hand
+  ends.clear();
+  ends.resize(5);
+  const glm::vec3 PLACES[5] = { glm::vec3(26.0f, 3.6f, 1.0f), glm::vec3(24.2f, 4.6f, 0.4f), glm::vec3(28.6f, -11.4f, 1.8f), glm::vec3(26.6f, -12.0f, 1.2f), glm::vec3(31.0f, 2.4f, -1.0f) };
+  const glm::vec3 DIRECTIONS[5] = { glm::vec3(-0.7f, 0.6f, 0.2f), glm::vec3(-0.7f, 0.6f, 0.2f), glm::vec3(-0.6f, -0.7f, 0.3f), glm::vec3(-0.6f, -0.7f, 0.3f), glm::vec3(-0.3f, 0.9f, 0.2f) };
+  for (int i = 0; i < 5; i++)
   {
-    std::ifstream file("../resources/objects/Site/" + path);
-    std::string line;
-    while (std::getline(file, line))
+    ends.at(i).middle = PLACES[i];
+    ends.at(i).direction = DIRECTIONS[i];
+  }
+  std::ifstream file("../resources/objects/Site/duneHands.txt");
+  std::string line;
+  while (std::getline(file, line))
+  {
+    std::istringstream words(line);
+    std::string name;
+    End end;
+    if (words >> name >> end.middle.x >> end.middle.y >> end.middle.z >> end.direction.x >> end.direction.y >> end.direction.z)
     {
-      std::istringstream words(line);
-      std::string name;
-      glm::vec3 position;
-      glm::vec3 direction = glm::vec3(0.0f, 1.0f, 0.0f);
-      if (words >> name >> position.x >> position.y >> position.z)
+      for (int i = 0; i < 5; i++)
       {
-        words >> direction.x >> direction.y >> direction.z;
-        points[name] = std::make_pair(position, direction);
+        if (name == "smith.spark" + std::to_string(i + 1))
+        {
+          ends.at(i) = end;
+        }
+      }
+    }
+  }
+
+  for (End &end : ends)
+  {
+    end.direction = glm::normalize(end.direction);
+    //The strands spread from one point. Whatever is furthest from there is a tip, and then the next one beside it
+    glm::vec3 root = end.middle - end.direction * 0.75f;
+    std::vector<std::pair<float, glm::vec3>> strands;
+    std::vector<std::pair<float, glm::vec3>> metal;
+    for (const DuneGeometry::Vertex &vertex : geometries.at(2).vertices)
+    {
+      float away = glm::length(vertex.position - end.middle);
+      int material = (int)(vertex.material + 0.5f);
+      if (material == COPPER && away < 1.2f)
+      {
+        strands.push_back(std::make_pair(-glm::length(vertex.position - root), vertex.position));
+      }
+      if ((material == PLATE || material == EDGE || material == BOLT) && away < 6.5f && glm::dot(vertex.normal, end.middle - vertex.position) > 0.3f * away)
+      {
+        metal.push_back(std::make_pair(away, vertex.position));
+      }
+    }
+    std::sort(strands.begin(), strands.end(), [](const std::pair<float, glm::vec3> &_a, const std::pair<float, glm::vec3> &_b) { return _a.first < _b.first; });
+    for (const std::pair<float, glm::vec3> &strand : strands)
+    {
+      bool isNew = strand.first < -0.55f && end.tips.size() < 8;
+      for (const glm::vec3 &tip : end.tips)
+      {
+        isNew = isNew && glm::length(tip - strand.second) > 0.32f;
+      }
+      if (isNew == true)
+      {
+        end.tips.push_back(strand.second);
+      }
+    }
+    if (end.tips.empty())
+    {
+      end.tips.push_back(end.middle);
+    }
+    std::sort(metal.begin(), metal.end(), [](const std::pair<float, glm::vec3> &_a, const std::pair<float, glm::vec3> &_b) { return _a.first < _b.first; });
+    for (const std::pair<float, glm::vec3> &place : metal)
+    {
+      bool isNew = end.targets.size() < 6;
+      for (const glm::vec3 &target : end.targets)
+      {
+        isNew = isNew && glm::length(target - place.second) > 0.5f;
+      }
+      if (isNew == true)
+      {
+        end.targets.push_back(place.second);
       }
     }
   }
@@ -283,6 +348,12 @@ void DuneHold::onTick()
     }
   }
   lights.lock()->setMiddle(camera.lock()->getShapePosition());
+
+  //The air behind the Frame shines a little, so that something black stands out against it
+  if (getSolid(1) > 0.1f)
+  {
+    arcs.lock()->addGlow(glm::vec3(getMatrix(1) * glm::vec4(0.5f, 0.6f, -18.0f, 1.0f)), camera.lock()->getShapeScale() * 27.0f, glm::vec3(0.015f, 0.023f, 0.037f) * getSolid(1), true);
+  }
   isSettling = false;
 }
 
@@ -346,26 +417,6 @@ float DuneHold::getGather(int _number)
 float DuneHold::getSolid(int _number)
 {
   return glm::smoothstep(0.62f, 1.0f, gather[_number]);
-}
-
-glm::vec3 DuneHold::getPoint(std::string _name)
-{
-  int number = 2;
-  if (_name.at(0) == 'm')
-  {
-    number = 1;
-  }
-  return glm::vec3(getMatrix(number) * glm::vec4(points[_name].first, 1.0f));
-}
-
-glm::vec3 DuneHold::getDirection(std::string _name)
-{
-  int number = 2;
-  if (_name.at(0) == 'm')
-  {
-    number = 1;
-  }
-  return glm::normalize(glm::mat3(getMatrix(number)) * points[_name].second);
 }
 
 void DuneHold::onShadowDisplay()

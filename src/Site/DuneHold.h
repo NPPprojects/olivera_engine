@@ -4,9 +4,10 @@
 #include <olivera/olivera.h>
 #include "DuneSolid.h"
 
-#include <map>
 #include <string>
 #include <vector>
+
+class DuneArcs;
 
 class DuneCamera;
 
@@ -21,6 +22,15 @@ class DuneHold : public olivera::Component
 {
 
 public:
+  //A cable's bare end in the smith's own centimetres: every strand's tip, and metal that is close enough to jump to
+  struct End
+  {
+    glm::vec3 middle = glm::vec3(0.0f);
+    glm::vec3 direction = glm::vec3(0.0f, 1.0f, 0.0f);
+    std::vector<glm::vec3> tips;
+    std::vector<glm::vec3> targets;
+  };
+
   void onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneLights> _lights, std::shared_ptr<DuneExposure> _exposure);
 
   void onTick();
@@ -41,15 +51,14 @@ public:
 
   float getSolid(int _number);
 
-  //A place on a hand by its name in duneHands.txt, in the world. The last one is its direction
-  glm::vec3 getPoint(std::string _name);
-
-  glm::vec3 getDirection(std::string _name);
+  const std::vector<End> &getEnds();
 
   //Everything at once where it belongs, for a picture that stands still
   void settle();
 
   void setSand(std::shared_ptr<DuneSand> _sand);
+
+  void setArcs(std::shared_ptr<DuneArcs> _arcs);
 
   //The hands come later than everything else, a page can show the Frame before it has them
   void loadHands();
@@ -59,7 +68,7 @@ public:
   static std::weak_ptr<DuneHold> pageHold;
 
 private:
-  void loadPoints();
+  void loadEnds();
 
   void loadStep();
 
@@ -75,12 +84,13 @@ private:
   std::weak_ptr<DuneLights> lights;
   std::weak_ptr<DuneExposure> exposure;
   std::weak_ptr<DuneSand> sand;
+  std::weak_ptr<DuneArcs> arcs;
   std::weak_ptr<olivera::ShaderProgram> solidShader;
   std::weak_ptr<olivera::ShaderProgram> depthShader;
 
   std::vector<DuneGeometry> geometries;
   std::vector<std::shared_ptr<DuneSolid>> solids;
-  std::map<std::string, std::pair<glm::vec3, glm::vec3>> points;
+  std::vector<End> ends;
   std::vector<GLuint> textures;
   bool hasFrame;
   bool hasSkin;

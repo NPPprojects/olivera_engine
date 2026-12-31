@@ -1,14 +1,13 @@
 #include "DuneScene.h"
+#include "DuneArcs.h"
 #include "DuneCamera.h"
 #include "DuneExposure.h"
 #include "DuneFlame.h"
 #include "DuneHold.h"
 #include "DuneLand.h"
 #include "DuneLights.h"
-#include "DuneMagic.h"
 #include "DuneSand.h"
 #include "DuneSparks.h"
-#include "DuneThreads.h"
 #include "DuneWind.h"
 
 void DuneScene::sceneSetup()
@@ -25,7 +24,7 @@ void DuneScene::sceneSetup()
   engine->getResources()->create<olivera::ShaderProgram>(std::string("duneSolidShader"), std::string("../resources/shaders/duneSolidShader.txt"));
   engine->getResources()->create<olivera::ShaderProgram>(std::string("duneDepthShader"), std::string("../resources/shaders/duneDepthShader.txt"));
   engine->getResources()->create<olivera::ShaderProgram>(std::string("duneBakeShader"), std::string("../resources/shaders/duneBakeShader.txt"));
-  engine->getResources()->create<olivera::ShaderProgram>(std::string("duneThreadShader"), std::string("../resources/shaders/duneThreadShader.txt"));
+  engine->getResources()->create<olivera::ShaderProgram>(std::string("duneArcShader"), std::string("../resources/shaders/duneArcShader.txt"));
   engine->getResources()->create<olivera::ShaderProgram>(std::string("duneGlowShader"), std::string("../resources/shaders/duneGlowShader.txt"));
   engine->getResources()->create<olivera::ShaderProgram>(std::string("duneDevelopShader"), std::string("../resources/shaders/duneDevelopShader.txt"));
 
@@ -43,9 +42,9 @@ void DuneScene::sceneSetup()
   std::shared_ptr<olivera::Entity> flameEntity = engine->addEntity();
   std::shared_ptr<olivera::Entity> holdEntity = engine->addEntity();
   std::shared_ptr<olivera::Entity> sandEntity = engine->addEntity();
-  std::shared_ptr<olivera::Entity> magicEntity = engine->addEntity();
+  std::shared_ptr<olivera::Entity> sparkEntity = engine->addEntity();
   std::shared_ptr<olivera::Entity> lensEntity = engine->addEntity();
-  std::shared_ptr<olivera::Entity> threadEntity = engine->addEntity();
+  std::shared_ptr<olivera::Entity> arcEntity = engine->addEntity();
   std::shared_ptr<olivera::Entity> developEntity = engine->addEntity();
 
   //Camera
@@ -67,16 +66,15 @@ void DuneScene::sceneSetup()
   //The Frame and the hands
   std::shared_ptr<DuneHold> hold = holdEntity->addComponent<DuneHold>(camera, lights, exposure);
   std::shared_ptr<DuneLenses> lenses = lensEntity->addComponent<DuneLenses>(hold);
-  std::shared_ptr<DuneThreads> threads = threadEntity->addComponent<DuneThreads>(camera);
-  std::shared_ptr<DuneMagic> magic = magicEntity->addComponent<DuneMagic>(camera, wind, hold, lights);
-  magic->setThreads(threads);
-  std::shared_ptr<DuneSparks> sparks = magicEntity->addComponent<DuneSparks>(camera, wind, hold, lights);
-  sparks->setPlace(threads, landComponent);
+  std::shared_ptr<DuneArcs> arcs = arcEntity->addComponent<DuneArcs>(camera);
+  std::shared_ptr<DuneSparks> sparks = sparkEntity->addComponent<DuneSparks>(camera, wind, hold, lights);
+  sparks->setPlace(arcs, landComponent);
 
   //Sand
   std::shared_ptr<DuneSand> sand = sandEntity->addComponent<DuneSand>(camera, wind, hold, landComponent);
   sand->setLights(lights, exposure);
   hold->setSand(sand);
+  hold->setArcs(arcs);
 
   engine->start();
 }

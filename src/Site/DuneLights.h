@@ -12,8 +12,7 @@ public:
 
   void setFlame(glm::vec3 _position, float _light);
 
-  void setMagus(int _finger, glm::vec3 _position, float _light);
-
+  //0 to 4 are the bare ends of the wires, 5 is what lies on the sand
   void setSpark(int _number, glm::vec3 _position, float _light);
 
   void setMiddle(glm::vec3 _middle);
@@ -43,10 +42,8 @@ private:
   glm::vec3 middle;
   glm::vec3 flamePosition;
   float flameLight;
-  glm::vec3 magusPosition[3];
-  float magusLight[3];
-  glm::vec3 sparkPosition[2];
-  float sparkLight[2];
+  glm::vec3 sparkPosition[6];
+  float sparkLight[6];
 };
 
 #endif

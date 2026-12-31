@@ -13,8 +13,7 @@ uniform mat4 frame;
 uniform mat4 magusHand;
 uniform mat4 smithHand;
 uniform vec2 solid;
-uniform vec4 magus[3];
-uniform vec4 spark[2];
+uniform vec4 spark[6];
 uniform vec3 viewPos;
 uniform vec3 flamePos;
 uniform float flameLight;
@@ -61,15 +60,10 @@ void main()
     vec2 apart = (screen - pointer) * vec2(aspect, 1.0);
     color += vec3(0.50, 0.83, 1.0) * exp(-dot(apart, apart) * 16.0) * 0.22;
 
-    for(int i = 0; i < 3; i++)
-    {
-        vec3 there = magus[i].xyz - aPos;
-        color += sand * vec3(0.4, 0.7, 1.0) * magus[i].w * 0.35 / (0.2 + dot(there, there) * 2.0);
-    }
-    for(int i = 0; i < 2; i++)
+    for(int i = 0; i < 6; i++)
     {
         vec3 there = spark[i].xyz - aPos;
-        color += sand * (i == 0 ? vec3(0.7, 0.85, 1.0) * 2.0 : vec3(1.0, 0.6, 0.25)) * spark[i].w / (0.3 + dot(there, there) * 1.6);
+        color += sand * vec3(0.42, 0.75, 1.15) * 1.6 / (1.0 + flameLight * 3.0 / (0.5 + away * away * 0.55)) * spark[i].w / (0.3 + dot(there, there) * 1.6);
     }
 
     float height = aPos.y - ground(aPos.xz);
