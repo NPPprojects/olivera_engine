@@ -10,13 +10,89 @@
 #include <sstream>
 #include <unordered_map>
 
-unsigned int DuneGeometry::addVertex(glm::vec3 _position, glm::vec3 _normal, glm::vec2 _texCoords, int _material)
+//Plain numbers by hand, which is many times faster than the library. Others go there. _after stays at _at if there is none
+static float readNumber(const char* _at, char** _after)
+{
+  const char* at = _at;
+  while (*at == ' ' || *at == '\t')
+  {
+    at++;
+  }
+  const char* start = at;
+  float sign = 1.0f;
+  if (*at == '-')
+  {
+    sign = -1.0f;
+    at++;
+  }
+  long long digits = 0;
+  int count = 0;
+  int behind = 0;
+  bool isBehind = false;
+  while ((*at >= '0' && *at <= '9') || (*at == '.' && !isBehind))
+  {
+    if (*at == '.')
+    {
+      isBehind = true;
+    }
+    else
+    {
+      digits = digits * 10 + (*at - '0');
+      count++;
+      behind += isBehind;
+    }
+    at++;
+  }
+  if (count == 0 || count > 17 || *at == 'e' || *at == 'E')
+  {
+    float number = std::strtof(start, _after);
+    if (*_after == start)
+    {
+      *_after = (char*)_at;
+    }
+    return number;
+  }
+  const double POWERS[18] = { 1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17 };
+  *_after = (char*)at;
+  return sign * (float)(digits / POWERS[behind]);
+}
+
+static long readIndex(const char* _at, char** _after)
+{
+  const char* at = _at;
+  while (*at == ' ' || *at == '\t')
+  {
+    at++;
+  }
+  long sign = 1;
+  if (*at == '-')
+  {
+    sign = -1;
+    at++;
+  }
+  if (*at < '0' || *at > '9')
+  {
+    *_after = (char*)_at;
+    return 0;
+  }
+  long number = 0;
+  while (*at >= '0' && *at <= '9')
+  {
+    number = number * 10 + (*at - '0');
+    at++;
+  }
+  *_after = (char*)at;
+  return number * sign;
+}
+
+unsigned int DuneGeometry::addVertex(glm::vec3 _position, glm::vec3 _normal, glm::vec2 _texCoords, int _material, float _shade)
 {
   Vertex vertex;
   vertex.position = _position;
   vertex.normal = _normal;
   vertex.texCoords = _texCoords;
   vertex.material = _material;
+  vertex.shade = _shade;
   vertices.push_back(vertex);
   return vertices.size() - 1;
 }
@@ -128,9 +204,18 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
   file.read(&text[0], text.size());
 
   std::vector<glm::vec3> positions;
+  std::vector<float> shades;
   std::vector<glm::vec3> normals;
   std::vector<glm::vec2> places;
-  std::unordered_map<unsigned long long, unsigned int> known;
+  //For every place the corners that were made there so far, as a chain
+  struct Known
+  {
+    unsigned long long key;
+    unsigned int vertex;
+    int next;
+  };
+  std::vector<Known> known;
+  std::vector<int> firstKnown;
   std::vector<unsigned int> face;
   bool hasNormals = true;
   int material = _material;
@@ -164,7 +249,7 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
       glm::vec3 number = glm::vec3(0.0f);
       for (int i = 0; i < 3; i++)
       {
-        number[i] = std::strtof(next, &next);
+        number[i] = readNumber(next, &next);
       }
       if (line[1] == 'n')
       {
@@ -177,6 +262,15 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
       else
       {
         positions.push_back(number);
+
+        //A grey after the place says how much light gets into that corner
+        char* after;
+        float shade = readNumber(next, &after);
+        if (after == next)
+        {
+          shade = 1.0f;
+        }
+        shades.push_back(shade);
       }
     }
     else if (line[0] == 'u' && std::strncmp(line, "usemtl", 6) == 0)
@@ -186,6 +280,7 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
       words >> name;
       material = findMaterial(name, _material);
       known.clear();
+      firstKnown.assign(positions.size() + 1, -1);
     }
     else if ((line[0] == 'o' || line[0] == 'g') && line[1] == ' ' && _material == ACETATE)
     {
@@ -195,6 +290,7 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
       {
         material = findMaterial(line + 2, ACETATE);
         known.clear();
+        firstKnown.assign(positions.size() + 1, -1);
       }
     }
     else if (line[0] == 'f' && (line[1] == ' ' || line[1] == '\t'))
@@ -204,7 +300,7 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
       while (true)
       {
         char* after;
-        long corner[3] = { std::strtol(next, &after, 10), 0, 0 };
+        long corner[3] = { readIndex(next, &after), 0, 0 };
         if (after == next)
         {
           break;
@@ -213,7 +309,7 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
         for (int i = 1; i < 3 && *next == '/'; i++)
         {
           next++;
-          corner[i] = std::strtol(next, &after, 10);
+          corner[i] = readIndex(next, &after);
           next = after;
         }
         long counts[3] = { (long)positions.size(), (long)places.size(), (long)normals.size() };
@@ -238,10 +334,18 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
         }
 
         unsigned long long key = corner[0] + ((unsigned long long)corner[1] << 21) + ((unsigned long long)corner[2] << 42);
-        auto found = known.find(key);
-        if (found != known.end())
+        if (firstKnown.size() <= positions.size())
         {
-          face.push_back(found->second);
+          firstKnown.resize(positions.size() + 1, -1);
+        }
+        int found = firstKnown[corner[0]];
+        while (found >= 0 && known[found].key != key)
+        {
+          found = known[found].next;
+        }
+        if (found >= 0)
+        {
+          face.push_back(known[found].vertex);
           continue;
         }
         glm::vec3 normal = glm::vec3(0.0f);
@@ -254,8 +358,10 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
         {
           place = places.at(corner[1] - 1);
         }
-        unsigned int vertex = addVertex(positions.at(corner[0] - 1), normal, place, material);
-        known[key] = vertex;
+        unsigned int vertex = addVertex(positions.at(corner[0] - 1), normal, place, material, shades.at(corner[0] - 1));
+        Known made = { key, vertex, firstKnown[corner[0]] };
+        firstKnown[corner[0]] = known.size();
+        known.push_back(made);
         face.push_back(vertex);
       }
       for (size_t i = 2; i < face.size(); i++)

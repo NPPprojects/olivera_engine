@@ -91,7 +91,7 @@ void main()
     // Moon from behind on the left, so that crests get a rim and the near sides stay dark
     float shade = moonlight(FragPos);
     float lit = max(dot(normal, moon), 0.0) * Moonlight * shade;
-    float rim = pow(1.0 - max(dot(normal, toView), 0.0), 3.0) * Moonlight * shade;
+    float rim = pow(1.0 - clamp(dot(normal, toView), 0.0, 1.0), 3.0) * Moonlight * shade;
     vec3 color = sand * (vec3(0.30, 0.43, 0.60) * lit * 0.62 + vec3(0.38, 0.56, 0.80) * rim * 0.16 + vec3(0.021, 0.028, 0.044) * (0.6 + 0.4 * normal.y));
 
     // The flame: bright and short, it only reaches the sand around it

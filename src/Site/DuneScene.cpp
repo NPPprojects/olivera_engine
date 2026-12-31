@@ -76,6 +76,7 @@ void DuneScene::sceneSetup()
   //Sand
   std::shared_ptr<DuneSand> sand = sandEntity->addComponent<DuneSand>(camera, wind, hold, landComponent);
   sand->setLights(lights, exposure);
+  hold->setSand(sand);
 
   engine->start();
 }

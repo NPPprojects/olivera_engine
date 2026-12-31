@@ -86,7 +86,7 @@ void DuneMagic::addThreads(float _light)
       points.at(i) = getPlace(getPath(thread, along * length));
       float pulse = 0.5f + 0.5f * std::sin(along * 11.0f - time * 1.7f + thread * 1.7f);
       float fade = glm::smoothstep(0.0f, 0.05f, along) * (1.0f - glm::smoothstep(0.45f, 1.0f, along));
-      float light = (0.13f + 1.15f * pulse * pulse * pulse * pulse) * fade * _light;
+      float light = (0.24f + 1.3f * pulse * pulse * pulse * pulse) * fade * _light;
       if (thread == 3 || thread == 4)
       {
         light *= 0.45f;
@@ -195,6 +195,8 @@ void DuneMagic::onTick()
   {
     return;
   }
+  //The air behind the Frame glows a little, so that something black stands out against it
+  threads.lock()->addSign(glm::vec3(matrix * glm::vec4(0.5f, 0.6f, -7.0f, 1.0f)), camera.lock()->getShapeScale() * 27.0f, 0.0f, glm::vec3(0.015f, 0.023f, 0.037f) * solid, 9);
   addThreads(light);
   addSigns(light);
   addStars(light);

@@ -2,6 +2,7 @@
 #include "DuneCamera.h"
 #include "DuneExposure.h"
 #include "DuneLights.h"
+#include "DuneSand.h"
 #include "DuneStandIn.h"
 #include <olivera/stb_image.h>
 
@@ -9,8 +10,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+std::weak_ptr<DuneHold> DuneHold::pageHold;
 
 void DuneHold::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneLights> _lights, std::shared_ptr<DuneExposure> _exposure)
 {
@@ -41,59 +49,76 @@ void DuneHold::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   {
     geometries.at(0) = DuneStandIn::getFrame();
   }
-  if (!geometries.at(1).loadFile("../resources/objects/Site/duneMagus.obj", SKIN))
-  {
-    geometries.at(1) = DuneStandIn::getHand(-1);
-  }
-  if (!geometries.at(2).loadFile("../resources/objects/Site/duneSmith.obj", PLATE))
-  {
-    geometries.at(2) = DuneStandIn::getHand(1);
-  }
+  solids.resize(3);
+  solids.at(0) = std::make_shared<DuneSolid>(geometries.at(0));
+  solids.at(0)->bakeOcclusion(depthShader.lock(), bakeShader, 72);
   for (int i = 0; i < 3; i++)
   {
     gather[i] = 0.0f;
-    solids.push_back(std::make_shared<DuneSolid>(geometries.at(i)));
-    solids.at(i)->bakeOcclusion(depthShader.lock(), bakeShader);
+    isReady[i] = i == 0;
   }
+  hasSkin = false;
+  hasCloth = false;
+  hasMetal = false;
+  loadingStep = -1;
+  createTextures();
   loadPoints();
-  loadTextures();
+  pageHold = getEntity()->getComponent<DuneHold>();
+
+#ifndef __EMSCRIPTEN__
+  //Only a page has them somewhere else
+  loadHands();
+#endif
 }
 
-void DuneHold::loadTextures()
+void DuneHold::setSand(std::shared_ptr<DuneSand> _sand)
 {
-  const std::string NAMES[9] = { "duneMagusSkin", "duneMagusSkinNormal", "duneMagusSkinShade", "duneMagusCloth", "duneMagusClothNormal", "duneMagusClothShade", "duneSmith", "duneSmithNormal", "duneSmithSurface" };
-  hasSkin = true;
-  hasCloth = true;
-  hasMetal = true;
-  for (int i = 0; i < 9; i++)
+  sand = _sand;
+}
+
+void DuneHold::loadHands()
+{
+  if (loadingStep < 0)
   {
-    GLuint texture;
-    glGenTextures(1, &texture);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    int width, height, channels;
-    stbi_set_flip_vertically_on_load(true);
-    unsigned char* data = stbi_load(("../resources/textures/Site/" + NAMES[i] + ".jpg").c_str(), &width, &height, &channels, 4);
-    if (!data)
+    loadingStep = 0;
+  }
+}
+
+bool DuneHold::getHasHands()
+{
+  return isReady[1] && isReady[2];
+}
+
+void DuneHold::loadStep()
+{
+  //A little in every frame, so that nothing on the screen stands still meanwhile
+  const int BAKES = 9;
+  int step = loadingStep;
+  loadingStep++;
+  if (step < 9)
+  {
+    loadTexture(step);
+    return;
+  }
+  step -= 9;
+  int number = 1 + step / (BAKES + 3);
+  step = step % (BAKES + 3);
+  if (number > 2)
+  {
+    loadingStep = -2;
+    return;
+  }
+  if (step == 0)
+  {
+    const std::string PATHS[3] = { "", "../resources/objects/Site/duneMagus.obj", "../resources/objects/Site/duneSmith.obj" };
+    const int MATERIALS[3] = { ACETATE, SKIN, PLATE };
+    loadPoints();
+    if (!geometries.at(number).loadFile(PATHS[number], MATERIALS[number]))
     {
-      data = stbi_load(("../resources/textures/Site/" + NAMES[i] + ".png").c_str(), &width, &height, &channels, 4);
-    }
-    if (data)
-    {
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-      glGenerateMipmap(GL_TEXTURE_2D);
-      stbi_image_free(data);
-    }
-    else
-    {
-      const unsigned char GREY[4] = { 128, 128, 255, 255 };
-      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, GREY);
-      glGenerateMipmap(GL_TEXTURE_2D);
-      if (i < 3)
+      geometries.at(number) = DuneStandIn::getHand(number * 2 - 3);
+      if (number == 1)
       {
         hasSkin = false;
-      }
-      else if (i < 6)
-      {
         hasCloth = false;
       }
       else
@@ -101,15 +126,73 @@ void DuneHold::loadTextures()
         hasMetal = false;
       }
     }
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    //Cables and the hem go around, and start again
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    //Sharp also where the cloth is seen from the side
-    glTexParameterf(GL_TEXTURE_2D, 0x84FE, 6.0f);
+#ifdef __EMSCRIPTEN__
+    //Files are kept in memory there, and nobody reads them twice
+    std::remove(PATHS[number].c_str());
+#endif
+    return;
+  }
+  if (step == 1)
+  {
+    solids.at(number) = std::make_shared<DuneSolid>(geometries.at(number));
+    return;
+  }
+  if (step < BAKES + 2)
+  {
+    solids.at(number)->bakeOcclusion(depthShader.lock(), core.lock()->getResources()->load<olivera::ShaderProgram>("duneBakeShader"), 8);
+    return;
+  }
+  sand.lock()->setHome(number);
+  geometries.at(number) = DuneGeometry();
+  isReady[number] = true;
+}
+
+void DuneHold::createTextures()
+{
+  for (int i = 0; i < 9; i++)
+  {
+    GLuint texture;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    const unsigned char GREY[4] = { 128, 128, 255, 255 };
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, GREY);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     textures.push_back(texture);
   }
+  glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void DuneHold::loadTexture(int _number)
+{
+  const std::string NAMES[9] = { "duneMagusSkin", "duneMagusSkinNormal", "duneMagusSkinShade", "duneMagusCloth", "duneMagusClothNormal", "duneMagusClothShade", "duneSmith", "duneSmithNormal", "duneSmithSurface" };
+  bool* all[3] = { &hasSkin, &hasCloth, &hasMetal };
+  if (_number % 3 == 0)
+  {
+    *all[_number / 3] = true;
+  }
+  int width, height, channels;
+  stbi_set_flip_vertically_on_load(true);
+  unsigned char* data = stbi_load(("../resources/textures/Site/" + NAMES[_number] + ".jpg").c_str(), &width, &height, &channels, 4);
+  if (!data)
+  {
+    data = stbi_load(("../resources/textures/Site/" + NAMES[_number] + ".png").c_str(), &width, &height, &channels, 4);
+  }
+  if (!data)
+  {
+    *all[_number / 3] = false;
+    return;
+  }
+  glBindTexture(GL_TEXTURE_2D, textures.at(_number));
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+  glGenerateMipmap(GL_TEXTURE_2D);
+  stbi_image_free(data);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  //Cables and the hem go around, and start again
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  //Sharp also where the cloth is seen from the side
+  glTexParameterf(GL_TEXTURE_2D, 0x84FE, 6.0f);
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 
@@ -149,13 +232,17 @@ void DuneHold::onTick()
 {
   float step = camera.lock()->getStep();
   float view = camera.lock()->getView();
+  if (loadingStep >= 0)
+  {
+    loadStep();
+  }
 
   //First the Frame alone, then the hands that hold it, and at the end only sand
   bool isThere[3] = { view < 1.42f && camera.lock()->getTime() > 0.15f, view > 0.5f && view < 1.42f, view > 0.5f && view < 1.42f };
   for (int i = 0; i < 3; i++)
   {
     float target = 0.0f;
-    if (isThere[i] == true)
+    if (isThere[i] == true && isReady[i] == true)
     {
       target = 1.0f;
     }
@@ -203,8 +290,8 @@ glm::mat4 DuneHold::getMatrix(int _number)
   float hands = glm::clamp(camera.lock()->getView(), 0.0f, 1.0f);
   glm::mat4 matrix = glm::translate(glm::mat4(1.0f), camera.lock()->getShapePosition() + glm::vec3(0.0f, std::sin(time * 0.6f) * 0.025f, 0.0f));
   matrix = glm::rotate(matrix, camera.lock()->getShapeRoll(), glm::vec3(0.0f, 0.0f, 1.0f));
-  matrix = glm::rotate(matrix, 0.13f + 0.02f * std::sin(time * 0.43f), glm::vec3(1.0f, 0.0f, 0.0f));
-  matrix = glm::rotate(matrix, (-0.2f + 0.05f * std::sin(time * 0.29f)) * hands, glm::vec3(0.0f, 1.0f, 0.0f));
+  matrix = glm::rotate(matrix, 0.13f - 0.12f * hands + 0.02f * std::sin(time * 0.43f), glm::vec3(1.0f, 0.0f, 0.0f));
+  matrix = glm::rotate(matrix, (0.1f + 0.05f * std::sin(time * 0.29f)) * hands, glm::vec3(0.0f, 1.0f, 0.0f));
   matrix = glm::scale(matrix, glm::vec3(camera.lock()->getShapeScale()));
   if (_number == 0)
   {
@@ -315,6 +402,7 @@ void DuneHold::drawModel(int _number, bool _isLens)
   solidShader.lock()->setMat4("model", matrix);
   solidShader.lock()->setVec3("viewPos", camera.lock()->getPosition());
   solidShader.lock()->setFloat("solid", solid);
+  solidShader.lock()->setFloat("held", glm::clamp(camera.lock()->getView(), 0.0f, 1.0f));
   solidShader.lock()->setFloat("size", camera.lock()->getShapeScale());
   solidShader.lock()->setFloat("time", camera.lock()->getTime());
   solidShader.lock()->setInt("detail", exposure.lock()->getDetail());
@@ -398,3 +486,19 @@ void DuneLenses::onDisplay()
 {
   hold.lock()->drawLenses();
 }
+
+#ifdef __EMSCRIPTEN__
+//The page calls this when the files of the hands are there, or when it's clear that they won't come
+extern "C" EMSCRIPTEN_KEEPALIVE void duneHands()
+{
+  if (!DuneHold::pageHold.expired())
+  {
+    DuneHold::pageHold.lock()->loadHands();
+  }
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE int duneHasHands()
+{
+  return !DuneHold::pageHold.expired() && DuneHold::pageHold.lock()->getHasHands();
+}
+#endif

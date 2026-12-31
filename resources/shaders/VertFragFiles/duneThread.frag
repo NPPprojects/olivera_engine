@@ -80,6 +80,12 @@ void main()
         float x = abs(place.x);
         light = exp(-x * x * 90.0) + 0.2 * exp(-x * x * 5.0) * (1.0 - x * x);
     }
+    else if(kind == 9)
+    {
+        // Haze that holds the light, behind something dark
+        float away = dot(place, place);
+        light = exp(-away * 3.4) * (1.0 - smoothstep(0.5, 1.0, away));
+    }
     else if(kind == 0)
     {
         vec2 p = abs(place);

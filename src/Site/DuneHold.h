@@ -14,6 +14,8 @@ class DuneExposure;
 
 class DuneLights;
 
+class DuneSand;
+
 //The Frame and the two hands: where they are, and how much of them has come out of the sand
 class DuneHold : public olivera::Component
 {
@@ -47,11 +49,24 @@ public:
   //Everything at once where it belongs, for a picture that stands still
   void settle();
 
+  void setSand(std::shared_ptr<DuneSand> _sand);
+
+  //The hands come later than everything else, a page can show the Frame before it has them
+  void loadHands();
+
+  bool getHasHands();
+
+  static std::weak_ptr<DuneHold> pageHold;
+
 private:
   void loadPoints();
 
+  void loadStep();
+
+  void createTextures();
+
   //Fine work that is painted on: colors, the tilt of the surface, and how dark and how golden it is
-  void loadTextures();
+  void loadTexture(int _number);
 
   void drawModel(int _number, bool _isLens);
 
@@ -59,6 +74,7 @@ private:
   std::weak_ptr<DuneCamera> camera;
   std::weak_ptr<DuneLights> lights;
   std::weak_ptr<DuneExposure> exposure;
+  std::weak_ptr<DuneSand> sand;
   std::weak_ptr<olivera::ShaderProgram> solidShader;
   std::weak_ptr<olivera::ShaderProgram> depthShader;
 
@@ -69,6 +85,8 @@ private:
   bool hasSkin;
   bool hasCloth;
   bool hasMetal;
+  bool isReady[3];
+  int loadingStep;
 
   float gather[3];
   float turn;

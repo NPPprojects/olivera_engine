@@ -53,8 +53,8 @@ DuneCamera::View DuneCamera::getWideView(int _number)
   {
     wide.position = glm::vec3(0.0f, 1.6f, 8.2f);
     wide.target = glm::vec3(0.0f, 1.86f, 0.0f);
-    wide.shapePosition = glm::vec3(0.0f, 1.34f, 0.6f);
-    wide.shapeScale = 0.113f;
+    wide.shapePosition = glm::vec3(-0.12f, 1.5f, 0.6f);
+    wide.shapeScale = 0.097f;
     wide.flameScale = 0.85f;
     wide.fade = 0.3f;
   }
@@ -63,7 +63,7 @@ DuneCamera::View DuneCamera::getWideView(int _number)
     wide.position = glm::vec3(0.0f, 0.95f, 5.2f);
     wide.target = glm::vec3(0.0f, 1.15f, 0.0f);
     wide.shapePosition = glm::vec3(0.0f, 1.75f, -0.8f);
-    wide.shapeScale = 0.113f;
+    wide.shapeScale = 0.097f;
     wide.flameScale = 1.15f;
     wide.fade = 1.0f;
   }

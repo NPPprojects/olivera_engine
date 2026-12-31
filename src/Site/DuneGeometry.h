@@ -21,18 +21,19 @@ struct DuneGeometry
     glm::vec3 normal;
     glm::vec2 texCoords;
     float material;
+    float shade;
   };
 
   struct Grain
   {
-    glm::vec3 position;
-    glm::vec3 normal;
+    glm::vec3 position = glm::vec3(0.0f);
+    glm::vec3 normal = glm::vec3(0.0f, 1.0f, 0.0f);
   };
 
   std::vector<Vertex> vertices;
   std::vector<unsigned int> indices;
 
-  unsigned int addVertex(glm::vec3 _position, glm::vec3 _normal, glm::vec2 _texCoords, int _material);
+  unsigned int addVertex(glm::vec3 _position, glm::vec3 _normal, glm::vec2 _texCoords, int _material, float _shade = 1.0f);
 
   void addTriangle(unsigned int _first, unsigned int _second, unsigned int _third);
 

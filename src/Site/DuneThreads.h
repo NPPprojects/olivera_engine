@@ -19,7 +19,7 @@ public:
   //Colors can be brighter than white
   void addLine(const std::vector<glm::vec3> &_points, const std::vector<float> &_widths, const std::vector<glm::vec3> &_colors);
 
-  //0 is a star, 1 to 8 are signs that mean nothing
+  //0 is a star, 1 to 8 are signs that mean nothing, 9 is haze
   void addSign(glm::vec3 _position, float _size, float _angle, glm::vec3 _color, int _sign);
 
 private:

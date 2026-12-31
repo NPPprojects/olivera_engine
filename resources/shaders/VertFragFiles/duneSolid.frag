@@ -7,6 +7,7 @@ in vec2 TexCoords;
 in vec3 place;
 in vec3 facing;
 in float seen;
+in float shade;
 flat in int material;
 
 uniform mat4 model;
@@ -21,6 +22,7 @@ uniform sampler2D flameShadow;
 uniform sampler2D moonShadow;
 uniform float solid;
 uniform float size;
+uniform float held;
 uniform float time;
 uniform int detail;
 uniform bool hasSkin;
@@ -193,7 +195,7 @@ vec3 shineOf(Surface s, vec3 n, vec3 v, vec3 l, float rough)
     float vh = max(dot(v, h), 0.0);
     float k = (rough + 1.0) * (rough + 1.0) / 8.0;
     float hidden = 1.0 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)) * 0.25;
-    vec3 mirror = s.shine + (1.0 - s.shine) * pow(1.0 - vh, 5.0) * (1.0 - rough * 0.6);
+    vec3 mirror = s.shine + (1.0 - s.shine) * pow(max(1.0 - vh, 0.0), 5.0) * (1.0 - rough * 0.6);
     return mirror * spread(nh, rough) * hidden * nl;
 }
 
@@ -233,7 +235,7 @@ vec3 painted(sampler2D map, vec3 n)
 {
     // Where nothing was painted there is no direction either
     vec3 paint = texture(map, TexCoords).rgb * 2.0 - 1.0;
-    if(abs(length(paint) - 1.0) > 0.3)
+    if(length(paint) < 0.5)
     {
         return n;
     }
@@ -280,20 +282,20 @@ Surface surfaceOf(inout vec3 n, inout float open)
     {
         // Painted by hand: how worn, how rusty and how bare every spot is
         vec3 paint = pow(texture(metalColor, TexCoords).rgb, vec3(2.2));
-        vec3 shade = texture(metalShade, TexCoords).rgb;
-        open = min(shade.r, seen * 1.15);
-        s.rough = clamp(shade.g, 0.16, 1.0);
-        s.color = paint * (1.0 - shade.b);
-        s.shine = mix(vec3(0.04), min(paint * 1.25, 0.95), shade.b);
-        s.studio = 1.0 + 1.6 * shade.b;
+        vec3 kind = texture(metalShade, TexCoords).rgb;
+        open = min(kind.r * shade, seen * 1.3);
+        s.rough = clamp(kind.g, 0.16, 1.0);
+        s.color = paint * (1.0 - kind.b);
+        s.shine = mix(vec3(0.04), min(paint * 1.25, 0.95), kind.b);
+        s.studio = 1.0 + 1.6 * kind.b;
         if(material != GLOW)
         {
             // Beaten by hand, and where the torch was the steel has turned blue
-            if(material == PLATE && shade.b > 0.2)
+            if(material == PLATE && kind.b > 0.2)
             {
                 n = bump(n, (noise(p * 1.55) * 0.6 + noise(p * 3.1 + 5.0) * 0.4) * 0.07, 1.0);
                 float heat = smoothstep(0.52, 0.86, noise(p * 0.42 + 17.0)) * 0.9;
-                s.shine = mix(s.shine, s.shine * heatColor(heat) * 1.6, smoothstep(0.1, 0.35, heat) * shade.b * 0.75);
+                s.shine = mix(s.shine, s.shine * heatColor(heat) * 1.6, smoothstep(0.1, 0.35, heat) * kind.b * 0.75);
             }
             n = tilted(metalNormal, n, 1.15);
         }
@@ -378,7 +380,7 @@ Surface surfaceOf(inout vec3 n, inout float open)
         s.color = mix(vec3(0.020, 0.013, 0.055), vec3(0.042, 0.024, 0.092), pile);
         s.shine = vec3(0.02);
         s.rough = 0.9;
-        s.sheen = vec3(0.44, 0.40, 0.92) * (0.35 + 0.65 * pile);
+        s.sheen = vec3(0.36, 0.32, 0.74) * (0.55 + 0.35 * pile);
         s.soft = vec3(0.1);
         if(hasCloth)
         {
@@ -386,7 +388,8 @@ Surface surfaceOf(inout vec3 n, inout float open)
             vec3 dye = texture(clothColor, TexCoords).rgb;
             vec2 shade = texture(clothShade, TexCoords).rg;
             n = painted(clothNormal, n);
-            open = shade.r;
+            // Black spots in the bake are cloth that touches itself
+            open = max(shade.r, clamp(seen * 0.8, 0.3, 0.7));
             s.color = mix(dye * 0.55, dye * 0.10, shade.g);
             s.shine = mix(s.shine, dye * dye * 1.25, shade.g);
             s.rough = mix(s.rough, 0.36, shade.g);
@@ -523,7 +526,7 @@ void main()
     if(material == LENS)
     {
         // Nearly nothing, until the light comes from the side
-        float side = 1.0 - max(dot(n, v), 0.0);
+        float side = 1.0 - clamp(dot(n, v), 0.0, 1.0);
         float mirror = 0.045 + 0.75 * pow(side, 4.0);
         vec3 r = reflect(-v, n);
         vec3 color = around(r, 0.05, 1.6) * mirror * 1.5;
@@ -563,7 +566,7 @@ void main()
     toFlame /= away;
     float thick;
     float lit = flameLit(plain, thick);
-    vec3 warm = mix(vec3(1.0, 0.50, 0.20), vec3(1.0, 0.62, 0.31), exp(-away * 0.35)) * flameLight * 14.0 / (0.9 + away * away * 1.25);
+    vec3 warm = mix(vec3(1.0, 0.50, 0.20), vec3(1.0, 0.62, 0.31), exp(-away * 0.35)) * flameLight * 17.0 / (1.6 + away * away * 0.85);
     color += lampOn(s, n, v, toFlame, warm, lit, 0.10 / (0.6 + away)) * mix(0.35, 1.0, open);
     if(s.through.r < 50.0)
     {
@@ -599,13 +602,26 @@ void main()
     float moonlight = moonLit(plain);
     color += lampOn(s, n, v, moon, vec3(0.46, 0.64, 0.95) * 1.25, moonlight, 0.05);
 
+    // The band of stars overhead. It only grazes the back of a hand, and that is what shows bones and veins
+    vec3 high = normalize(vec3(-0.30, 0.92, 0.10));
+    color += lampOn(s, n, v, high, vec3(0.50, 0.68, 1.0) * (material == SKIN ? 0.36 : material == VELVET || material == HEM ? 0.22 : 0.65), open, 0.25);
+
+    if(material == ACETATE || material == HINGE)
+    {
+        // What the two hands are here for: light runs along its edges, cold from the magus and warm from the flame
+        float edgeOn = pow(1.0 - clamp(dot(plain, v), 0.0, 1.0), 1.6);
+        vec3 cold = vec3(0.36, 0.56, 0.86) * mix(1.25, 0.7, smoothstep(-6.0, 6.0, place.x));
+        vec3 around_ = mix(vec3(0.95, 0.42, 0.13) * 0.8, cold, smoothstep(-0.45, 0.35, plain.y));
+        color += around_ * edgeOn * (0.10 + 0.40 * held) * mix(1.0, 0.35, smoothstep(-0.8, -3.0, place.z)) + around_ * 0.016 * held;
+    }
+
     // The sky and the lit sand, as far as they get in
     vec3 above = mix(vec3(0.150, 0.056, 0.018) * flameLight / (0.5 + away * 0.35), vec3(0.030, 0.043, 0.070), smoothstep(-0.7, 0.6, n.y));
     float fromLeft = max(dot(n, normalize(vec3(-0.62, 0.62, 0.48))), 0.0);
     above += vec3(0.10, 0.128, 0.170) * fromLeft * fromLeft;
     color += s.color * above * deep;
-    color += s.sheen * above * deep * pow(1.0 - max(dot(n, v), 0.0), 2.5) * 1.6;
-    float side = 1.0 - max(dot(n, v), 0.0);
+    color += s.sheen * above * deep * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.5) * 1.6;
+    float side = 1.0 - clamp(dot(n, v), 0.0, 1.0);
     vec3 mirror = s.shine + (max(vec3(1.0 - s.rough), s.shine) - s.shine) * pow(side, 5.0) / sqrt(s.studio);
     color += around(reflect(-v, n), s.rough, s.studio) * mirror * mix(deep, 1.0, 0.15) * (1.0 - 0.35 * s.rough);
     if(s.coat > 0.0)

@@ -35,6 +35,7 @@ DuneSolid::DuneSolid(DuneGeometry _geometry)
   middle = (low + high) * 0.5f;
   reach = glm::length(high - low) * 0.5f;
   current = 0;
+  baked = 0;
 
   std::vector<float> open(vertexCount, 0.0f);
   glGenVertexArrays(2, VAO);
@@ -53,10 +54,11 @@ DuneSolid::DuneSolid(DuneGeometry _geometry)
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(DuneGeometry::Vertex), (void*)offsetof(DuneGeometry::Vertex, normal));
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(DuneGeometry::Vertex), (void*)offsetof(DuneGeometry::Vertex, texCoords));
     glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(DuneGeometry::Vertex), (void*)offsetof(DuneGeometry::Vertex, material));
+    glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, sizeof(DuneGeometry::Vertex), (void*)offsetof(DuneGeometry::Vertex, shade));
     glBindBuffer(GL_ARRAY_BUFFER, occlusionVBO[i]);
     glBufferData(GL_ARRAY_BUFFER, vertexCount * sizeof(float), &open.at(0), GL_DYNAMIC_COPY);
     glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(float), (void*)0);
-    for (int j = 0; j < 5; j++)
+    for (int j = 0; j < 6; j++)
     {
       glEnableVertexAttribArray(j);
     }
@@ -88,7 +90,7 @@ void DuneSolid::drawLenses()
   glBindVertexArray(0);
 }
 
-void DuneSolid::bakeOcclusion(std::shared_ptr<olivera::ShaderProgram> _depthShader, std::shared_ptr<olivera::ShaderProgram> _bakeShader)
+bool DuneSolid::bakeOcclusion(std::shared_ptr<olivera::ShaderProgram> _depthShader, std::shared_ptr<olivera::ShaderProgram> _bakeShader, int _count)
 {
   const int RESOLUTION = 1024;
   const int DIRECTIONS = 72;
@@ -113,7 +115,8 @@ void DuneSolid::bakeOcclusion(std::shared_ptr<olivera::ShaderProgram> _depthShad
   glDisable(GL_CULL_FACE);
 
   //Look at the model from all around, and count for every corner how often it can be seen
-  for (int i = 0; i < DIRECTIONS; i++)
+  int last = std::min(baked + _count, DIRECTIONS);
+  for (int i = baked; i < last; i++)
   {
     float height = 1.0f - (i + 0.5f) * 2.0f / DIRECTIONS;
     float around = i * 2.3999632f;
@@ -159,4 +162,6 @@ void DuneSolid::bakeOcclusion(std::shared_ptr<olivera::ShaderProgram> _depthShad
   glEnable(GL_CULL_FACE);
   glDeleteFramebuffers(1, &FBO);
   glDeleteTextures(1, &depthTexture);
+  baked = last;
+  return baked == DIRECTIONS;
 }

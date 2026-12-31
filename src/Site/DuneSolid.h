@@ -17,7 +17,8 @@ public:
 
   void drawLenses();
 
-  void bakeOcclusion(std::shared_ptr<olivera::ShaderProgram> _depthShader, std::shared_ptr<olivera::ShaderProgram> _bakeShader);
+  //Some of the 72 directions at a time. True once all of them are done
+  bool bakeOcclusion(std::shared_ptr<olivera::ShaderProgram> _depthShader, std::shared_ptr<olivera::ShaderProgram> _bakeShader, int _count);
 
 private:
   GLuint VAO[2];
@@ -25,6 +26,7 @@ private:
   GLuint EBO;
   GLuint occlusionVBO[2];
   int current;
+  int baked;
   int vertexCount;
   int solidCount;
   int lensCount;

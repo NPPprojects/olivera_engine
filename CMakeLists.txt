@@ -263,6 +263,8 @@ if(EMSCRIPTEN)
   )
   # Only shown by the desktop build, a page brings its own model
   list(FILTER SITE_FILES EXCLUDE REGEX modelNut)
+  # Only the Journey page needs the hands, they come in a file of their own: tools/pack_hands.py
+  list(FILTER SITE_FILES EXCLUDE REGEX "dune(Magus|Smith|Hands)")
   foreach(FILE ${SITE_FILES})
     target_link_options(Site PRIVATE "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/resources/${FILE}@/resources/${FILE}")
     set_property(TARGET Site APPEND PROPERTY LINK_DEPENDS ${PROJECT_SOURCE_DIR}/resources/${FILE})

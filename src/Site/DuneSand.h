@@ -29,6 +29,9 @@ public:
   //Put every grain where it was going to, for a picture that stands still
   void settle();
 
+  //A hand has arrived, and its grains learn where they belong
+  void setHome(int _number);
+
   static std::weak_ptr<DuneSand> pageSand;
 
 private:
@@ -45,6 +48,7 @@ private:
   const int FRAME = 30000;
   const int HAND = 26000;
   const int LOOSE = 24000;
+  const int FIXED = 10; //!< Numbers of a grain that stay the same
 
   std::weak_ptr<olivera::Core> core;
   std::weak_ptr<DuneCamera> camera;
@@ -63,6 +67,7 @@ private:
   GLuint VBO[2];
   GLuint fixedVBO;
   int current;
+  int firstGrain[3];
   int count;
 
   unsigned int seed;

@@ -72,7 +72,14 @@ void DuneSand::buildGrains()
   const float SIDES[3] = { 0.0f, -1.0f, 1.0f };
   for (int number = 0; number < 3; number++)
   {
-    std::vector<DuneGeometry::Grain> grains = hold.lock()->getGrains(number, COUNTS[number]);
+    firstGrain[number] = fixed.size() / FIXED;
+    std::vector<DuneGeometry::Grain> grains;
+    if (number == 0)
+    {
+      grains = hold.lock()->getGrains(number, COUNTS[number]);
+    }
+    //The hands aren't there yet, so their grains don't know where they belong
+    grains.resize(COUNTS[number]);
     for (int i = 0; i < grains.size(); i++)
     {
       addGrain(grains.at(i).position, grains.at(i).normal, SIDES[number], std::abs(SIDES[number]));
@@ -107,6 +114,23 @@ void DuneSand::buildGrains()
     glEnableVertexAttribArray(4);
   }
   glBindVertexArray(0);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void DuneSand::setHome(int _number)
+{
+  std::vector<DuneGeometry::Grain> grains = hold.lock()->getGrains(_number, HAND);
+  int first = firstGrain[_number] * FIXED;
+  for (int i = 0; i < grains.size(); i++)
+  {
+    for (int axis = 0; axis < 3; axis++)
+    {
+      fixed[first + i * FIXED + axis] = grains.at(i).position[axis];
+      fixed[first + i * FIXED + 3 + axis] = grains.at(i).normal[axis];
+    }
+  }
+  glBindBuffer(GL_ARRAY_BUFFER, fixedVBO);
+  glBufferSubData(GL_ARRAY_BUFFER, first * sizeof(float), grains.size() * FIXED * sizeof(float), &fixed.at(first));
   glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
