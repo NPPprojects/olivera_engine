@@ -91,10 +91,13 @@ bool PictureFireball::arm()
   {
     return true;
   }
-  if (phase != NONE || !getIsUndisturbed())
+  if (!getIsUndisturbed())
   {
     return false;
   }
+
+  //There is only one, so the last one goes out, wherever it is
+  end();
   phase = HELD;
   isThrown = false;
   stand = getStand();
