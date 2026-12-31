@@ -263,6 +263,10 @@ void PicturePainter::drawWith(std::shared_ptr<olivera::ShaderProgram> _program, 
   _program->setFloat("uT", state->time);
   _program->setVec3("uHole", glm::vec3(_hole));
   _program->setVec2("uHover", hover);
+  int thing = walk.lock()->getHighlighted();
+  _program->setVec3("uThing", glm::vec3(PictureThings::getMiddle(thing)));
+  _program->setVec3("uThingHalf", glm::vec3(PictureThings::getHalf(thing)));
+  _program->setFloat("uThingOn", walk.lock()->getHighlight());
   _program->setFloat("uBallRoom", fireball.lock()->getRoom());
   _program->setVec3("uBall", fireball.lock()->getPosition());
   _program->setVec3("uBallMove", fireball.lock()->getMove());

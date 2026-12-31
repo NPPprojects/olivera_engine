@@ -1,6 +1,8 @@
 #ifndef PICTUREWALK_H
 #define PICTUREWALK_H
 
+#include "PictureThings.h"
+
 #include <olivera/olivera.h>
 
 #include <vector>
@@ -126,8 +128,15 @@ public:
 
   void moveIris(double _to, double _seconds);
 
-  //Up to the big monitor of the control room, or back. Returns false if it is there already, or can't go
+  //Up to the big monitor of the control room, or back from wherever you walked up to. Returns false if you are there
+  //already, or can't go
   bool moveZoom(double _to);
+
+  //The same for one of PictureThings in the gym
+  bool moveToThing(int _name, double _to);
+
+  //Point at one of them, or at none with -1
+  void highlight(int _name);
 
   void turn(double _deltaTime);
 
@@ -186,6 +195,23 @@ public:
   //The monitor is where you can see it, and you stand still
   bool getIsAtMonitor(int _depth);
 
+  //You stand in the gym, where its things are
+  bool getIsAtThings();
+
+  //Which of them is under this point of the page, the nearest first, or -1
+  int findThing(glm::dvec2 _page);
+
+  //On the page: left, top, width and height of one of them, as far as it's in the picture
+  glm::dvec4 getThing(int _name);
+
+  //And where its film goes once you're there, wherever you are now
+  glm::dvec4 getFilm(int _name);
+
+  //Which one is pointed at, and how much, from 0 to 1
+  int getHighlighted();
+
+  double getHighlight();
+
   //The same for the whole picture on the wall
   std::vector<glm::dvec2> getPictureOnWall();
 
@@ -240,8 +266,21 @@ private:
 
   double getIrisZoom();
 
-  //How far you have walked up to the monitor, from 0 to 1
+  //How far you have walked up to the monitor or a thing, from 0 to 1
   double getCloseness();
+
+  //Where you look at it from, how big it gets, and what is in the middle of the picture then. Furthest is how the whole
+  //room fits
+  glm::dvec2 getGoalHead();
+
+  void getGoalFit(double _furthest, double &_scale, glm::dvec2 &_center);
+
+  bool goTo(int _goal, double _to);
+
+  void startZoom(double _to);
+
+  //A point of the room in the picture, seen from there
+  glm::dvec2 project(glm::dvec3 _point, glm::dvec2 _head);
 
   //How a whole room fits on the plate: room units per screen unit, and what is in the middle
   void getFit(double &_scale, glm::dvec2 &_center, double &_pass);
@@ -277,6 +316,7 @@ private:
   static const double WALL_SCALE;
   static const glm::dvec2 MONITOR_HEAD;
   static const double ZOOM_SECONDS;
+  static const double THING_SECONDS;
 
   std::weak_ptr<olivera::Core> core;
 
@@ -284,6 +324,16 @@ private:
   Dive currentDive;
   Job irisJob;
   Job zoomJob;
+
+  //What the zoom goes to: the monitor, or a thing. And what comes after it, if you go from one thing to another
+  static const int GOAL_MONITOR = -1;
+  static const int GOAL_NONE = -2;
+  int goal;
+  int nextGoal;
+
+  int highlighted;
+  double highlightNow;
+  double highlightWanted;
 
   glm::dvec2 window;
   glm::dvec4 plate;

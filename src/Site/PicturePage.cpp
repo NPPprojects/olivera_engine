@@ -36,6 +36,14 @@ void PicturePage::writePlace(PictureWalk::Place _place)
   std::copy(values, values + 5, numbers);
 }
 
+void PicturePage::writeRectangle(glm::dvec4 _rectangle, int _index)
+{
+  for (int i = 0; i < 4; i++)
+  {
+    numbers[_index * 4 + i] = _rectangle[i];
+  }
+}
+
 #ifdef __EMSCRIPTEN__
 extern "C"
 {
@@ -243,6 +251,41 @@ extern "C"
   EMSCRIPTEN_KEEPALIVE int pictureZoom(double _to)
   {
     return PicturePage::walk.lock()->moveZoom(_to);
+  }
+
+  //The things in the gym are numbered as in PictureThings::Name
+  EMSCRIPTEN_KEEPALIVE int pictureGoTo(int _name, double _to)
+  {
+    return PicturePage::walk.lock()->moveToThing(_name, _to);
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureThing(double _x, double _y)
+  {
+    return PicturePage::walk.lock()->findThing(glm::dvec2(_x, _y));
+  }
+
+  //Left, top, width and height of each on the page, or nothing when you aren't in the gym
+  EMSCRIPTEN_KEEPALIVE int pictureThings()
+  {
+    if (!PicturePage::walk.lock()->getIsAtThings())
+    {
+      return 0;
+    }
+    for (int i = 0; i < PictureThings::COUNT; i++)
+    {
+      PicturePage::writeRectangle(PicturePage::walk.lock()->getThing(i), i);
+    }
+    return PictureThings::COUNT;
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureFilmFrame(int _name)
+  {
+    PicturePage::writeRectangle(PicturePage::walk.lock()->getFilm(_name), 0);
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureHighlight(int _name)
+  {
+    PicturePage::walk.lock()->highlight(_name);
   }
 
   //Four corners, or nothing when the control room isn't what you're standing in

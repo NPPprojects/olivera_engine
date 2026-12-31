@@ -20,6 +20,8 @@ uniform float uBase;   // room of the anchor
 uniform vec2  uCam;    // viewer's head movement, in metres
 uniform float uT;      // seconds, for the few things that move
 uniform vec3  uHole;   // hole in the paper: x, y, radius (screen units)
+uniform vec3  uThing, uThingHalf; // the thing in the gym under the pointer, its box in the room
+uniform float uThingOn;  // how strongly everything else steps back
 uniform vec2  uHover;  // room under the pointer (-1 for none), strength
 uniform vec2  uPass;   // how solid the things in front of the picture are: room behind you, this room
 uniform float uTone;   // 1 = plain tones for the ASCII copy, 0 = engraved
@@ -73,6 +75,7 @@ int   gRoom;
 float gPx;                          // room units per device pixel
 vec3  gGround, gLine;               // what the last look() drew on, and with
 float gT;                           // how far away it was
+float gThing = 0.0;                 // 1 on the thing under the pointer
 
 vec2 cmul(vec2 a, vec2 b){ return vec2(a.x*b.x - a.y*b.y, a.x*b.y + a.y*b.x); }
 vec2 cdiv(vec2 a, vec2 b){ return vec2(dot(a,b), a.y*b.x - a.x*b.y) / dot(b,b); }
@@ -1289,6 +1292,7 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
   if (t > 0.0){
     hit = true; gT = t;
     P = C + r*t;
+    gThing = gRoom == 1 && all(lessThan(abs(vec3(P.x, P.y - Y0, -P.z) - uThing), uThingHalf)) ? 1.0 : 0.0;
     float id = map(P).y;
     if (gRoom == 5 && id > 59.8 && id < 60.2){ if (!monitor(C, r, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
     n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
@@ -1549,6 +1553,7 @@ void main(){
     }
   }
   if (uTone > 0.5){ outColor = vec4(vec3(1.0 - o.tone), 1.0); return; }
+  if (uThingOn > 0.0) dimmed = max(dimmed, 0.60*uThingOn*(1.0 - (hit || (room > 0.5 && room < 1.5) ? gThing : 0.0)));
   col = mix(col, paper, 0.72*dimmed);
   col = mix(col, INK, bar(-out_*uPxr, 1.1*uPxr));
   }

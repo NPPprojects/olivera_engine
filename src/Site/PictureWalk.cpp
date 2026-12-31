@@ -33,6 +33,7 @@ const double PictureWalk::WALL_SCALE = 3.6;
 //Further to the left the picture on the wall would cover its right edge, see "may stand in front" in picture.frag
 const glm::dvec2 PictureWalk::MONITOR_HEAD = glm::dvec2(-0.45, 0.19);
 const double PictureWalk::ZOOM_SECONDS = 1.2;
+const double PictureWalk::THING_SECONDS = 1.1;
 
 void PictureWalk::onInitialise()
 {
@@ -47,6 +48,11 @@ void PictureWalk::onInitialise()
   hasWoken = true;
   lastTime = 0.0;
   frameTime = 0.0;
+  goal = GOAL_MONITOR;
+  nextGoal = GOAL_NONE;
+  highlighted = 0;
+  highlightNow = 0.0;
+  highlightWanted = 0.0;
 
 #ifndef __EMSCRIPTEN__
   state.iris = 0.0;
@@ -208,7 +214,7 @@ double PictureWalk::getCloseness()
 
 glm::dvec2 PictureWalk::getHead()
 {
-  return glm::mix(glm::dvec2(state.camX, state.camY), MONITOR_HEAD, getCloseness());
+  return glm::mix(glm::dvec2(state.camX, state.camY), getGoalHead(), getCloseness());
 }
 
 PictureWalk::View PictureWalk::getTwistedView(bool _isPlain)
@@ -243,6 +249,62 @@ PictureWalk::View PictureWalk::getPlainView(glm::dvec2 _size)
   return view;
 }
 
+glm::dvec2 PictureWalk::project(glm::dvec3 _point, glm::dvec2 _head)
+{
+  return (_head + (glm::dvec2(_point.x, _point.y + FLOOR) - _head) * EYE_DISTANCE / (EYE_DISTANCE - _point.z)) / WALL_SCALE;
+}
+
+glm::dvec2 PictureWalk::getGoalHead()
+{
+  if (goal == GOAL_MONITOR)
+  {
+    return MONITOR_HEAD;
+  }
+  return PictureThings::getHead(goal);
+}
+
+void PictureWalk::getGoalFit(double _furthest, double &_scale, glm::dvec2 &_center)
+{
+  if (goal == GOAL_MONITOR)
+  {
+    //In the middle, as big as it fits
+    glm::dvec2 topLeft = projectMonitor(-1.0, 1.0, MONITOR_HEAD);
+    glm::dvec2 bottomLeft = projectMonitor(-1.0, -1.0, MONITOR_HEAD);
+    glm::dvec2 bottomRight = projectMonitor(1.0, -1.0, MONITOR_HEAD);
+    glm::dvec2 half = (glm::dvec2(bottomRight.x, topLeft.y) - bottomLeft) / 2.0;
+    _scale = std::max(half.x / getAspect(), half.y) / 0.93;
+    _center = bottomLeft + half;
+    return;
+  }
+
+  //As big as it fits next to its film
+  glm::dvec2 low = glm::dvec2(1e9);
+  glm::dvec2 high = glm::dvec2(-1e9);
+  for (glm::dvec3 corner : PictureThings::getShownCorners(goal, getAspect()))
+  {
+    glm::dvec2 w = project(corner, getGoalHead());
+    low = glm::min(low, w);
+    high = glm::max(high, w);
+  }
+  PictureThings::Area rest = PictureThings::getRest(goal, getAspect());
+  glm::dvec2 size = (high - low) / (rest.high - rest.low);
+  _scale = std::max(size.x, size.y);
+
+  //Always closer than you were, also where the picture is much wider than high
+  _scale = std::min(_scale, _furthest * 0.8);
+  _center = (low + high) / 2.0 - (rest.low + rest.high) / 2.0 * _scale;
+
+  //But don't look past the edge of the room, if there is enough of it
+  glm::dvec2 half = glm::dvec2(getAspect(), 1.0) * _scale;
+  for (int i = 0; i < 2; i++)
+  {
+    if (half[i] * 2.0 < EDGE_MAX[i] - EDGE_MIN[i])
+    {
+      _center[i] = glm::clamp(_center[i], EDGE_MIN[i] + half[i], EDGE_MAX[i] - half[i]);
+    }
+  }
+}
+
 glm::dvec2 PictureWalk::projectMonitor(double _x, double _y, glm::dvec2 _head)
 {
   //x and y go from -1 to 1 over the monitor
@@ -273,12 +335,9 @@ void PictureWalk::getFit(double &_scale, glm::dvec2 &_center, double &_pass)
     return;
   }
 
-  //The same with the monitor in the middle, as big as it fits
-  glm::dvec2 topLeft = projectMonitor(-1.0, 1.0, MONITOR_HEAD);
-  glm::dvec2 bottomLeft = projectMonitor(-1.0, -1.0, MONITOR_HEAD);
-  glm::dvec2 bottomRight = projectMonitor(1.0, -1.0, MONITOR_HEAD);
-  glm::dvec2 half = (glm::dvec2(bottomRight.x, topLeft.y) - bottomLeft) / 2.0;
-  double scale = std::max(half.x / aspect, half.y) / 0.93;
+  double scale;
+  glm::dvec2 middle;
+  getGoalFit(_scale, scale, middle);
 
   //Closer by the same factor every moment, straight towards it
   double current = std::exp(glm::mix(std::log(_scale), std::log(scale), closeness));
@@ -287,7 +346,7 @@ void PictureWalk::getFit(double &_scale, glm::dvec2 &_center, double &_pass)
   {
     way = (_scale - current) / (_scale - scale);
   }
-  _center = glm::mix(_center, bottomLeft + half, way);
+  _center = glm::mix(_center, middle, way);
   _scale = current;
   _pass *= 1.0 - closeness;
 }
@@ -512,6 +571,84 @@ std::vector<glm::dvec2> PictureWalk::getMonitor(int _depth)
   return corners;
 }
 
+bool PictureWalk::getIsAtThings()
+{
+  return getIsStandingIn(PictureThings::ROOM);
+}
+
+int PictureWalk::findThing(glm::dvec2 _page)
+{
+  if (!getIsAtThings() || _page.x < plate.x || _page.y < plate.y || _page.x > plate.x + plate.z || _page.y > plate.y + plate.w)
+  {
+    return -1;
+  }
+  glm::dvec2 w = locateIn(getView(), PictureThings::ROOM, toPlate(_page)).w;
+  if (rectNorm(w) > 1.0)
+  {
+    //On a tall screen that is the room outside
+    return -1;
+  }
+
+  //From your eye along the line of sight, to the far wall
+  glm::dvec2 head = getHead();
+  glm::dvec3 from = glm::dvec3(head.x, head.y - FLOOR, EYE_DISTANCE);
+  glm::dvec3 way = glm::dvec3(w * WALL_SCALE - head, -EYE_DISTANCE);
+  int found = -1;
+  double nearest = 1.0;
+  for (int i = 0; i < PictureThings::COUNT; i++)
+  {
+    glm::dvec3 middle = (PictureThings::getMiddle(i) - from) / way;
+    glm::dvec3 half = glm::abs(PictureThings::getHalf(i) / way);
+    double enters = std::max(std::max(middle.x - half.x, middle.y - half.y), middle.z - half.z);
+    double leaves = std::min(std::min(middle.x + half.x, middle.y + half.y), middle.z + half.z);
+    if (enters <= leaves && enters < nearest)
+    {
+      nearest = enters;
+      found = i;
+    }
+  }
+  return found;
+}
+
+glm::dvec4 PictureWalk::getThing(int _name)
+{
+  View view = getView();
+  glm::dvec2 low = glm::dvec2(1e9);
+  glm::dvec2 high = glm::dvec2(-1e9);
+  for (glm::dvec3 corner : PictureThings::getCorners(_name))
+  {
+    glm::dvec2 page = getPagePoint(view, glm::clamp(project(corner, getHead()), EDGE_MIN, EDGE_MAX));
+    low = glm::min(low, page);
+    high = glm::max(high, page);
+  }
+  glm::dvec2 start = glm::dvec2(plate.x, plate.y);
+  glm::dvec2 end = start + glm::dvec2(plate.z, plate.w);
+  low = glm::clamp(low, start, end);
+  high = glm::clamp(high, start, end);
+  return glm::dvec4(low, high - low);
+}
+
+glm::dvec4 PictureWalk::getFilm(int _name)
+{
+  PictureThings::Area film = PictureThings::getFilm(_name, getAspect());
+  glm::dvec2 topLeft = toPage(glm::dvec2(film.low.x, film.high.y));
+  return glm::dvec4(topLeft, toPage(glm::dvec2(film.high.x, film.low.y)) - topLeft);
+}
+
+int PictureWalk::getHighlighted()
+{
+  return highlighted;
+}
+
+double PictureWalk::getHighlight()
+{
+  if (!getIsAtThings())
+  {
+    return 0.0;
+  }
+  return highlightNow * (1.0 - getCloseness());
+}
+
 int PictureWalk::at(glm::dvec2 _page, Place &_place)
 {
   if (_page.x < plate.x || _page.y < plate.y || _page.x > plate.x + plate.z || _page.y > plate.y + plate.w)
@@ -657,6 +794,7 @@ void PictureWalk::step(double _deltaTime)
   }
   state.hoverA = approach(4e-3, state.hoverA, state.hoverT, 9.0, _deltaTime);
   state.swell = approach(4e-3, state.swell, state.swellT, 10.0, _deltaTime);
+  highlightNow = approach(4e-3, highlightNow, highlightWanted, 10.0, _deltaTime);
 
   if (state.mode == PRINT)
   {
@@ -677,7 +815,16 @@ void PictureWalk::step(double _deltaTime)
   }
   if (stepJob(zoomJob, state.zoom, _deltaTime) == true)
   {
-    PicturePage::tell(PicturePage::ZOOM, 0);
+    if (nextGoal != GOAL_NONE)
+    {
+      goal = nextGoal;
+      nextGoal = GOAL_NONE;
+      startZoom(1.0);
+    }
+    else
+    {
+      PicturePage::tell(PicturePage::ZOOM, 0);
+    }
   }
 }
 
@@ -779,6 +926,7 @@ void PictureWalk::show(int _mode, int _room)
   state.ut = 0.0;
   state.zoom = 0.0;
   zoomJob.isRunning = false;
+  nextGoal = GOAL_NONE;
 }
 
 void PictureWalk::look(double _x, double _y)
@@ -797,6 +945,20 @@ void PictureWalk::hover(int _room, double _amount)
   }
 }
 
+void PictureWalk::highlight(int _name)
+{
+  highlightWanted = 0.0;
+  if (_name >= 0)
+  {
+    if (_name != highlighted)
+    {
+      highlighted = _name;
+      highlightNow = 0.0;
+    }
+    highlightWanted = 1.0;
+  }
+}
+
 int PictureWalk::dive(glm::dvec2 _p)
 {
   currentDive = planDive(_p);
@@ -809,6 +971,7 @@ void PictureWalk::rise(glm::dvec2 _p)
 {
   //The point is where this room shows in the twisted view
   zoomJob.isRunning = false;
+  nextGoal = GOAL_NONE;
   Dive dive = planDive(_p);
   if (dive.room != (int)state.room || state.u != 0.0)
   {
@@ -880,8 +1043,32 @@ void PictureWalk::moveIris(double _to, double _seconds)
 
 bool PictureWalk::moveZoom(double _to)
 {
+  if (_to > 0.0)
+  {
+    return goTo(GOAL_MONITOR, _to);
+  }
+  return goTo(goal, _to);
+}
+
+bool PictureWalk::moveToThing(int _name, double _to)
+{
+  if (_to > 0.0)
+  {
+    return goTo(_name, _to);
+  }
+  return goTo(goal, _to);
+}
+
+bool PictureWalk::goTo(int _goal, double _to)
+{
   zoomJob.isRunning = false;
-  if (_to == state.zoom || state.mode != ROOM || (_to > 0.0 && (int)state.room != CONTROL))
+  nextGoal = GOAL_NONE;
+  int goalRoom = PictureThings::ROOM;
+  if (_goal == GOAL_MONITOR)
+  {
+    goalRoom = CONTROL;
+  }
+  if (state.mode != ROOM || (_goal == goal && _to == state.zoom) || (_to == 0.0 && state.zoom == 0.0) || (_to > 0.0 && (int)state.room != goalRoom))
   {
     return false;
   }
@@ -890,16 +1077,33 @@ bool PictureWalk::moveZoom(double _to)
     state.ut = 0.0;
   }
 
+  if (_goal != goal && state.zoom > 0.0)
+  {
+    //From one thing to another by way of the room
+    nextGoal = _goal;
+    startZoom(0.0);
+    return true;
+  }
+  goal = _goal;
+  startZoom(_to);
+  return true;
+}
+
+void PictureWalk::startZoom(double _to)
+{
   zoomJob.isRunning = true;
   zoomJob.from = state.zoom;
   zoomJob.to = _to;
   zoomJob.t = 0.0;
-  zoomJob.seconds = ZOOM_SECONDS * std::abs(_to - state.zoom);
+  zoomJob.seconds = THING_SECONDS * std::abs(_to - state.zoom);
+  if (goal == GOAL_MONITOR)
+  {
+    zoomJob.seconds = ZOOM_SECONDS * std::abs(_to - state.zoom);
+  }
   if (isCalm == true)
   {
     zoomJob.seconds = 0.01;
   }
-  return true;
 }
 
 void PictureWalk::turn(double _deltaTime)

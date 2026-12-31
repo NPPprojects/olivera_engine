@@ -34,6 +34,8 @@ public:
 
   static void writePlace(PictureWalk::Place _place);
 
+  static void writeRectangle(glm::dvec4 _rectangle, int _index);
+
   static std::weak_ptr<PictureWalk> walk;
   static std::weak_ptr<PicturePainter> painter;
   static std::weak_ptr<PictureText> text;
