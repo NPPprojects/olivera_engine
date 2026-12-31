@@ -1,4 +1,5 @@
-"""Writes resources/objects/Gym/Gym.obj, the gym from the website mockup as real geometry.
+"""Writes resources/objects/Gym/Gym.obj, the gym of the website's picture as real geometry:
+    python3 assets/gym/make_gym.py
 The picture's vanishing point is the origin: far wall at z = 0, viewer at z = 5, floor at y = -1.28.
 Texture coordinates carry how light the material is, and what it is (see engraving.frag),
 the second one upside down because Model flips it back."""
@@ -69,44 +70,70 @@ wall((-RX,H[0],0),(RX,H[0],0),(RX,H[0],DEPTH),(-RX,H[0],DEPTH),(0,1,0)); wall((-
 wall((-RX,H[0],0),(-RX,H[1],0),(-RX,H[1],DEPTH),(-RX,H[0],DEPTH),(1,0,0)); wall((RX,H[0],0),(RX,H[1],0),(RX,H[1],DEPTH),(RX,H[0],DEPTH),(-1,0,0))
 wall((-RX,H[0],0),(RX,H[0],0),(RX,H[1],0),(-RX,H[1],0),(0,0,1))
 
-# the bar on the floor, loaded with the last merged deadlift: 210 kg = 20 + 2 * (25 + 25 + 25 + 20)
-b = at(-0.16, 0.323, 1.42, -0.50); rod(-1.14, 1.14, 0.016, (0.62, STEEL), b)
-for s in (-1, 1):
-    rod(min(s*0.70, s*1.15), max(s*0.70, s*1.15), 0.027, (0.62, STEEL), b)
-    for i in range(4): plate(s*(0.735 + i*0.078), 0.315 if i < 3 else 0.300, 0.034 if i < 3 else 0.028, (0.36, IRON), b)
-    rod(s*1.035-0.020, s*1.035+0.020, 0.060, (0.62, STEEL), b)
+def cushion(cx, cy, cz, hx, hy, hz, r, mat, place, seg=6):
+    """A box whose edges are all round, for what is upholstered."""
+    corner = ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3))
+    ring = [(sx*(hx-r), sz*(hz-r), math.pi/2*(k + i/seg)) for sx, sz, k in corner for i in range(seg+1)]
+    side = [(-1, math.pi/2*(i/seg - 1)) for i in range(seg+1)] + [(1, math.pi/2*i/seg) for i in range(seg+1)]
+    P = lambda o, h: (cx + o[0] + r*math.cos(h[1])*math.cos(o[2]), cy + h[0]*(hy-r) + r*math.sin(h[1]), cz + o[1] + r*math.cos(h[1])*math.sin(o[2]))
+    N = lambda o, h: (math.cos(h[1])*math.cos(o[2]), math.sin(h[1]), math.cos(h[1])*math.sin(o[2]))
+    for o, q in zip(ring, ring[1:] + ring[:1]):
+        for h, k in zip(side, side[1:]): quad(P(o,h), P(q,h), P(q,k), P(o,k), [N(o,h), N(q,h), N(q,k), N(o,k)], mat, place)
+        for sg in (-1, 1): tri((cx, cy+sg*hy, cz), (cx+o[0], cy+sg*hy, cz+o[1]), (cx+q[0], cy+sg*hy, cz+q[1]), [(0, sg, 0)]*3, mat, place)
 
-# rack
-r, st = at(1.40, 0, 0.62), (0.62, STEEL)
-for x in (-0.36, 0.36):
-    for z in (-0.36, 0.36): box(x, 1.16, z, 0.036, 1.16, 0.036, st, r)
-    for y in (0.04, 2.30): box(x, y, 0, 0.034, 0.034, 0.33, st, r)
-for z in (-0.36, 0.36): box(0, 2.30, z, 0.33, 0.030, 0.030, st, r)
-rod(-0.66, 0.66, 0.017, st, r, 1.10, 0.43)
-for x in (-0.50, 0.50): plate(x, 0.215, 0.050, (0.36, IRON), r, 1.10, 0.43)
+# Everything stands where it does in the picture's gym: mapGym in picture.frag, and docs/GYM.md of the website.
+# What a visitor can walk into is also in src/Gym/GymScene.cpp.
+st, iron, pale = (0.62, STEEL), (0.36, IRON), (0.68, IRON)
+
+def barbell(y, z, place):
+    """Along x, with two plates on both ends."""
+    rod(-0.600, 0.600, 0.017, st, place, y, z)
+    for s in (-1, 1):
+        plate(s*0.468, 0.230, 0.025, pale, place, y, z); plate(s*0.524, 0.200, 0.025, pale, place, y, z)
+        rod(s*0.565-0.016, s*0.565+0.016, 0.040, st, place, y, z)
+
+# the bench press, x along the bar and z from the head to the feet
+b = at(-0.78, 0, 1.50, math.atan2(0.714, 0.700)); barbell(0.90, 0, b)
+cushion(0, 0.435, 0.40, 0.150, 0.042, 0.56, 0.030, (0.92, STEEL), b)
+for x in (-0.335, 0.335):
+    box(x, 0.460, -0.045, 0.028, 0.460, 0.028, st, b)                                                      # upright
+    box(x, 0.870, 0.010, 0.024, 0.012, 0.050, st, b); box(x, 0.895, 0.050, 0.024, 0.032, 0.010, st, b)     # hook
+box(0, 0.030, -0.045, 0.335, 0.028, 0.030, st, b); box(0, 0.365, 0.38, 0.028, 0.028, 0.46, st, b)
+for z in (-0.045, 0.80): box(0, 0.200, z, 0.028, 0.190, 0.028, st, b)
+box(0, 0.028, 0.80, 0.220, 0.026, 0.030, st, b)
+
+# the squat rack, x along the bar and z towards the one who squats
+r = at(1.35, 0, 1.70, math.atan2(0.247, 0.969)); barbell(1.42, 0.085, r)
+for x in (-0.350, 0.350):
+    box(x, 1.080, 0, 0.036, 1.080, 0.036, st, r); box(x, 0.034, 0.02, 0.034, 0.032, 0.36, st, r)
+    box(x, 1.387, 0.080, 0.024, 0.014, 0.060, st, r); box(x, 1.415, 0.130, 0.024, 0.036, 0.010, st, r)     # hook
+    box(x, 0.800, 0.210, 0.024, 0.030, 0.190, st, r)                                                       # safety arm
+box(0, 2.115, 0, 0.350, 0.036, 0.030, st, r); box(0, 0.034, -0.31, 0.350, 0.030, 0.034, st, r)
 
 # dumbbells
-d = at(-1.78, 0, 0.98)
-for y in (0.28, 0.70, 1.12): box(0, y, 0, 0.20, 0.018, 0.82, st, d)
-for x in (-0.175, 0.175):
-    for z in (-0.80, 0.80): box(x, 0.64, z, 0.022, 0.64, 0.022, st, d)
+d = at(-1.78, 0, 1.26)
+for y in (0.28, 0.70, 1.12): box(0, y, 0, 0.20, 0.018, 0.56, st, d)
+for z in (-0.54, 0.54):
+    for x in (-0.175, 0.175): box(x, 0.64, z, 0.022, 0.64, 0.022, st, d)
+    box(0, 1.26, z, 0.19, 0.020, 0.020, st, d)
 for i in range(3):
-    for j in range(-3, 3):
-        k = 0.062 + 0.008*(2-i) + 0.004*j; y, z = 0.302 + 0.42*i + k, 0.262*j + 0.13
+    for j in range(-2, 2):
+        k = 0.066 + 0.008*(2-i) + 0.004*j; y, z = 0.298 + 0.42*i + k, 0.262*j + 0.131
         rod(-0.12, 0.12, 0.018, st, d, y, z, 14)
-        for x in (-0.115, 0.115): lathe([(-0.055,0),(-0.055,k-0.010),(-0.045,k),(0.045,k),(0.055,k-0.010),(0.055,0)], (0.36, IRON), d, x, y, z, 28)
+        for x in (-0.115, 0.115): lathe([(-0.058,0),(-0.058,k-0.010),(-0.048,k),(0.048,k),(0.058,k-0.010),(0.058,0)], iron, d, x, y, z, 28)
 
 # kettlebells
-for x, z, s, turn in ((1.10, 1.78, 1.25, 0.25), (0.74, 1.98, 0.95, -0.35)):
+for x, z, s, turn in ((0.88, 0.30, 1.25, 0.0), (0.50, 0.34, 0.95, 0.0)):
     k = at(x, 0, z, turn, s); ball(0.140, 0.135, (0.30, KETTLE), k); torus(0.094, 0.0215, 1.08, (0.30, KETTLE), k, 0.285)
 
-# rings
-for x in (-0.92, -0.32):
-    g = at(x, 2.02, 0.95, 0.49); torus(0.150, 0.024, 1.0, (0.80, WOOD), g); box(0, 0.62, 0, 0.020, 0.45, 0.004, st, g)
+# rings, on straps that go up to the ceiling
+for x, turn in ((-0.41, 0.30), (0.17, -0.30)):
+    g = at(x, 1.98, 1.90, turn); torus(0.150, 0.021, 1.0, (0.80, WOOD), g)
+    box(0, 0.532, 0, 0.020, 0.382, 0.006, st, g); box(0, 0.33, 0.012, 0.030, 0.024, 0.014, iron, g)
 
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../resources/objects/Gym/Gym.obj')
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../resources/objects/Gym/Gym.obj')
 with open(out, 'w') as o:
-    o.write('# Made by tools/make_gym.py\no Gym\n')
+    o.write('# Made by assets/gym/make_gym.py\no Gym\n')
     for k, d in (('v', v), ('vt', t), ('vn', n)): o.writelines(f'{k} ' + ' '.join(f'{c:g}' for c in x) + '\n' for x in d)
     o.write('s 1\n'); o.writelines('f ' + ' '.join('/'.join(map(str, c)) for c in x) + '\n' for x in f)
 print(len(f), 'triangles,', os.path.getsize(out)//1024, 'kB')
