@@ -30,18 +30,21 @@ def option(name, otherwise=None):
 
 EYE = (0.0, 1.28, 5.0)
 W, D = 3.60, 5.00
-SCALE, PLACE = 0.054, (0.0, 1.00, 1.50)   # a centimetre of the models, and where the Frame's middle is. Also in picture.frag
+SCALE, PLACE = 0.093, (0.0, 1.03, 1.50)   # a centimetre of the models, and where the Frame's middle is. Also in picture.frag
+# At this size you would stand 37 cm away from the Frame, and the arms would fill everything. So it is drawn as somebody sees
+# it who stands further back, and gets less deep for that: this far away and this much higher, in centimetres
+STAND, ABOVE, DEEP = 90.0, 2.0, 0.5
 FLAME = (0.0, 0.33, 2.12)
-BOX = (-1.10, -0.72, 1.10, 0.32)          # what the layers show, in units of the picture on the wall
+BOX = (-1.08, -0.72, 1.00, 0.42)          # what the layers show, in units of the picture on the wall
 FAR, NEAR, FOLDS = 0.60, 3.00, 12         # depth is measured between these
-UNIT = 712 if DRAFT else 1424             # pixels in a unit: as many as a screen of 1440 x 900 has, twice
+UNIT = 640 if DRAFT else 1280             # pixels in a unit: a little less than a screen of 1440 x 900 has, twice
 WIDTH, HEIGHT = int(round((BOX[2] - BOX[0]) * UNIT / 32)) * 32, int(round((BOX[3] - BOX[1]) * UNIT / 32)) * 32
 BOX = (BOX[0], BOX[1], BOX[0] + WIDTH / UNIT, BOX[1] + HEIGHT / UNIT)
 
-NAMES = ['acetate', 'lens', 'hinge', 'skin', 'nail', 'ring', 'stone', 'velvet', 'hem', 'cuff', 'plate', 'edge', 'leather', 'cable', 'copper', 'rubber', 'board', 'glow', 'bolt']
+NAMES = ['acetate', 'lens', 'hinge', 'skin', 'nail', 'ring', 'stone', 'velvet', 'hem', 'cuff', 'plate', 'edge', 'leather', 'cable', 'copper', 'rubber', 'board', 'glow', 'bolt', 'pad', 'mark']
 #          bright shine lines warm.  lines: 1 across an arm or a cable, so that they wind around it, 0 along it
 LOOK = {
-    'acetate': (0.20, 0.85, 0, 0.5), 'hinge': (0.80, 0.90, 0, 0.5), 'lens': (0, 0, 0, 0),
+    'acetate': (0.05, 0.60, 0, 0.4), 'pad': (0.60, 0.50, 1, 0.2), 'mark': (0.95, 0.60, 0, 0.5), 'hinge': (0.80, 0.90, 0, 0.5), 'lens': (0, 0, 0, 0),
     'skin': (1.00, 0.10, 1, 0.8), 'nail': (1.10, 0.45, 1, 0.8), 'ring': (0.85, 0.95, 1, 1.0), 'stone': (0.45, 1.00, 0, 0.0),
     'velvet': (0.42, 0.00, 0, 0.35), 'hem': (0.36, 0.05, 0, 0.35), 'cuff': (1.10, 0.00, 1, 0.6),
     'plate': (0.66, 0.90, 0, 0.6), 'edge': (0.95, 0.90, 0, 0.7), 'leather': (0.50, 0.10, 0, 0.9), 'cable': (0.46, 0.35, 1, 0.5),
@@ -110,7 +113,7 @@ def paint(material):
         turned.inputs[1].default_value, turned.inputs[2].default_value = (2, 2, 2), (-1, -1, -1)
         out['detail'] = turned.outputs[0]
         out['color'], out['surface'] = texture('duneMagus' + part), texture('duneMagus%sShade' % part)
-    elif NAMES.index(kind) >= NAMES.index('plate'):
+    elif NAMES.index('plate') <= NAMES.index(kind) <= NAMES.index('bolt'):
         bump = new('ShaderNodeNormalMap')
         link(texture('duneSmithNormal'), bump.inputs['Color'])
         out['detail'] = bump.outputs[0]
@@ -150,6 +153,36 @@ def bring(path):
         thing.data.transform(thing.matrix_world)
         thing.matrix_world.identity()
     return made
+
+
+def toRoom(p):
+    """From centimetres of the models into the room, so that from your place it looks as it does from further back"""
+    p = np.asarray(p, float)
+    near = STAND / (STAND - p[..., 2])
+    z = PLACE[2] + DEEP * SCALE * STAND * (near - 1)
+    share = (EYE[2] - z) / (EYE[2] - PLACE[2])
+    x = PLACE[0] + SCALE * p[..., 0] * near
+    y = PLACE[1] + SCALE * (ABOVE + (p[..., 1] - ABOVE) * near)
+    return np.stack([EYE[0] + (x - EYE[0]) * share, EYE[1] + (y - EYE[1]) * share, z], -1)
+
+
+def fromRoom(p):
+    share = (EYE[2] - p[..., 2]) / (EYE[2] - PLACE[2])
+    near = 1 + (p[..., 2] - PLACE[2]) / (DEEP * SCALE * STAND)
+    x = EYE[0] + (p[..., 0] - EYE[0]) / share - PLACE[0]
+    y = EYE[1] + (p[..., 1] - EYE[1]) / share - PLACE[1]
+    return np.stack([x / SCALE / near, ABOVE + (y / SCALE - ABOVE) / near, STAND - STAND / near], -1)
+
+
+def trueNormal(place, normal):
+    """What a normal in the room was on the model, before it got less deep"""
+    p, step = fromRoom(place), 0.01
+    out = []
+    for axis in range(3):
+        d = np.zeros(3)
+        d[axis] = step
+        out.append(((toRoom(p + d) - toRoom(p - d)) * normal).sum(-1))
+    return unit(np.stack(out, -1))
 
 
 def points(thing):
@@ -223,6 +256,10 @@ def fitFrame(things, path):
                             upwards = direction
                         if word == 'front':
                             front = direction
+    # A file made to these sizes stays exactly where it is, because the fingers were fitted to it
+    if across == 0 and upwards[1] > 0.5 and front[2] > 0.5 and abs(scale - 1) < 0.08 and abs(middle[0]) < 0.3 and abs(high[2]) < 1:
+        say('the frame is %.1f x %.1f x %.1f cm, and stays where it is' % tuple(size))
+        return
     turn = np.stack([np.cross(upwards, front), upwards, front])
     turned = everything @ turn.T * scale
     rim = turned[turned[:, 2] > turned[:, 2].max() - 1.6]
@@ -416,9 +453,12 @@ def layers():
     is_ = lambda *names: np.isin(number, [NAMES.index(n) for n in names]) & (seen > 0)
     edge = np.maximum(cover, 1e-3)[..., None]
     detail, color, surface, open_ = detail / edge, color / edge, surface / edge, open_[..., 0] / edge[..., 0]
-    normal = unit(normal)
+    room = np.where(seen[..., None] > 0, place, np.array(PLACE))
+    normal = trueNormal(room, unit(normal))
     # What was painted on the back of a cloth has its own side, and where nothing was painted there is no direction
     bad = np.linalg.norm(detail, axis=-1) < 0.45
+    # The magus's are painted in the model's own directions, the others lie on what is drawn
+    detail = np.where(is_('skin', 'nail', 'velvet', 'hem', 'cuff')[..., None], detail, trueNormal(room, detail))
     detail = np.where(bad[..., None], normal, unit(detail))
     against = (detail * normal).sum(-1, keepdims=True)
     detail = np.where(against < 0, detail - 2 * against * normal, detail)
@@ -471,6 +511,11 @@ def layers():
     worn = smooth(0.08, 0.26, turn) * np.where(is_('plate', 'edge', 'bolt', 'ring', 'hinge', 'board'), 0.75, np.where(is_('leather', 'cable', 'rubber', 'hem', 'velvet', 'acetate'), 0.35, 0.0))
     stitch = np.where(is_('leather'), smooth(0.10, 0.24, light - blur(light, 5 * size)), 0)
     clear_ = np.maximum.reduce([worn, 0.95 * smooth(0.25, 0.75, thread), stitch, 0.9 * is_('glow'), 0.55 * is_('copper')])
+    # The Frame is black, so it gets a light line along its edges, or it would be lost on what is dark behind it
+    black = (is_('acetate') | is_('mark')).astype(np.float32)
+    rim = black * (1 - smooth(0.72, 0.90, blur(black, 2.2 * size)))
+    dark = np.where(black > 0, dark * 0.3, dark)
+    clear_ = np.maximum(clear_ * np.where(black > 0, 0.6, 1), 0.95 * rim)
     clear_ *= 1 - 0.8 * dark
     lines = np.clip(0.5 + 0.5 * blur(clear_, 0.5 * size) - 0.5 * blur(dark, 0.5 * size), 0, 1)
 
@@ -494,7 +539,7 @@ def pictures(big, half):
             'form': rgb(n[..., 0], n[..., 1], half['shade']), 'depth': rgb(deep, zigzag, half['bright']), 'kind': rgb(half['shine'], half['across'], half['warm'])[::2, ::2]}
 
 
-QUALITY = {'form': 6, 'depth': 7, 'kind': 8, 'lines': 50}
+QUALITY = {'form': 5, 'depth': 7, 'kind': 8, 'lines': 60}
 
 
 def pack(name, data, finer=0):
@@ -530,18 +575,24 @@ def main():
         sys.exit('Say where to with --out')
     os.makedirs(out, exist_ok=True)
     clear()
-    toRoom = np.array(PLACE)
     hands = [t for name in ('duneMagus', 'duneSmith') for t in bring(os.path.join(ROOT, 'resources/objects/Site', name + '.obj'))]
     path = option('--frame')
     frame = bring(path) if path else standIn()
     if path:
         fitFrame(frame, path)
+    glass = []
     for thing in hands + frame:
         if thing.modifiers:
             bpy.context.view_layer.objects.active = thing
             for modifier in list(thing.modifiers):
                 bpy.ops.object.modifier_apply(modifier=modifier.name)
-        move(thing, points(thing) * SCALE + toRoom)
+        corners = points(thing)
+        if thing in frame:
+            for i, material in enumerate(thing.data.materials):
+                if material and materialName(material.name) == 'lens':
+                    mine = [v for f in thing.data.polygons if f.material_index == i for v in f.vertices]
+                    glass.append(corners[sorted(set(mine))])
+        move(thing, toRoom(corners))
     for material in bpy.data.materials:
         paint(material)
     for thing in frame:
@@ -564,7 +615,7 @@ def main():
     place, _ = take('place')
     _, alone = take('normal')
     # Only the front, or the temples would cut the hole in two
-    solid = (alone > 0.5) & (place[..., 2] > PLACE[2] - 1.8 * SCALE)
+    solid = (alone > 0.5) & (place[..., 2] > toRoom((0, 0, -1.8))[2])
     outside = np.zeros_like(solid)
     outside[0], outside[-1], outside[:, 0], outside[:, -1] = True, True, True, True
     while True:
@@ -584,7 +635,15 @@ def main():
         outside = grown
     hole = ~outside & ~solid
     ys, xs = np.nonzero(hole & (np.arange(WIDTH) > (0 - BOX[0]) * UNIT))
-    if len(xs) < 50:
+    if glass:
+        # The model has some, so take that. In metres on the plane of the front, as the shader measures it
+        p = toRoom(np.concatenate(glass))
+        p = np.array(EYE)[:2] + (p[:, :2] - np.array(EYE)[:2]) * ((EYE[2] - PLACE[2]) / (EYE[2] - p[:, 2]))[:, None]
+        p = p[p[:, 0] > 0]
+        low, high = p.min(0), p.max(0)
+        numbers['lens'] = [round(float(v), 4) for v in (*((low + high) / 2), *((high - low) / 2))]
+        say('lens, from the model', numbers['lens'])
+    elif len(xs) < 50:
         say('no lenses found, is the rim closed?')
         numbers['lens'] = [0, 0, 0, 0]
     else:
