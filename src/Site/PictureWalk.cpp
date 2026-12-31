@@ -387,7 +387,7 @@ PictureWalk::Place PictureWalk::locate(View _view, glm::dvec2 _p)
 PictureWalk::Place PictureWalk::locateIn(View _view, int _room, glm::dvec2 _p)
 {
   Place place = locate(_view, _p);
-  int deeper = PictureMaths::wrap(place.room - _room + ROOMS / 2, ROOMS) - ROOMS / 2;
+  int deeper = PictureMaths::wrap(place.room - _room + (ROOMS - 1) / 2, ROOMS) - (ROOMS - 1) / 2;
   if (_view.al.y == 0.0)
   {
     //Straight on every room is there only once, and the middle is many rooms away
@@ -664,7 +664,8 @@ int PictureWalk::at(glm::dvec2 _page, Place &_place)
   }
 
   _place = locate(getView(), p);
-  if (state.mode == ROOM && rectNorm(_place.w) <= 1.0 && _place.room != (int)state.room)
+  //Far in the picture hangs the room you stand in again, so the number of the room doesn't tell
+  if (state.mode == ROOM && rectNorm(_place.w) <= 1.0 && _place.level != 0)
   {
     return 3;
   }

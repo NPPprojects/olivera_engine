@@ -1,6 +1,7 @@
 #ifndef PICTUREWALK_H
 #define PICTUREWALK_H
 
+#include "PictureOrder.h"
 #include "PictureThings.h"
 
 #include <olivera/olivera.h>
@@ -234,9 +235,9 @@ public:
 
   double getFrameTime();
 
-  static const int ROOMS = 7;
-  static const int CONTROL = 5;
-  static const int JOURNEY = 6;
+  static const int ROOMS = PictureOrder::COUNT;
+  static const int CONTROL = PictureOrder::CONTROL;
+  static const int JOURNEY = PictureOrder::JOURNEY;
   static const double LS;
   static const double SPIN;
 

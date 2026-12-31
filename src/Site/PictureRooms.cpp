@@ -8,13 +8,12 @@ PictureRooms::PictureRooms(std::shared_ptr<olivera::Core> _core)
   current = -1;
   things.resize(ROOMS);
   addWalls();
-  addGallery(0);
-  addGym(1);
-  addWorkshop(2);
-  addEngines(3);
-  addWork(4);
-  addControl(5);
-  addJourney(6);
+  addGallery(PictureOrder::LIBRARY);
+  addGym(PictureOrder::GYM);
+  addWorkshop(PictureOrder::WORKSHOP);
+  addWork(PictureOrder::WORK);
+  addControl(PictureOrder::CONTROL);
+  addJourney(PictureOrder::JOURNEY);
 
   size_t count = 0;
   for (int i = 0; i < ROOMS; i++)
@@ -129,15 +128,6 @@ void PictureRooms::addPair(int _room, glm::vec3 _center, float _distance, glm::v
 {
   addBox(_room, _center - glm::vec3(_distance, 0.0f, 0.0f), _half);
   addBox(_room, _center + glm::vec3(_distance, 0.0f, 0.0f), _half);
-}
-
-void PictureRooms::addGlobe(int _room, glm::vec3 _center, float _radius)
-{
-  addBox(_room, _center, glm::vec3(0.58f, 0.58f, 0.58f) * _radius);
-  addBox(_room, _center, glm::vec3(0.94f, 0.30f, 0.30f) * _radius);
-  addBox(_room, _center, glm::vec3(0.30f, 0.94f, 0.30f) * _radius);
-  addBox(_room, _center, glm::vec3(0.30f, 0.30f, 0.94f) * _radius);
-  addBox(_room, _center, glm::vec3(0.70f, 0.70f, 0.30f) * _radius);
 }
 
 void PictureRooms::addDisc(int _room, glm::vec3 _center, float _radius, float _halfHeight)
@@ -434,27 +424,6 @@ void PictureRooms::addWorkshop(int _room)
   addDisc(_room, glm::vec3(0.10f, 2.475f, 1.05f), 0.25f, 0.045f);
   addBox(_room, glm::vec3(0.10f, 2.61f, 1.05f), glm::vec3(0.12f, 0.09f, 0.12f));
   addBox(_room, glm::vec3(0.10f, 2.80f, 1.05f), glm::vec3(0.03f, 0.11f, 0.03f));
-}
-
-void PictureRooms::addEngines(int _room)
-{
-  //Mirrored ball on a plinth
-  addGlobe(_room, glm::vec3(1.22f, 1.115f, 1.12f), 0.455f);
-  addBox(_room, glm::vec3(1.22f, 0.33f, 1.12f), glm::vec3(0.25f, 0.30f, 0.25f));
-  addBox(_room, glm::vec3(1.22f, 0.63f, 1.12f), glm::vec3(0.30f, 0.035f, 0.30f));
-  addBox(_room, glm::vec3(1.22f, 0.05f, 1.12f), glm::vec3(0.30f, 0.05f, 0.30f));
-
-  //The cubes turn, so theirs are a little bigger than they are
-  addBox(_room, glm::vec3(-1.22f, 0.94f, 1.28f), glm::vec3(0.31f));
-  addBox(_room, glm::vec3(-1.45f, 1.98f, 0.72f), glm::vec3(0.205f));
-  addBox(_room, glm::vec3(-0.70f, 2.38f, 1.10f), glm::vec3(0.16f));
-  addBox(_room, glm::vec3(0.42f, 2.45f, 0.86f), glm::vec3(0.125f));
-  addBox(_room, glm::vec3(1.42f, 2.28f, 0.80f), glm::vec3(0.18f));
-
-  //Axes
-  addBox(_room, glm::vec3(-0.26f, 0.03f, 1.80f), glm::vec3(0.27f, 0.025f, 0.025f));
-  addBox(_room, glm::vec3(-0.52f, 0.29f, 1.80f), glm::vec3(0.025f, 0.27f, 0.025f));
-  addBox(_room, glm::vec3(-0.52f, 0.03f, 2.06f), glm::vec3(0.025f, 0.025f, 0.27f));
 }
 
 void PictureRooms::addWork(int _room)

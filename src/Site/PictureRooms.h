@@ -1,12 +1,14 @@
 #ifndef PICTUREROOMS_H
 #define PICTUREROOMS_H
 
+#include "PictureOrder.h"
+
 #include <olivera/olivera.h>
 
 #include <memory>
 #include <vector>
 
-//What a ball can hit in the seven rooms. The shapes themselves are drawn by picture.frag, these are boxes around them:
+//What a ball can hit in the six rooms. The shapes themselves are drawn by picture.frag, these are boxes around them:
 //if something moves there, move it here too. Every box is an entity with a Collision, and there are only as many as the
 //fullest room needs: they go to whichever room the ball is in.
 //
@@ -34,7 +36,7 @@ public:
 
   std::vector<Box> getBoxes(int _room);
 
-  static const int ROOMS = 7;
+  static const int ROOMS = PictureOrder::COUNT;
 
 private:
   void addBox(int _room, glm::vec3 _center, glm::vec3 _half);
@@ -43,8 +45,6 @@ private:
   void addPair(int _room, glm::vec3 _center, float _distance, glm::vec3 _half);
 
   //Round things get a few boxes that stay inside of them, but reach their edge
-  void addGlobe(int _room, glm::vec3 _center, float _radius);
-
   void addDisc(int _room, glm::vec3 _center, float _radius, float _halfHeight);
 
   //Standing up and turned around y, as rot(_angle) in the shader does it, in slices
@@ -57,8 +57,6 @@ private:
   void addGym(int _room);
 
   void addWorkshop(int _room);
-
-  void addEngines(int _room);
 
   void addWork(int _room);
 

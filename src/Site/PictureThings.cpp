@@ -12,7 +12,7 @@ int PictureThings::getRoom(int _name)
 {
   if (_name == ENGINE)
   {
-    return 5;
+    return PictureOrder::CONTROL;
   }
   return ROOM;
 }

@@ -2,7 +2,7 @@
 precision highp float;
 precision highp int;
 
-// One picture, seven rooms. Every room has the next room hanging on its far wall,
+// One picture, six rooms. Every room has the next room hanging on its far wall,
 // and the last has the first. Each pixel works out which room it is in, then
 // looks into that room with a ray and draws what it finds as engraved lines.
 // Two things have colours of their own: the big monitors in the control room, which
@@ -59,7 +59,11 @@ out vec4 outColor;
 const float PI   = 3.14159265359;
 const float LS   = 1.10903548890;   // each room is this much deeper in, as a logarithm
 const float S    = 0.32987700;      // e^-LS: each room is about a third of the last
-const float NR   = 7.0;
+
+// The rooms, in the order in which they hang inside each other: also in PictureOrder.h, and in the website's src/rooms.js
+const int   LIBRARY = 0, GYM = 1, WORKSHOP = 2, WORK = 3, CONTROL = 4, JOURNEY = 5, ROOMS = 6;
+const float NR   = float(ROOMS);
+bool isRoom(float room, int name){ return int(room + 0.5) == name; }
 
 // the picture's edges, measured from the point everything shrinks towards
 const vec2  VMIN = vec2(-1.04, -0.70);
@@ -329,59 +333,8 @@ vec2 mapWorkshop(vec3 p){
   return r;
 }
 
-vec2 mapOlivera(vec3 p){
-  vec2 r = vec2(1e3, 0.0);
-  // mirrored ball on a plinth
-  add(r, length(p - vec3(1.22, 1.115, 1.12)) - 0.455, 31.0);
-  float pl = sdBox(p - vec3(1.22, 0.30, 1.12), vec3(0.25, 0.30, 0.25));
-  pl = min(pl, sdBox(p - vec3(1.22, 0.63, 1.12), vec3(0.30, 0.035, 0.30)));
-  pl = min(pl, sdBox(p - vec3(1.22, 0.05, 1.12), vec3(0.30, 0.050, 0.30)));
-  add(r, pl, 32.0);
-  // cubes that never quite land
-  for (int i = 0; i < 5; i++){
-    float f = float(i);
-    vec3 c = i==0 ? vec3(-1.22,0.94,1.28) : i==1 ? vec3(-1.45,1.98,0.72) : i==2 ? vec3(-0.70,2.38,1.10) : i==3 ? vec3(0.42,2.45,0.86) : vec3(1.42,2.28,0.80);
-    float s = i==0 ? 0.265 : i==1 ? 0.175 : i==2 ? 0.135 : i==3 ? 0.105 : 0.155;
-    vec3 q = p - c; q.y += 0.035*sin(uT*0.7 + f*1.9);
-    float b = length(q) - s*1.9;
-    if (b < 0.10){
-      q.xz = rot(uT*0.16*(mod(f,2.0)*2.0 - 1.0) + f*1.3 + 0.55)*q.xz;
-      q.xy = rot(0.46 + f*0.8)*q.xy;
-      b = sdRBox(q, vec3(s), 0.012);
-      // every second one is only its edges
-      if (i==1 || i==3){
-        vec3 a = abs(q) - s;
-        float e = s*0.15;
-        vec3 g = abs(a + e) - e;
-        float fr = min(min(length(max(vec3(a.x, g.y, g.z), 0.0)) + min(max(a.x, max(g.y, g.z)), 0.0),
-                           length(max(vec3(g.x, a.y, g.z), 0.0)) + min(max(g.x, max(a.y, g.z)), 0.0)),
-                           length(max(vec3(g.x, g.y, a.z), 0.0)) + min(max(g.x, max(g.y, a.z)), 0.0));
-        b = fr;
-      }
-    }
-    add(r, b, 33.0 + mod(f, 2.0));
-  }
-  // axes
-  vec3 g = p - vec3(-0.52, 0.03, 1.80);
-  add(r, min(sdCyl(g.yz, g.x - 0.21, 0.016, 0.21), sdCone(g, vec3(0.42,0,0), vec3(0.54,0,0), 0.045, 0.002)), 35.0);
-  add(r, min(sdCyl(g.xz, g.y - 0.21, 0.016, 0.21), sdCone(g, vec3(0,0.42,0), vec3(0,0.54,0), 0.045, 0.002)), 35.0);
-  add(r, min(sdCyl(g.xy, g.z - 0.21, 0.016, 0.21), sdCone(g, vec3(0,0,0.42), vec3(0,0,0.54), 0.045, 0.002)), 35.0);
-  add(r, length(g) - 0.035, 35.0);
-  return r;
-}
-
-vec3 gPhone;                          // last phone hit, in its own coordinates
 float phone(vec3 q, vec2 b){ return sdRBox(q, vec3(b, 0.034), 0.030); }
-
-vec3 toPhone(vec3 p, int i, out vec2 b){
-  vec3 q;
-  if (i==0){ b = vec2(0.330,0.690); q = p - vec3(-1.36,0.695,0.92); q.xz = rot(-0.66)*q.xz; }
-  else if (i==1){ b = vec2(0.265,0.550); q = p - vec3(-0.92,0.553,1.72); q.xz = rot(-0.30)*q.xz; }
-  else if (i==2){ b = vec2(0.330,0.690); q = p - vec3(1.30,0.695,1.16); q.xz = rot(0.62)*q.xz; }
-  else if (i==3){ b = vec2(0.215,0.445); q = p - vec3(-0.66,2.30,1.05); q.xy = rot(1.17 + 0.05*sin(uT*0.5))*q.xy; q.xz = rot(-0.30)*q.xz; }
-  else { b = vec2(0.215,0.445); q = p - vec3(1.12,2.18,0.86); q.xy = rot(-0.42 + 0.05*sin(uT*0.6 + 1.0))*q.xy; q.xz = rot(0.36)*q.xz; }
-  return q;
-}
+vec3 toPhone(vec3 p, out vec2 b){ b = vec2(0.215,0.445); vec3 q = p - vec3(-0.66,2.30,1.05); q.xy = rot(1.17 + 0.05*sin(uT*0.5))*q.xy; q.xz = rot(-0.30)*q.xz; return q; }
 
 const float PILE[7] = float[7](11.0, 7.0, 14.0, 5.0, 9.0, 3.0, 6.0);
 
@@ -418,7 +371,7 @@ vec2 mapWork(vec3 p){                 // a hen, a table of poker chips, and a ph
     ch = min(ch, sdCyl(q, t.y - 0.735 - H, 0.094, H));
   } else ch = length(t - vec3(0.0, 0.88, 0.0)) - 0.60;
   add(r, ch, 53.0);
-  vec2 b2; vec3 q = toPhone(p, 3, b2); add(r, phone(q, b2), 44.0);
+  vec2 b2; vec3 q = toPhone(p, b2); add(r, phone(q, b2), 44.0);
   return r;
 }
 
@@ -554,28 +507,26 @@ vec2 mapJourney(vec3 p){              // two hands that hold a pair of glasses, 
 
 vec2 map(vec3 P){
   vec3 p = vec3(P.x, P.y - Y0, -P.z);
-  if (gRoom == 0) return mapGallery(p);
-  if (gRoom == 1) return mapGym(p);
-  if (gRoom == 2) return mapWorkshop(p);
-  if (gRoom == 3) return mapOlivera(p);
-  if (gRoom == 4) return mapWork(p);
-  if (gRoom == 5) return mapControl(p);
+  if (gRoom == LIBRARY) return mapGallery(p);
+  if (gRoom == GYM) return mapGym(p);
+  if (gRoom == WORKSHOP) return mapWorkshop(p);
+  if (gRoom == WORK) return mapWork(p);
+  if (gRoom == CONTROL) return mapControl(p);
   return mapJourney(p);
 }
 
-const vec3 BC[42] = vec3[42](
+// Boxes around the furniture, six for every room
+const vec3 BC[ROOMS*6] = vec3[ROOMS*6](
   vec3(-1.22,0.86,1.30), vec3(1.12,0.24,1.05), vec3(-1.90,1.45,1.90), vec3(1.90,1.45,1.90), vec3(0.0,2.82,1.90), vec3(0.0,9.0,0.0),
   vec3(-0.78,0.57,1.49), vec3(1.35,1.08,1.72), vec3(-1.78,0.65,1.26), vec3(0.70,0.26,0.32), vec3(-0.12,2.37,1.90), vec3(-0.33,0.25,1.88),
   vec3(-1.20,1.00,1.22), vec3(1.38,0.66,1.02), vec3(1.88,1.95,1.00), vec3(0.10,2.62,1.05), vec3(1.735,1.87,0.07), vec3(0.0,9.0,0.0),
-  vec3(1.22,0.80,1.12), vec3(-1.22,0.94,1.28), vec3(-1.45,1.98,0.72), vec3(-0.14,2.42,0.98), vec3(1.42,2.28,0.80), vec3(-0.25,0.29,2.07),
   vec3(-1.28,0.68,1.28), vec3(1.27,0.60,1.18), vec3(-0.66,2.30,1.05), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
   vec3(-1.32,1.33,1.05), vec3(1.32,1.33,1.05), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.78,0.50,1.98), vec3(-1.62,2.215,0.55),
   vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,0.06,2.12), vec3(-0.99,0.93,1.89), vec3(0.99,0.86,1.68));
-const vec3 BH[42] = vec3[42](
+const vec3 BH[ROOMS*6] = vec3[ROOMS*6](
   vec3(0.42,0.92,0.42), vec3(0.32,0.30,0.66), vec3(0.18,1.50,1.95), vec3(0.18,1.50,1.95), vec3(2.05,0.18,1.95), vec3(0.01),
   vec3(0.60,0.59,0.61), vec3(0.65,1.09,0.45), vec3(0.26,0.69,0.62), vec3(0.42,0.33,0.24), vec3(0.48,0.57,0.08), vec3(0.42,0.27,0.42),
   vec3(0.46,1.06,0.46), vec3(0.50,0.74,0.97), vec3(0.18,0.44,0.44), vec3(0.36,0.38,0.36), vec3(0.20,0.78,0.10), vec3(0.01),
-  vec3(0.52,0.84,0.52), vec3(0.52,0.52,0.52), vec3(0.36,0.38,0.36), vec3(0.90,0.36,0.40), vec3(0.34,0.38,0.34), vec3(0.36,0.36,0.36),
   vec3(0.56,0.70,0.50), vec3(0.56,0.62,0.56), vec3(0.54,0.44,0.20), vec3(0.01), vec3(0.01), vec3(0.01),
   vec3(0.72,0.60,0.30), vec3(0.72,0.60,0.30), vec3(0.54,0.46,1.04), vec3(0.54,0.46,1.06), vec3(0.42,0.52,0.42), vec3(0.40,0.27,0.60),
   vec3(0.68,0.34,0.62), vec3(0.78,0.44,0.40), vec3(0.78,0.44,0.40), vec3(0.20,0.07,0.14), vec3(1.03,1.26,0.86), vec3(1.03,0.90,0.65));
@@ -586,7 +537,7 @@ bool span(vec3 ro, vec3 rd, inout float t0, inout float t1){
   vec3 inv = 1.0/(d + vec3(lessThan(abs(d), vec3(1e-6)))*1e-5);
   float a = 1e9, b = -1e9;
   for (int i = 0; i < 6; i++){
-    if (gRoom == 6 && (gHands ? i != 3 : i > 3)) continue;
+    if (gRoom == JOURNEY && (gHands ? i != 3 : i > 3)) continue;
     vec3 m = (BC[gRoom*6 + i] - o)*inv, k = abs(inv)*BH[gRoom*6 + i];
     float n = max(max(m.x - k.x, m.y - k.y), m.z - k.z), f = min(min(m.x + k.x, m.y + k.y), m.z + k.z);
     if (f > max(n, 0.0)){ a = min(a, n); b = max(b, f); }
@@ -754,12 +705,11 @@ float glint(vec3 P, vec3 dir){        // the ball in something shiny
 }
 
 vec3 lightPos(){
-  if (gRoom == 0) return vec3(0.55, Y0 + 2.62, -2.35);
-  if (gRoom == 1) return vec3(0.35, Y0 + 2.75, -2.75);
-  if (gRoom == 2) return vec3(0.10, Y0 + 2.36, -1.05);
-  if (gRoom == 5) return vec3(0.0, Y0 + 2.62, -1.75);
-  if (gRoom == 6) return vec3(FIRE.x, Y0 + FIRE.y, -FIRE.z);
-  if (gRoom == 3) return vec3(-0.25, Y0 + 2.70, -2.55);
+  if (gRoom == LIBRARY) return vec3(0.55, Y0 + 2.62, -2.35);
+  if (gRoom == GYM) return vec3(0.35, Y0 + 2.75, -2.75);
+  if (gRoom == WORKSHOP) return vec3(0.10, Y0 + 2.36, -1.05);
+  if (gRoom == CONTROL) return vec3(0.0, Y0 + 2.62, -1.75);
+  if (gRoom == JOURNEY) return vec3(FIRE.x, Y0 + FIRE.y, -FIRE.z);
   return vec3(0.05, Y0 + 2.70, -2.60);
 }
 
@@ -767,7 +717,7 @@ float lit(vec3 P, vec3 n, float sh){
   vec3 lp = lightPos() - P; float dl = length(lp); lp /= dl;
   float la = max(dot(n, lp), 0.0);
   float fall = 1.0/(1.0 + 0.12*dl*dl);
-  return (gRoom == 2 ? 0.40 : gRoom == 5 ? 0.18 : 0.30) + 1.62*la*fall*mix(0.10, 1.0, sh);
+  return (gRoom == WORKSHOP ? 0.40 : gRoom == CONTROL ? 0.18 : 0.30) + 1.62*la*fall*mix(0.10, 1.0, sh);
 }
 
 vec3 onSurface(int k, vec2 u, out vec3 n){
@@ -804,44 +754,18 @@ float corner(vec3 P){                 // rooms are darker where planes meet
 
 float aaBox(vec2 q, vec2 b, float g){ vec2 d = abs(q) - b; return clamp(0.5 - max(d.x, d.y)/g, 0.0, 1.0); }
 
-// Screens of the phones: a few plausible layouts, no real app
-float phoneInk(vec3 q, vec2 b, float i, float g, out float line){
+// Screen of the phone: a grid of icons, no real app
+float phoneInk(vec3 q, vec2 b, float g, out float line){
   vec2 u = q.xy; vec2 s = b - vec2(0.022);
   float inS = aaBox(u, s, g);
   line = lineAt(max(abs(u.x) - s.x, abs(u.y) - s.y), g, 1.0);
   float k = b.x/0.33; vec2 v = u/k; float h = s.y/k; g /= k;
   float a = 0.0;
   float notch = aaBox(v - vec2(0.0, h - 0.035), vec2(0.055, 0.012), g);
-  if (i < 0.5){                       // a graph over a list
-    float y = 0.18 + 0.085*sin(v.x*13.0) + 0.045*sin(v.x*31.0 + 1.0);
-    a = max(a, (v.y < y && v.y > -0.02 && abs(v.x) < 0.25) ? 0.62 : 0.0);
-    float ly = v.y + 0.12; float n = clamp(floor(-ly/0.105 + 0.5), 0.0, 3.0);
-    a = max(a, aaBox(v - vec2(0.045, -0.12 - 0.105*n), vec2(0.195 - 0.03*mod(n,2.0), 0.014), g));
-    a = max(a, clamp(0.5 - (length(v - vec2(-0.215, -0.12 - 0.105*n)) - 0.028)/g, 0.0, 1.0));
-    a = max(a, aaBox(v - vec2(-0.11, 0.44), vec2(0.13, 0.030), g));
-  } else if (i < 1.5){                // a dial
-    float r = length(v - vec2(0.0, 0.14));
-    float an = atan(v.x, v.y - 0.14);
-    a = max(a, clamp(0.5 - (abs(r - 0.185) - 0.030)/g, 0.0, 1.0)*(an < 1.7 ? 1.0 : 0.22));
-    a = max(a, aaBox(v - vec2(0.0, 0.14), vec2(0.060, 0.030), g));
-    a = max(a, aaBox(v - vec2(0.0, -0.33), vec2(0.215, 0.055), g));
-    a = max(a, aaBox(v - vec2(0.0, -0.17), vec2(0.13, 0.012), g));
-  } else if (i < 2.5){                // messages
-    for (int j = 0; j < 5; j++){
-      float f = float(j), side = mod(f, 2.0)*2.0 - 1.0;
-      a = max(a, aaBox(v - vec2(side*0.075, 0.40 - 0.185*f), vec2(0.165 - 0.02*mod(f*1.7,3.0), 0.058), g)*(side > 0.0 ? 1.0 : 0.30));
-    }
-  } else if (i < 3.5){                // a grid of icons
-    vec2 c = (v - vec2(0.0, 0.02))/0.185; vec2 id = clamp(floor(c + 0.5), vec2(-1.0,-2.0), vec2(1.0,2.0));
-    vec2 f = (c - id)*0.185;
-    float r = length(max(abs(f) - 0.040, 0.0)) - 0.026;
-    a = max(a, clamp(0.5 - r/g, 0.0, 1.0)*(mod(id.x + id.y, 2.0) == 0.0 ? 1.0 : 0.38));
-  } else {                            // a picture and a button
-    a = max(a, aaBox(v - vec2(0.0, 0.15), vec2(0.235, 0.255), g)*0.34);
-    a = max(a, (v.y < 0.06 + 0.13*(1.0 - abs(v.x + 0.05)*6.0) && v.y > -0.10 && abs(v.x) < 0.235) ? 0.85 : 0.0);
-    a = max(a, clamp(0.5 - (length(v - vec2(0.12, 0.28)) - 0.040)/g, 0.0, 1.0));
-    a = max(a, aaBox(v - vec2(0.0, -0.36), vec2(0.17, 0.048), g));
-  }
+  vec2 c = (v - vec2(0.0, 0.02))/0.185; vec2 id = clamp(floor(c + 0.5), vec2(-1.0,-2.0), vec2(1.0,2.0));
+  vec2 f = (c - id)*0.185;
+  float r = length(max(abs(f) - 0.040, 0.0)) - 0.026;
+  a = max(a, clamp(0.5 - r/g, 0.0, 1.0)*(mod(id.x + id.y, 2.0) == 0.0 ? 1.0 : 0.38));
   return max(a, notch)*inS;
 }
 
@@ -852,18 +776,17 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
   float gx = rate(vec3(1,0,0), n, r, t), gy = rate(vec3(0,1,0), n, r, t), gz = rate(vec3(0,0,1), n, r, t);
   if (n.y > 0.5){                                  // floor
     a1 = vec3(0,0,1); a2 = vec3(0.80,0,0.60);
-    if (gRoom == 5){                               // raised floor
+    if (gRoom == CONTROL){                               // raised floor
       alb = 0.40; vec2 u = p.xz/0.50; vec2 f = min(fract(u), 1.0 - fract(u))*0.50;
       extra = max(lineAt(f.x, gx, 1.4), lineAt(f.y, gz, 1.4)); extra = max(extra, clamp(0.5 - (abs(length(f - 0.05) - 0.012) - 0.004)/max(gx, gz), 0.0, 1.0));
-    } else if (gRoom == 0 || gRoom == 3){
-      float c = gRoom == 0 ? 0.50 : 0.40;
-      vec2 u = vec2(p.x + c*0.5, p.z)/c; vec2 id = floor(u);
+    } else if (gRoom == LIBRARY){
+      vec2 u = vec2(p.x + 0.25, p.z)/0.50; vec2 id = floor(u);
       alb = mod(id.x + id.y, 2.0) < 0.5 ? 1.12 : 0.16;
-    } else if (gRoom == 1){
+    } else if (gRoom == GYM){
       alb = 0.56; vec2 u = p.xz/0.62; vec2 f = abs(fract(u) - 0.5)*0.62;
       extra = max(lineAt(abs(f.x - 0.31), gx, 1.6), lineAt(abs(f.y - 0.31), gz, 1.6));
       alb = mix(alb, 1.3, step(0.985, hash2(floor(p.xz/0.026))));
-    } else if (gRoom == 2){
+    } else if (gRoom == WORKSHOP){
       a1 = vec3(1,0,0); a2 = vec3(0.60,0,0.80);
       float bx = p.x/0.235; float id = floor(bx);
       alb = 0.80 + 0.30*hash1(id + 3.0);
@@ -877,22 +800,21 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
     }
   } else if (n.y < -0.5){                          // ceiling
     a1 = vec3(1,0,0); a2 = vec3(0.60,0,0.80); alb = 0.86;
-    if (gRoom == 4){                               // the night sky, with the Milky Way across it
+    if (gRoom == WORK){                               // the night sky, with the Milky Way across it
       vec2 u = p.xz; float band = exp(-pow((u.y - 1.35 + 0.42*u.x)*1.9, 2.0)), cloud = noise(u*5.0 + 3.0)*0.65 + noise(u*13.0)*0.35;
       alb = 0.06 + band*smoothstep(0.32, 0.85, cloud)*0.95;
       for (int i = 0; i < 2; i++){ vec2 c = u*(i == 0 ? 9.0 : 21.0), id = floor(c); vec2 o = vec2(hash2(id + 1.0), hash2(id + 9.0))*0.7 + 0.15; float m = hash2(id + 17.0);
         if (m > (i == 0 ? 0.45 : 0.40 - 0.35*band)) alb = max(alb, 9.0*clamp(1.0 - (length(fract(c) - o) - 0.055*m)/max(max(gx, gz)*(i == 0 ? 9.0 : 21.0), 0.02), 0.0, 1.0)); }
     }
-    if (gRoom == 5){ float f = max(abs(p.x) - 0.42, abs(p.z - 1.75) - 0.10); alb = f < 0.0 ? 9.0 : 0.38; extra = lineAt(abs(f), max(gx, gz), 1.4); }
-    if (gRoom == 3){ vec2 u = p.xz/0.40; extra = max(lineAt(min(fract(u.x), 1.0 - fract(u.x))*0.40, gx, 1.0), lineAt(min(fract(u.y), 1.0 - fract(u.y))*0.40, gz, 1.0)); }
-    if (gRoom == 2){ float z = p.z/0.55; float f = abs(fract(z) - 0.5)*0.55; alb = f < 0.055 ? 0.30 : 0.80; }
-    if (gRoom == 1){ float z = abs(fract(p.x/1.3 + 0.5) - 0.5)*1.3; alb = (z < 0.10 && p.z > 0.35) ? 1.6 : 0.52; }
+    if (gRoom == CONTROL){ float f = max(abs(p.x) - 0.42, abs(p.z - 1.75) - 0.10); alb = f < 0.0 ? 9.0 : 0.38; extra = lineAt(abs(f), max(gx, gz), 1.4); }
+    if (gRoom == WORKSHOP){ float z = p.z/0.55; float f = abs(fract(z) - 0.5)*0.55; alb = f < 0.055 ? 0.30 : 0.80; }
+    if (gRoom == GYM){ float z = abs(fract(p.x/1.3 + 0.5) - 0.5)*1.3; alb = (z < 0.10 && p.z > 0.35) ? 1.6 : 0.52; }
   } else {                                         // walls
     bool far = n.z < -0.5;
     a1 = vec3(0,1,0); a2 = far ? vec3(0.80,0.60,0) : vec3(0,0.60,0.80);
-    if (far && gRoom == 0){ a1 = vec3(1,0,0); a2 = vec3(0.60,0.80,0); }
+    if (far && gRoom == LIBRARY){ a1 = vec3(1,0,0); a2 = vec3(0.60,0.80,0); }
     float hx = far ? p.x : p.z, gh = far ? gx : gz;
-    if (gRoom == 0){
+    if (gRoom == LIBRARY){
       extra = lineAt(abs(p.y - 0.16), gy, 1.6);
       if (!far){                                   // small prints between the columns
         float z = p.z - 0.71; z -= 1.18*clamp(floor(z/1.18 + 0.5), 0.0, 2.0);
@@ -913,13 +835,13 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
         }
         extra = max(extra, lineAt(abs(fr), g, 1.4));
       }
-    } else if (gRoom == 1){
+    } else if (gRoom == GYM){
       a1 = vec3(0,1,0);
       vec2 u = vec2(hx/0.42, p.y/0.145); u.x += 0.5*mod(floor(u.y), 2.0);
       vec2 f = min(fract(u), 1.0 - fract(u))*vec2(0.42, 0.145);
       extra = max(lineAt(f.x, gh, 0.9), lineAt(f.y, gy, 0.9))*0.75;
       alb = 0.92 + 0.20*hash2(floor(u) + 5.0);
-    } else if (gRoom == 2){
+    } else if (gRoom == WORKSHOP){
       if (p.y < 0.92){ float b = hx/0.17; extra = lineAt(min(fract(b), 1.0 - fract(b))*0.17, gh, 1.1); alb = 0.70; }
       extra = max(extra, max(lineAt(abs(p.y - 0.92), gy, 1.8), lineAt(abs(p.y - 0.99), gy, 1.2)));
       if (!far && P.x < 0.0){                       // templates pinned to the wall
@@ -943,11 +865,7 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
           if (m > 0.0 && max(abs(q.x - 0.020) - b.x, abs(q.y + 0.024) - b.y) < 0.0) alb *= 0.35;
         }
       }
-    } else if (gRoom == 3){
-      a1 = far ? vec3(1,0,0) : vec3(0,0,1); a2 = far ? vec3(0.60,0.80,0) : vec3(0,0.80,0.60);
-      vec2 u = vec2(hx, p.y)/0.40; vec2 f = min(fract(u), 1.0 - fract(u))*0.40;
-      extra = max(lineAt(f.x, gh, 1.0), lineAt(f.y, gy, 1.0));
-    } else if (gRoom == 5){                        // dark panels, with a row of small lights
+    } else if (gRoom == CONTROL){                        // dark panels, with a row of small lights
       vec2 u = vec2(hx/0.62, p.y/0.725); vec2 f = min(fract(u), 1.0 - fract(u))*vec2(0.62, 0.725);
       extra = max(lineAt(f.x, gh, 1.6), lineAt(f.y, gy, 1.6)); alb = 0.42 + 0.10*hash2(floor(u) + 2.0);
       if (abs(p.y - 2.62) < 0.05){ vec2 l = vec2(fract(hx/0.075) - 0.5, (p.y - 2.62)/0.075); if (length(l) < 0.24) alb = hash1(floor(hx/0.075) + floor(uT*0.25 + hash1(floor(hx/0.075))*9.0)) > 0.35 ? 9.0 : 0.1; }
@@ -1197,7 +1115,7 @@ Hand handsAt(vec2 w, float px){
   vec2 nn = f.xy*2.0 - 1.0; vec3 n = vec3(nn, -sqrt(max(1.0 - dot(nn, nn), 0.03))); n = normalize(n);
   h.t = D - z; vec3 r = vec3(wb*W, D)/D, P = vec3(r.xy*h.t, -z), v = -normalize(r);
 
-  gRoom = 6; float keep = gPx; gPx = px;
+  gRoom = JOURNEY; float keep = gPx; gPx = px;
   vec3 l = lightPos() + vec3(0.0, 0.06, 0.0) - P; float d2 = dot(l, l); l /= sqrt(d2);
   float ndv = max(dot(n, v), 0.0), rim = pow(1.0 - ndv, 3.0), wrap = clamp((dot(n, l) + 0.18)/1.18, 0.0, 1.0);
   float warm = flicker()*3.1*wrap*mix(0.10, 1.0, f.z)/(1.0 + 0.62*d2), cool = 0.17 + 0.40*max(n.y*0.8 + 0.2, 0.0) + 0.45*rim*(0.5 + 0.5*n.y);
@@ -1295,7 +1213,7 @@ void light(vec2 w, float px, float solid, bool inside, inout vec3 col, inout flo
       float z = v.x*s*0.62 + v.y*0.785, band = smoothstep(0.030, 0.045, z)*(1.0 - smoothstep(0.12, 0.135, z)) + smoothstep(0.150, 0.160, z)*(1.0 - smoothstep(0.175, 0.185, z));
       float h = hatch(v.y*0.62 - v.x*s*0.785, g, 0.42)*band;
       col = mix(col, ICE*0.92, a*(0.12 + 0.12*smoothstep(-0.2, 0.25, v.y) + 0.42*h)); tone = mix(tone, 0.2, a*(0.10 + 0.25*band)); if (gHands && uTone > 0.5) tone = mix(tone, 0.25, a*0.70);     // as text: light lenses in a dark rim
-      if (BALL && uBallRoom > 5.5 && uBallLight > 0.0){ vec2 c = (uBall.xy - vec2(C.x*s, C.y))*0.10, m = vec2(v.x*s, v.y); float e = length(m - c*min(1.0, 0.15/max(length(c), 1e-3))); col += EMBER*min(uBallLight, 1.5)*a*(0.55*exp(-e*e*700.0) + 0.16*exp(-e*e*40.0)); }
+      if (BALL && isRoom(uBallRoom, JOURNEY) && uBallLight > 0.0){ vec2 c = (uBall.xy - vec2(C.x*s, C.y))*0.10, m = vec2(v.x*s, v.y); float e = length(m - c*min(1.0, 0.15/max(length(c), 1e-3))); col += EMBER*min(uBallLight, 1.5)*a*(0.55*exp(-e*e*700.0) + 0.16*exp(-e*e*40.0)); }
     }
   }
   t = D - FIRE.z;
@@ -1388,7 +1306,7 @@ void bursting(vec2 q, float g, float tb, float front, float solid, inout vec3 co
   float out_ = 1.0 - pow(1.0 - t, 3.0), px = g/size; vec2 p = q/size; float d = length(p), an = atan(p.y, p.x), beat = floor(uBurst*18.0);
   // it is round: in front of what is behind its surface
   float round_ = sqrt(max(1.0 - d*d*0.55, 0.0)); solid *= clamp(0.5 + (front - tb + 0.62*size*round_)/(0.10*size), 0.0, 1.0); if (solid <= 0.0) return;
-  bool night = gRoom == 6 && uTone < 0.5;
+  bool night = gRoom == JOURNEY && uTone < 0.5;
 
   float glow = exp(-d*2.0)*(1.0 - smoothstep(0.15, 0.85, t))*0.75*solid; if (!gInk) col = mix(col, col*vec3(1.0, 0.82, 0.55) + EMBER*0.28, glow); gWarm = max(gWarm, glow); tone *= 1.0 - 0.25*glow;
 
@@ -1441,7 +1359,7 @@ void bursting(vec2 q, float g, float tb, float front, float solid, inout vec3 co
 void fire(vec2 w, float px, float front, float solid, inout vec3 col, inout float tone){
   float tb = D - uBall.z; if (tb < 0.06 || solid <= 0.0) return;
   vec2 q = uCam + (w*W - uCam)/D*tb - vec2(uBall.x, uBall.y + Y0); float g = W/D*px*tb;
-  gInk = uTone < 0.5 && uBallRoom < 5.5;
+  gInk = uTone < 0.5 && !isRoom(uBallRoom, JOURNEY);
   if (uBurst >= 0.0) bursting(q, g, tb, front, solid, col, tone); else if (uBallSize > 0.0) flying(q, g, tb, front, solid, col, tone);
 }
 
@@ -1463,17 +1381,17 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
   if (t > 0.0){
     hit = true; gT = t;
     P = C + r*t;
-    gThing = gRoom == 1 && all(lessThan(abs(vec3(P.x, P.y - Y0, -P.z) - uThing), uThingHalf)) ? 1.0 : 0.0;
+    gThing = gRoom == GYM && all(lessThan(abs(vec3(P.x, P.y - Y0, -P.z) - uThing), uThingHalf)) ? 1.0 : 0.0;
     float id = map(P).y;
-    if (gRoom == 5 && id > 59.8 && id < 61.2){ if (!monitor(C, r, id > 60.5, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
+    if (gRoom == CONTROL && id > 59.8 && id < 61.2){ if (!monitor(C, r, id > 60.5, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
     n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
     if (BALL && gBallAt < 9) gLit = ballLit(P, n, gTo);
-    if (gRoom == 6) return nightThing(P, n, r, t, id);
+    if (gRoom == JOURNEY) return nightThing(P, n, r, t, id);
     float ndv = max(dot(n, -r/L), 0.0);
     vec3 ld = normalize(lightPos() - P);
     float sh = shadow(P + n*0.012, ld, 2.2);
     float ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
-    float I = lit(P, n, sh)*ao; if (gRoom == 5) I += spill(P, n)*ao;
+    float I = lit(P, n, sh)*ao; if (gRoom == CONTROL) I += spill(P, n)*ao;
     float alb = 1.0;
     a1 = abs(n.y) > 0.80 ? vec3(0,0,1) : vec3(0,1,0); a2 = abs(n.y) > 0.80 ? vec3(1,0,0) : normalize(vec3(n.z, 0.35, -n.x) + 1e-4);
     float spec = pow(max(dot(reflect(r/L, n), ld), 0.0), 24.0);
@@ -1494,39 +1412,6 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     else if (id < 24.5){ alb = 0.66; a1 = normalize(vec3(0,1,1)); a2 = normalize(vec3(0,1,-1)); }
     else if (id < 25.5){ alb = 0.36; I = max(I, n.y < -0.05 ? 2.6 : 0.0); }
     else if (id < 26.5) I = 9.0;
-    else if (id < 31.5){                           // the mirror
-      vec3 rr = reflect(r, n); float LL = length(rr);
-      vec3 o2 = P + n*0.02;
-      float qx = (rr.x > 0.0 ? RX - o2.x : -RX - o2.x)/rr.x;
-      float qy = (rr.y > 0.0 ? Y1 - o2.y : Y0 - o2.y)/rr.y;
-      float qz = (rr.z > 0.0 ? -o2.z : -6.0 - o2.z)/rr.z;
-      float te = min(min(qx, qy), qz);
-      float e2, tt = 0.02; float hitT = -1.0;
-      for (int i = 0; i < 40; i++){ float d = map(o2 + rr*tt).x; if (d < 0.004){ hitT = tt; break; } tt += d/LL; if (tt > te) break; }
-      vec3 Q = o2 + rr*(hitT > 0.0 ? hitT : te);
-      float al = 0.9;
-      if (hitT > 0.0){ vec3 nn = normalAt(Q, 0.004); al = 0.55*lit(Q, nn, 1.0) + 0.05; }
-      else {
-        vec3 q = vec3(Q.x, Q.y - Y0, -Q.z);
-        if (te == qy && rr.y < 0.0){ vec2 u = vec2(q.x + 0.2, q.z)/0.40; al = mod(floor(u.x) + floor(u.y), 2.0) < 0.5 ? 1.0 : 0.10; }
-        else if (te == qz && rr.z > 0.0){
-          vec2 pw = Q.xy/W; float f = rectNorm(pw)/S;
-          al = f < 1.0 ? (rectNorm(pw)/S < 0.33 ? 0.4 : 0.85) : (f < 1.16 ? 0.05 : 0.72);
-        }
-        else if (te == qz){                        // a tall window behind the viewer
-          vec2 u = vec2(Q.x, q.y - 1.55); al = (abs(u.x) < 0.80 && abs(u.y) < 0.95) ? ((abs(abs(u.x) - 0.40) < 0.03 || abs(u.y) < 0.03 || abs(u.x) < 0.03) ? 0.12 : 1.5) : 0.34;
-        }
-        else {
-          vec2 u = (te == qx ? vec2(q.z, q.y) : q.xz)/0.40; vec2 f = min(fract(u), 1.0 - fract(u))*0.40;
-          al = min(f.x, f.y) < 0.012 ? 0.15 : 0.62;
-        }
-      }
-      I = al*(0.55 + 0.45*ndv); if (BALL && gBallAt == 0){ float m = glint(o2, rr/LL); I = max(I, 1.2*m); } alb = 1.0; a1 = normalize(vec3(0.0,1.0,0.0)); a2 = normalize(vec3(1.0,0.2,0.3));
-    }
-    else if (id < 32.5) alb = 0.95;
-    else if (id < 33.5){ alb = 0.92; vec3 nn = n; a1 = abs(nn.y) > 0.6 ? vec3(1,0,0) : normalize(vec3(0.2,1,0)); }
-    else if (id < 34.5) alb = 0.30;
-    else if (id < 35.5) alb = 0.24;
     else if (id > 50.0){
       vec3 p = vec3(P.x, P.y - Y0, -P.z);
       if (id < 51.5){ alb = 0.98; a1 = normalize(vec3(0.5,1.0,0.2)); vec2 u = vec2(p.x + p.z, p.y)/0.075; u.x += 0.5*mod(floor(u.y), 2.0); vec2 f = fract(u) - vec2(0.5, 0.9); extra = lineAt(abs(length(f) - 0.62)*0.075, rate(vec3(0,1,0), n, r, t), 0.9)*step(f.y, 0.0)*0.8; }
@@ -1559,12 +1444,12 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
       else if (id < 59.5){ alb = 0.34; if (n.z < -0.0 || abs(n.x) > 0.7){ float y = p.y/0.105; extra = lineAt(min(fract(y), 1.0 - fract(y))*0.105, rate(vec3(0,1,0), n, r, t), 1.3); if (abs(fract(y) - 0.5) < 0.13 && abs(p.z - 2.16) < 0.014) alb = 6.0; } }
     }
     else {
-      int k = int(id - 40.5); vec2 b; vec3 p = vec3(P.x, P.y - Y0, -P.z); vec3 q = toPhone(p, k, b);
-      vec3 nq = vec3(0.0); { vec2 bb; vec3 q2 = toPhone(p + vec3(n.x, n.y, -n.z)*0.01, k, bb); nq = (q2 - q)/0.01; }
+      vec2 b; vec3 p = vec3(P.x, P.y - Y0, -P.z); vec3 q = toPhone(p, b);
+      vec3 nq = vec3(0.0); { vec2 bb; vec3 q2 = toPhone(p + vec3(n.x, n.y, -n.z)*0.01, bb); nq = (q2 - q)/0.01; }
       alb = 0.16; I += spec*0.8;
       if (nq.z > 0.9){
         float g = rate(vec3(1,0,0), n, r, t)*0.9; float ln;
-        float a = phoneInk(q, b, float(k), max(g, 1e-6), ln);
+        float a = phoneInk(q, b, max(g, 1e-6), ln);
         float inS = step(max(abs(q.x) - b.x, abs(q.y) - b.y), -0.022);
         alb = 1.0; I = inS > 0.5 ? mix(1.15, 0.03, a) : 0.10; extra = ln;
         vec2 e = vec2(1,0);
@@ -1573,7 +1458,7 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     }
     float rim = 1.0 - smoothstep(0.0, 0.26, ndv);
     if (BALL && gBallAt < 9){
-      vec3 lb = gTo; float b = gLit*ao; bool glass = (id > 30.5 && id < 31.5) || (id > 53.5 && id < 56.5 && alb > 0.9) || (id > 40.0 && id < 50.0);
+      vec3 lb = gTo; float b = gLit*ao; bool glass = (id > 53.5 && id < 56.5 && alb > 0.9) || (id > 40.0 && id < 50.0);
       float shiny = id > 10.5 && id < 21.5 ? 1.0 : (glass ? 0.6 : 0.10), s = shiny*b*3.0*pow(max(dot(reflect(r/L, n), lb), 0.0), 22.0);
       I = I*(1.0 - 0.42*gDim) + (glass ? 0.12 : 1.0)*b; T = 1.0 - clamp(bright(I*alb + s), 0.0, 1.0);
       T = max(T, rim*0.75*(1.0 - 0.5*min(b, 1.0))); warmUp(b*(glass ? 0.35 : 1.0) + s + gWarm*1.5);
@@ -1583,14 +1468,14 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     }
   } else {
     if (objectsOnly && outline < 0.01) return o;
-    if (objectsOnly){ hit = true; if (gRoom == 5) gGround = NIGHT; o.ink = outline; o.tone = gRoom == 5 ? 1.0 : outline; return o; }
+    if (objectsOnly){ hit = true; if (gRoom == CONTROL) gGround = NIGHT; o.ink = outline; o.tone = gRoom == CONTROL ? 1.0 : outline; return o; }
     t = tw; P = C + r*t; gT = t;
     n = tw == D ? vec3(0,0,-1) : (tw == tx ? vec3(-sign(r.x),0,0) : vec3(0,-sign(r.y),0));
     if (BALL && gBallAt < 9) gLit = ballLit(P, n, gTo);
-    if (gRoom == 6) return nightAround(P, n, r, t, w, outline);
+    if (gRoom == JOURNEY) return nightAround(P, n, r, t, w, outline);
     float alb = wallTone(P, n, r, t, a1, a2, extra);
     vec2 sa = shadeAt(P, n);
-    float I = lit(P, n, sa.x)*corner(P)*sa.y; if (gRoom == 5) I += spill(P, n);
+    float I = lit(P, n, sa.x)*corner(P)*sa.y; if (gRoom == CONTROL) I += spill(P, n);
     float ball = gLit;
     // the frame of the picture on the far wall
     if (n.z < -0.5){
@@ -1688,35 +1573,35 @@ void main(){
 
   // something in the room outside may stand in front of this picture
   Hand hand; hand.a = 0.0; gHands = uHands > 0.999 || uHands > hash2(floor(gl_FragCoord.xy/uPxr) + 0.71);
-  Px o; bool hit = false; vec2 wj = w; float glass = room > 5.5 ? 1.0 : 0.0, inner = gPx, hpx = gPx;
+  Px o; bool hit = false; vec2 wj = w; float glass = isRoom(room, JOURNEY) ? 1.0 : 0.0, inner = gPx, hpx = gPx;
   float outer = mod(room + NR - 1.0, NR);
-  if (gHands && outer > 5.5){                                 // the hands and the glasses in front of the library
+  if (gHands && isRoom(outer, JOURNEY)){                                 // the hands and the glasses in front of the library
     wj = w*S; hpx = gPx*S; glass = lv < 0.5 && lv > -0.5 ? uPass.x : (lv > 0.5 && lv < 1.5 ? uPass.y : 1.0);
     if (glass > 0.0){ hand = handsAt(wj, hpx); hand.a *= glass; }
-  } else if (rn*k > (outer > 5.5 || abs(outer - 1.0) < 0.5 ? 0.33 : 0.55)){
+  } else if (rn*k > (isRoom(outer, JOURNEY) || isRoom(outer, GYM) ? 0.33 : 0.55)){
     gRoom = int(outer + 0.5);
     float keep = gPx; gPx *= S;
     vec2 wo = w*S;
-    if (gRoom == 1 ? wo.x < -0.32 || wo.x > 0.28 || wo.y < -0.19 || wo.y > 0.19 || (wo.x < -0.05 && wo.y < -0.01) : gRoom == 6 || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
+    if (gRoom == GYM ? wo.x < -0.32 || wo.x > 0.28 || wo.y < -0.19 || wo.y > 0.19 || (wo.x < -0.05 && wo.y < -0.01) : gRoom == JOURNEY || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
     float solid = lv < 0.5 && lv > -0.5 ? uPass.x : (lv > 0.5 && lv < 1.5 ? uPass.y : 1.0);
-    if (gRoom == 6){ wj = wo; glass = solid; hpx = gPx; }
+    if (gRoom == JOURNEY){ wj = wo; glass = solid; hpx = gPx; }
     if (hit){
       if (solid < 0.999 && solid <= hash2(floor(gl_FragCoord.xy/(uPxr*1.5)) + 0.37)) hit = false;
     }
     if (!hit) gPx = keep; else room = float(gRoom);
   }
-  if (gHands && outer < 0.5){                                   // and they reach in front of the picture in the library, where the gym is
+  if (gHands && isRoom(outer, LIBRARY)){                                 // and they reach in front of the picture in the library, where the gym is
     wj = w*S*S; hpx = inner*S*S; glass = lv < 0.5 ? uPass.x*smoothstep(0.0, 1.0, abs(uAl.y)) : (lv < 1.5 ? uPass.x : (lv < 2.5 ? uPass.y : 1.0));
     if (glass > 0.0){ hand = handsAt(wj, hpx); hand.a *= glass; }
   }
-  if (gHands && room > 5.5 && !hit) hand = handsAt(w, gPx);
+  if (gHands && isRoom(room, JOURNEY) && !hit) hand = handsAt(w, gPx);
   if (hand.a > 0.996){ o.ink = 0.0; o.tone = 1.0; gGround = NIGHT; gLine = PALE; gT = hand.t; }
   else if (!hit){ gRoom = int(room + 0.5); bool dummy; o = look(w, false, dummy); }
 
   // rooms you are not pointing at step back
   float dimmed = uHover.x < -0.5 ? 0.0 : (abs(uHover.x - room) < 0.5 ? 0.0 : uHover.y);
   col = mix(gGround*sheet, gLine, o.ink*(0.955 + 0.06*grain));
-  if (glass > 0.0){ float far = gT; if (gHands && room < 5.5) gT = 1e3; light(wj, hpx, glass, room > 5.5, col, o.tone); gT = far; }
+  if (glass > 0.0){ float far = gT; if (gHands && !isRoom(room, JOURNEY)) gT = 1e3; light(wj, hpx, glass, isRoom(room, JOURNEY), col, o.tone); gT = far; }
   // the line around a picture lies half on this side, so light and dark rooms meet without steps
   if (!hit){
     vec2 e2 = vec2(w.x > 0.0 ? w.x/VMAX.x : w.x/VMIN.x, w.y > 0.0 ? w.y/VMAX.y : w.y/VMIN.y);
@@ -1726,7 +1611,7 @@ void main(){
   if (gHands && glass > 0.0){
     if (hand.a > 0.0){ col = mix(col, hand.col*sheet, hand.a); o.tone = mix(o.tone, hand.tone, hand.a); gWarm = mix(gWarm, hand.warm, hand.a); }
     magic(wj, hpx, glass, col, o.tone);
-    if (hand.a > 0.5){ gT = hand.t; if (room < 5.5){ hit = true; room = 6.0; gRoom = 6; if (uHover.x > -0.5) dimmed = abs(uHover.x - 6.0) < 0.5 ? 0.0 : uHover.y; } }
+    if (hand.a > 0.5){ gT = hand.t; if (!isRoom(room, JOURNEY)){ hit = true; room = float(JOURNEY); gRoom = JOURNEY; if (uHover.x > -0.5) dimmed = isRoom(uHover.x, JOURNEY) ? 0.0 : uHover.y; } }
   }
   if (BALL){
     // It can be in this room, or in one that this one hangs in: then it is in front of all of this
@@ -1739,7 +1624,7 @@ void main(){
     }
   }
   if (uTone > 0.5){ outColor = vec4(vec3(1.0 - o.tone), 1.0); return; }
-  if (uThingOn > 0.0) dimmed = max(dimmed, 0.60*uThingOn*(1.0 - (hit || (room > 0.5 && room < 1.5) ? gThing : 0.0)));
+  if (uThingOn > 0.0) dimmed = max(dimmed, 0.60*uThingOn*(1.0 - (hit || isRoom(room, GYM) ? gThing : 0.0)));
   col = mix(col, paper, 0.72*dimmed);
   col = mix(col, INK, bar(-out_*uPxr, 1.1*uPxr));
   }

@@ -1,6 +1,8 @@
 #ifndef PICTURETHINGS_H
 #define PICTURETHINGS_H
 
+#include "PictureOrder.h"
+
 #include <glm/glm.hpp>
 
 #include <vector>
@@ -57,7 +59,7 @@ public:
 
   //In the gym
   static const int COUNT = 3;
-  static const int ROOM = 1;
+  static const int ROOM = PictureOrder::GYM;
 
 private:
   static std::vector<glm::dvec3> getCornersOf(glm::dvec3 _middle, glm::dvec3 _half);

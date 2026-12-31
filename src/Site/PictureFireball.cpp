@@ -129,7 +129,7 @@ bool PictureFireball::launch()
   //If it is the other way around, the ball is really in front of that room: just as big, but closer to you
   int pointedRoom;
   sight = getPointed(pointedRoom);
-  int deeper = PictureMaths::wrap(pointedRoom - room + PictureWalk::ROOMS / 2, PictureWalk::ROOMS) - PictureWalk::ROOMS / 2;
+  int deeper = PictureMaths::wrap(pointedRoom - room + (PictureWalk::ROOMS - 1) / 2, PictureWalk::ROOMS) - (PictureWalk::ROOMS - 1) / 2;
   if (deeper == 1)
   {
     sight *= std::exp(-PictureWalk::LS);
