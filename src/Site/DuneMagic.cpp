@@ -36,7 +36,7 @@ glm::vec3 DuneMagic::getPath(int _thread, float _along)
   {
     float slow = 1.0f - std::exp(-_along * 3.2f);
     glm::vec3 drift = glm::vec3(std::sin(_along * 5.0f + time * 0.5f + _thread), 0.4f * std::sin(_along * 4.0f - time * 0.37f + _thread * 2.0f), std::cos(_along * 4.6f + time * 0.41f));
-    return tip + direction * 3.0f * slow + glm::vec3(7.5f, 1.6f - 3.0f * (_thread - 3), 2.0f) * _along * _along + drift * 1.3f * _along;
+    return tip + direction * 3.0f * slow + glm::vec3(7.5f - 3.0f * (_thread - 3), 1.6f - 9.5f * (_thread - 3), 2.0f) * _along * _along + drift * 1.3f * _along;
   }
 
   //First out of the fingertip, then in rings around the temple, or along the top of the rim
@@ -196,7 +196,7 @@ void DuneMagic::onTick()
     return;
   }
   //The air behind the Frame glows a little, so that something black stands out against it
-  threads.lock()->addSign(glm::vec3(matrix * glm::vec4(0.5f, 0.6f, -7.0f, 1.0f)), camera.lock()->getShapeScale() * 27.0f, 0.0f, glm::vec3(0.015f, 0.023f, 0.037f) * solid, 9);
+  threads.lock()->addSign(glm::vec3(matrix * glm::vec4(0.5f, 0.6f, -18.0f, 1.0f)), camera.lock()->getShapeScale() * 27.0f, 0.0f, glm::vec3(0.015f, 0.023f, 0.037f) * solid, 9);
   addThreads(light);
   addSigns(light);
   addStars(light);

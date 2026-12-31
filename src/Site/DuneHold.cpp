@@ -41,9 +41,11 @@ void DuneHold::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
 
   //The page brings the real Frame along, it is never one of the engine's own files
   geometries.resize(3);
+  hasFrame = false;
   if (geometries.at(0).loadFile("/frame.obj", ACETATE))
   {
     geometries.at(0).fitFrame("/frame.obj");
+    hasFrame = true;
   }
   else
   {
@@ -312,6 +314,21 @@ glm::mat4 DuneHold::getMatrix(int _number)
   matrix = glm::translate(matrix, glm::vec3(side * away * 9.0f, -away * 3.0f, 0.0f));
   glm::vec3 hinge = glm::vec3(side * 6.9f, 1.1f, -0.6f);
   matrix = glm::translate(matrix, hinge);
+  if (hasFrame == true)
+  {
+    //The fingers were fitted to a plain Frame. The real one has its hinges further back, so each hand moves by a few millimetres
+    glm::vec3 grip = glm::vec3(side * 6.6f, 0.95f, -1.5f) - hinge;
+    glm::vec3 shift = glm::vec3(0.217f, -0.2f, -0.147f);
+    glm::vec3 turning = glm::vec3(0.0006f, 0.0059f, -0.0067f);
+    if (_number == 2)
+    {
+      shift = glm::vec3(0.003f, -0.118f, -0.416f);
+      turning = glm::vec3(-0.0452f, -0.0233f, -0.0344f);
+    }
+    matrix = glm::translate(matrix, grip + shift);
+    matrix = glm::rotate(matrix, glm::length(turning), glm::normalize(turning));
+    matrix = glm::translate(matrix, -grip);
+  }
   matrix = glm::rotate(matrix, 0.012f * std::sin(time * 0.7f + side), glm::vec3(0.0f, 0.0f, 1.0f));
   return glm::translate(matrix, -hinge);
 }

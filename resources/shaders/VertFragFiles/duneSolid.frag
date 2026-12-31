@@ -318,7 +318,7 @@ Surface surfaceOf(inout vec3 n, inout float open)
         s.color = vec3(0.0075, 0.0078, 0.0085);
         s.shine = vec3(0.045);
         s.rough = 0.25 + 0.05 * noise(p * 2.0);
-        s.studio = 9.0;
+        s.studio = 5.5;
         if(material == MARK)
         {
             // Pressed into the temple: the same black, only smoother
@@ -550,7 +550,7 @@ void main()
     {
         // Nearly nothing, until the light comes from the side
         float side = 1.0 - clamp(dot(n, v), 0.0, 1.0);
-        float mirror = 0.045 + 0.75 * pow(side, 4.0);
+        float mirror = 0.045 * (1.0 - 0.5 * held) + 0.75 * pow(side, 4.0);
         vec3 r = reflect(-v, n);
         vec3 color = around(r, 0.05, 1.6) * mirror * 1.5;
         // The green and purple of a coating
@@ -561,7 +561,7 @@ void main()
         {
             color += vec3(0.5, 0.8, 1.0) * magus[i].w * mirror * pow(max(dot(r, normalize(magus[i].xyz - FragPos)), 0.0), 160.0) * 3.0;
         }
-        float cover = (0.10 + 0.25 * mirror) * smoothstep(0.0, 0.2, edge);
+        float cover = (0.10 - 0.05 * held + 0.25 * mirror) * smoothstep(0.0, 0.2, edge);
         FragColor = vec4(color * smoothstep(0.0, 0.2, edge) + vec3(0.004, 0.006, 0.009) * cover, cover);
         return;
     }
@@ -590,6 +590,11 @@ void main()
     float thick;
     float lit = flameLit(plain, thick);
     vec3 warm = mix(vec3(1.0, 0.50, 0.20), vec3(1.0, 0.62, 0.31), exp(-away * 0.35)) * flameLight * 17.0 / (1.6 + away * away * 0.85);
+    if(material == ACETATE)
+    {
+        // Black has to stay black next to all that skin and steel
+        warm *= mix(1.0, 0.3, held);
+    }
     color += lampOn(s, n, v, toFlame, warm, lit, 0.10 / (0.6 + away)) * mix(0.35, 1.0, open);
     if(s.through.r < 50.0)
     {
@@ -606,7 +611,7 @@ void main()
         float far = length(there) * 0.1 / size;
         there = normalize(there) * far;
         vec3 light = vec3(0.34, 0.66, 1.0) * magus[i].w * 0.52 / (0.030 + far * far * 1.6);
-        color += lampOn(s, n, v, there / far, min(light, vec3(9.0)), mix(0.4, 1.0, open), 0.06);
+        color += lampOn(s, n, v, there / far, min(light, vec3(material == SKIN || material == NAIL ? 1.5 : 5.0)), mix(0.4, 1.0, open), 0.06);
         if(s.through.r < 50.0)
         {
             color += s.color * vec3(0.9, 0.55, 0.5) * light * 0.05 * exp(-far * 5.0);
@@ -634,10 +639,10 @@ void main()
     if(material == ACETATE || material == HINGE || material == MARK)
     {
         // What the two hands are here for: light runs along its edges, cold from the magus and warm from the flame
-        float edgeOn = pow(1.0 - clamp(dot(plain, v), 0.0, 1.0), 1.6);
+        float edgeOn = pow(1.0 - clamp(dot(plain, v), 0.0, 1.0), 2.0);
         vec3 cold = vec3(0.36, 0.56, 0.86) * mix(1.25, 0.7, smoothstep(-6.0, 6.0, place.x));
         vec3 around_ = mix(vec3(0.95, 0.42, 0.13) * 0.8, cold, smoothstep(-0.45, 0.35, plain.y));
-        color += around_ * edgeOn * (0.10 + 0.40 * held) * mix(1.0, 0.35, smoothstep(-0.8, -3.0, place.z)) + around_ * 0.016 * held;
+        color += around_ * edgeOn * (0.10 + 0.72 * held) * mix(1.0, 0.12, smoothstep(-0.8, -3.0, place.z)) + around_ * 0.004 * held;
     }
 
     // The sky and the lit sand, as far as they get in

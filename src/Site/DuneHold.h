@@ -82,6 +82,7 @@ private:
   std::vector<std::shared_ptr<DuneSolid>> solids;
   std::map<std::string, std::pair<glm::vec3, glm::vec3>> points;
   std::vector<GLuint> textures;
+  bool hasFrame;
   bool hasSkin;
   bool hasCloth;
   bool hasMetal;
