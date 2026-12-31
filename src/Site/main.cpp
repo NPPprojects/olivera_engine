@@ -7,6 +7,7 @@
 #include "WizardScene.h"
 #include "MazeScene.h"
 #include "SneezeScene.h"
+#include "FilmScene.h"
 
 #include <string>
 
@@ -85,6 +86,10 @@ int main(int _argc, char* _argv[])
   else if (name == "maze")
   {
     scene = std::make_unique<MazeScene>();
+  }
+  else if (name == "film")
+  {
+    scene = std::make_unique<FilmScene>();
   }
   else if (name == "sneeze")
   {
