@@ -5,7 +5,7 @@ precision highp int;
 // One picture, seven rooms. Every room has the next room hanging on its far wall,
 // and the last has the first. Each pixel works out which room it is in, then
 // looks into that room with a ray and draws what it finds as engraved lines.
-// Two things have colours of their own: the big monitor in the control room, which
+// Two things have colours of their own: the big monitors in the control room, which
 // shows a real desktop, and the Journey room, a night drawn in pale lines on dark.
 
 uniform vec2  uRes;    // canvas size in device pixels
@@ -30,6 +30,8 @@ uniform float uBake;   // 1 while drawing the shadow sheet
 uniform sampler2D uShade; // shadows on walls, floor and ceiling: 7 rooms down, 5 surfaces across
 uniform sampler2D uDesk;  // the desktop on the big monitor, 1280 x 800 with mipmaps, uploaded without a flip: its first row is the top, at v = 0
 uniform float uDeskOn;    // 1 when there is a desktop, 0 shows a drawing of one
+uniform sampler2D uEngine; // the same for the monitor on the right, which shows the engine at work
+uniform float uEngineOn;
 
 // The two hands of the Journey room and what they hold, drawn by assets/hands/room.py. See handsAt()
 uniform sampler2D uLines, uForm, uDepth, uKind;
@@ -420,38 +422,31 @@ vec2 mapWork(vec3 p){                 // a hen, a table of poker chips, and a ph
   return r;
 }
 
-// Screens in the control room: 0 left above, 1 right above, 2 right below, 3 the big monitor.
-// The big one's place is also known to print.js, which puts the real desktop on top of it.
-vec3 toScreen(vec3 p, int i, out vec2 b){
-  vec3 q;
-  if (i == 0){ b = vec2(0.36, 0.215); q = p - vec3(-1.54, 2.215, 0.86); q.xz = rot(0.42)*q.xz; }
-  else if (i == 1){ b = vec2(0.40, 0.250); q = p - vec3(1.56, 1.93, 0.86); q.xz = rot(-0.46)*q.xz; }
-  else { b = vec2(0.43, 0.270); q = p - vec3(1.53, 1.31, 0.98); q.xz = rot(-0.40)*q.xz; }
-  return q;
-}
+// The small screen in the control room, above on the left
+vec3 toScreen(vec3 p, out vec2 b){ b = vec2(0.36, 0.215); vec3 q = p - vec3(-1.54, 2.215, 0.86); q.xz = rot(0.42)*q.xz; return q; }
+
+// Two big monitors, each other's mirror image: my desktop on the left, the engine on the right. Where they are is also in
+// PictureWalk and PictureThings, because the page puts real things on top of them
 const vec3 MON = vec3(-1.32, 1.47, 1.05); const vec2 MONB = vec2(0.68, 0.425);
 vec3 toMonitor(vec3 p){ vec3 q = p - MON; q.xz = mat2(0.955336, 0.295520, -0.295520, 0.955336)*q.xz; return q; }
 
 vec2 mapControl(vec3 p){
   vec2 r = vec2(1e3, 0.0);
-  if (p.x < 0.0) add(r, 1.04 - p.x, 54.0);                    // everything on the other side is at least this far away
-  for (int i = p.x < 0.0 ? 0 : 1; i < (p.x < 0.0 ? 1 : 3); i++){
-    vec2 b; vec3 q = toScreen(p, i, b);
-    add(r, sdRBox(q, vec3(b + 0.018, 0.022), 0.012), 54.0 + float(i));
-    if (i == 2) add(r, min(sdCaps(q, vec3(0.0, -b.y, -0.04), vec3(0.0, -b.y - 0.26, -0.05), 0.022), sdBox(q - vec3(0.0, -0.545, 0.0), vec3(0.13, 0.007, 0.09))), 12.0);
-    else add(r, sdCaps(q, vec3(0.0, 0.0, -0.03), vec3(0.0, 0.0, -0.55), 0.024), 12.0);        // on an arm from the wall
-  }
-  if (p.x > 0.0) add(r, p.x + 0.40, 58.0);
-  else {
-  vec3 m = toMonitor(p);                                      // its glass is exactly at z = 0
+  vec3 m = toMonitor(vec3(-abs(p.x), p.yz));                  // the glass is exactly at z = 0
   float ms = sdRBox(m + vec3(0.0, 0.0, 0.018), vec3(MONB + 0.020, 0.018), 0.008);
-  add(r, ms, 60.0);
+  add(r, ms, p.x < 0.0 ? 60.0 : 61.0);
   if (ms < 0.5){                                              // a bulge behind it, a neck and a foot on the desk
     float st = sdRBox(m + vec3(0.0, 0.02, 0.055), vec3(0.24, 0.17, 0.030), 0.02);
     st = min(st, sdRBox(m - vec3(0.0, -0.45, -0.085), vec3(0.070, 0.27, 0.012), 0.008));
     st = min(st, sdRBox(m - vec3(0.0, -0.700, 0.010), vec3(0.235, 0.010, 0.125), 0.008));
     add(r, st, 12.0);
   }
+  if (p.x > 0.0) add(r, p.x + 0.40, 58.0);                    // everything on the other side is at least this far away
+  else {
+  add(r, 0.62 - p.x, 54.0);
+  vec2 b; vec3 q = toScreen(p, b);
+  add(r, sdRBox(q, vec3(b + 0.018, 0.022), 0.012), 54.0);
+  add(r, sdCaps(q, vec3(0.0, 0.0, -0.03), vec3(0.0, 0.0, -0.55), 0.024), 12.0);              // on an arm from the wall
   add(r, sdCyl(p.xz - vec2(-1.74, 1.50), p.y - 0.815, 0.043, 0.055), 23.0);
   // the chair, pushed back, and low enough to see all of the monitor over it
   vec3 c = p - vec3(-0.78, 0.0, 1.98); float far = length(c - vec3(0.0, 0.48, 0.0)) - 0.62;
@@ -472,10 +467,10 @@ vec2 mapControl(vec3 p){
   float ds = sdRBox(d - vec3(1.50, 0.735, 1.20), vec3(0.50, 0.026, 1.00), 0.012);
   ds = min(ds, sdBox(vec3(d.x - 1.07, d.y - 0.36, abs(d.z - 1.20) - 0.93), vec3(0.030, 0.35, 0.030)));
   add(r, ds, 22.0);
-  vec3 k = p.x < 0.0 ? p - vec3(-1.30, 0.775, 1.52) : p - vec3(1.40, 0.775, 1.42); k.xz = rot(p.x > 0.0 ? -0.40 : 0.30)*k.xz;
+  vec3 k = d - vec3(1.30, 0.775, 1.52); k.x *= p.x > 0.0 ? 1.0 : -1.0; k.xz = rot(p.x > 0.0 ? -0.30 : 0.30)*k.xz;
   float kb = sdRBox(k, vec3(0.235, 0.014, 0.085), 0.008);
   add(r, kb, 57.0);
-  add(r, sdEll(k - vec3(p.x > 0.0 ? -0.32 : 0.0, 0.0, p.x > 0.0 ? 0.02 : 9.0), vec3(0.036, 0.024, 0.056)), 12.0);
+  add(r, sdEll(k - vec3(0.32, 0.0, p.x > 0.0 ? 0.02 : 9.0), vec3(0.036, 0.024, 0.056)), 12.0);
   add(r, sdRBox(p - vec3(1.70, 0.36, 2.02), vec3(0.17, 0.32, 0.24), 0.015), 59.0);
   return r;
 }
@@ -571,7 +566,7 @@ const vec3 BC[42] = vec3[42](
   vec3(-1.20,1.00,1.22), vec3(1.38,0.66,1.02), vec3(1.88,1.95,1.00), vec3(0.10,2.62,1.05), vec3(1.735,1.87,0.07), vec3(0.0,9.0,0.0),
   vec3(1.22,0.80,1.12), vec3(-1.22,0.94,1.28), vec3(-1.45,1.98,0.72), vec3(-0.14,2.42,0.98), vec3(1.42,2.28,0.80), vec3(-0.25,0.29,2.07),
   vec3(-1.28,0.68,1.28), vec3(1.27,0.60,1.18), vec3(-0.66,2.30,1.05), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
-  vec3(-1.32,1.33,1.05), vec3(1.53,1.47,0.70), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.78,0.50,1.98), vec3(-1.62,2.215,0.55),
+  vec3(-1.32,1.33,1.05), vec3(1.32,1.33,1.05), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.78,0.50,1.98), vec3(-1.62,2.215,0.55),
   vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,0.06,2.12), vec3(-1.05,0.95,2.03), vec3(1.05,0.87,1.78));
 const vec3 BH[42] = vec3[42](
   vec3(0.42,0.92,0.42), vec3(0.32,0.30,0.66), vec3(0.18,1.50,1.95), vec3(0.18,1.50,1.95), vec3(2.05,0.18,1.95), vec3(0.01),
@@ -579,7 +574,7 @@ const vec3 BH[42] = vec3[42](
   vec3(0.46,1.06,0.46), vec3(0.50,0.74,0.97), vec3(0.18,0.44,0.44), vec3(0.36,0.38,0.36), vec3(0.20,0.78,0.10), vec3(0.01),
   vec3(0.52,0.84,0.52), vec3(0.52,0.52,0.52), vec3(0.36,0.38,0.36), vec3(0.90,0.36,0.40), vec3(0.34,0.38,0.34), vec3(0.36,0.36,0.36),
   vec3(0.56,0.70,0.50), vec3(0.56,0.62,0.56), vec3(0.54,0.44,0.20), vec3(0.01), vec3(0.01), vec3(0.01),
-  vec3(0.72,0.60,0.30), vec3(0.47,0.74,0.72), vec3(0.54,0.46,1.04), vec3(0.54,0.46,1.06), vec3(0.42,0.52,0.42), vec3(0.40,0.27,0.60),
+  vec3(0.72,0.60,0.30), vec3(0.72,0.60,0.30), vec3(0.54,0.46,1.04), vec3(0.54,0.46,1.06), vec3(0.42,0.52,0.42), vec3(0.40,0.27,0.60),
   vec3(0.68,0.34,0.62), vec3(0.78,0.44,0.40), vec3(0.78,0.44,0.40), vec3(0.20,0.07,0.14), vec3(1.05,1.02,0.90), vec3(1.05,0.82,0.70));
 
 // The stretch of a ray worth walking along, or nothing
@@ -971,15 +966,16 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
 
 struct Px { float ink; float tone; };
 
-// The big monitor is a real picture of a desktop, not lines. Where it lies is worked out
-// from the ray itself, so it stays put to a fraction of a pixel.
-vec3 deskAt(vec2 uv, vec2 dx, vec2 dy){
+// The big monitors show real pictures, not lines. Where they lie is worked out
+// from the ray itself, so they stay put to a fraction of a pixel.
+vec3 deskAt(bool engine, vec2 uv, vec2 dx, vec2 dy){
   vec2 px = uv*vec2(1280.0, 800.0), f = max(abs(dx) + abs(dy), 1e-6)*vec2(1280.0, 800.0);
   vec2 i = floor(px - 0.5) + 0.5;                             // closer than life size: keep the edges of its pixels crisp
   vec2 s = clamp((px - i - 0.5)/min(f, 1.0) + 0.5, 0.0, 1.0);
-  return textureGrad(uDesk, (i + s)/vec2(1280.0, 800.0), dx*0.85, dy*0.85).rgb;
+  uv = (i + s)/vec2(1280.0, 800.0); dx *= 0.85; dy *= 0.85;
+  return engine ? textureGrad(uEngine, uv, dx, dy).rgb : textureGrad(uDesk, uv, dx, dy).rgb;
 }
-float drawnDesk(vec2 q, float g, float gn){                   // a drawing of one, until the real one is there
+float drawnDesk(vec2 q, float g, float gn){                   // a drawing of a desktop, until the real one is there
   float y0 = MONB.y - 0.030, a = 0.0;
   if (q.y > y0) return 0.55 + 0.35*step(abs(q.x), 0.05);
   bool right = q.x > 0.10; float lo = right ? 0.10 : -MONB.x, hi = right ? MONB.x : 0.10, mid = -0.02;
@@ -991,39 +987,46 @@ float drawnDesk(vec2 q, float g, float gn){                   // a drawing of on
   if (w < -0.02 && fx > 0.0 && fx < 0.2 + 0.6*hash1(ln*3.1 + lo*7.0 + bot*3.0) && abs(fy - 0.5) < 0.18) a = max(a, 0.5);
   return a;
 }
-bool monitor(vec3 C, vec3 r, out Px o){
-  vec3 c = toMonitor(vec3(C.x, C.y - Y0, -C.z)), d = toMonitor(MON + vec3(r.xy, -r.z));
+bool monitor(vec3 C, vec3 r, bool engine, out Px o){
+  // the one on the right is worked out in the mirror, only its picture isn't
+  float side = engine ? -1.0 : 1.0, there = engine ? uEngineOn : uDeskOn;
+  vec3 c = toMonitor(vec3(C.x*side, C.y - Y0, -C.z)), d = toMonitor(MON + vec3(r.x*side, r.y, -r.z));
   float t = -c.z/d.z; vec3 q = c + d*t;
   vec2 e = abs(q.xy) - MONB; if (max(e.x, e.y) > 0.021 || abs(q.z) > 0.01) return false;
   // one device pixel to the side and up, on the glass
   float k = t*W/D*gPx; vec2 ax = vec2(0.955336, 0.0), nd = vec2(0.295520, 0.0)/d.z;       // the glass turns away along x only
   vec2 dx = (ax - d.xy*nd.x)*k, dy = vec2(0.0, 1.0)*k;
   float g = max(length(dx), length(dy)), on = clamp(0.5 - max(e.x, e.y)/g, 0.0, 1.0);
-  vec2 sc = vec2(0.5, -0.5)/MONB, uv = clamp(vec2(0.5) + q.xy*sc, 0.0, 1.0);
+  q.x *= side; vec2 sc = vec2(0.5, -0.5)/MONB, uv = clamp(vec2(0.5) + q.xy*sc, 0.0, 1.0);
   vec3 s = vec3(0.0);
-  if (uDeskOn > 0.0){
-    s = deskAt(uv, dx*sc, dy*sc);
+  if (there > 0.0){
+    s = deskAt(engine, uv, dx*sc, dy*sc);
     // from afar it shines, close by its colours are exactly those of the desktop
     float far = smoothstep(0.0011, 0.0045, g*uPxr);
     vec3 b = max(mix(vec3(dot(s, vec3(0.30, 0.59, 0.11))), s, 1.22), 0.0); s = mix(s, 1.0 - pow(1.0 - min(b, 1.0), vec3(1.50)), far);
   }
-  if (uDeskOn < 1.0){
+  if (there < 1.0){
     float a = drawnDesk(q.xy, g, g);
     vec3 dr = mix(INK, PAPER, max(engrave(a, q.y, g, q.x*0.8 + q.y*0.6, g), 0.0)); if (uTone > 0.5) dr = vec3(a);
-    s = mix(dr, s, uDeskOn);
+    s = mix(dr, s, there);
   }
-  if (BALL && gBallAt == 0) s += PAPER*0.60*glint(C + r*t, reflect(normalize(r), normalize(vec3(0.295520, 0.0, -0.955336))));
+  if (BALL && gBallAt == 0) s += PAPER*0.60*glint(C + r*t, reflect(normalize(r), normalize(vec3(0.295520*side, 0.0, -0.955336))));
   gGround = mix(INK, s, on); gLine = INK; o.ink = 0.0;
   o.tone = 1.0 - clamp(dot(gGround, vec3(0.30, 0.59, 0.11))*2.3 - 0.28, 0.0, 1.0);
   return true;
 }
-// What it throws on the room: a glow on the wall behind it, and its colours on the desk
-float spill(vec3 P, vec3 n){
-  vec3 q = toMonitor(vec3(P.x, P.y - Y0, -P.z)); vec2 e = max(abs(q.xy) - MONB, 0.0);
+// What they throw on the room: a glow on the wall behind, and light on the desk in front. The desktop's has its colours, the
+// engine's is grey
+vec2 glowOf(vec3 P, vec3 n, out vec3 q){
+  q = toMonitor(vec3(P.x, P.y - Y0, -P.z)); vec2 e = max(abs(q.xy) - MONB, 0.0);
   float back = 1.15*exp(-length(e)*3.4)*(1.0 - smoothstep(-0.10, 0.55, q.z))*(0.35 + 0.65*abs(n.z));
   vec3 l = vec3(-e*sign(q.xy), -q.z); float d2 = dot(l, l) + 0.02;
   vec3 m = vec3(n.x, n.y, -n.z); m.xz = mat2(0.955336, 0.295520, -0.295520, 0.955336)*m.xz;
-  float front = max(q.z, 0.0)/sqrt(d2)*max(dot(m, l + vec3(0.0, 0.10, 0.0)), 0.0)/sqrt(d2)/(1.0 + 2.2*d2);
+  return vec2(back, max(q.z, 0.0)/sqrt(d2)*max(dot(m, l + vec3(0.0, 0.10, 0.0)), 0.0)/sqrt(d2)/(1.0 + 2.2*d2));
+}
+float spill(vec3 P, vec3 n){
+  vec3 q; vec2 g = glowOf(vec3(-P.x, P.yz), vec3(-n.x, n.yz), q); float grey = (g.x*0.7 + g.y)*mix(0.45, 1.0, uEngineOn);
+  g = glowOf(P, n, q); float back = g.x, front = g.y;
   float a = (back*0.7 + front)*mix(0.45, 1.0, uDeskOn);
   if (uDeskOn > 0.0 && a > 0.001){                            // the part of the desktop in front of this spot
     vec3 c = textureLod(uDesk, clamp(vec2(0.5) + q.xy*vec2(0.5, -0.5)/MONB, 0.1, 0.9), 7.0).rgb; c /= max(max(c.r, c.g), max(c.b, 0.05));
@@ -1031,7 +1034,7 @@ float spill(vec3 P, vec3 n){
     vec3 less = (1.0 - c)*0.34*(1.0 - exp(-front*2.2 - back*0.9))*uDeskOn;
     gGround = PAPER*(1.0 - less/(1.0 + less*5.0));
   }
-  return a;
+  return a + grey;
 }
 
 // ---------------------------------------------------------------- the Journey room, at night
@@ -1458,7 +1461,7 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     P = C + r*t;
     gThing = gRoom == 1 && all(lessThan(abs(vec3(P.x, P.y - Y0, -P.z) - uThing), uThingHalf)) ? 1.0 : 0.0;
     float id = map(P).y;
-    if (gRoom == 5 && id > 59.8 && id < 60.2){ if (!monitor(C, r, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
+    if (gRoom == 5 && id > 59.8 && id < 61.2){ if (!monitor(C, r, id > 60.5, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
     n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
     if (BALL && gBallAt < 9) gLit = ballLit(P, n, gTo);
     if (gRoom == 6) return nightThing(P, n, r, t, id);
@@ -1529,15 +1532,15 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
         if (abs(n.y) < 0.5){ extra = lineAt(min(fract(y), 1.0 - fract(y))*0.027, g, 1.3); float w = atan(n.x, n.z)*8.0/(2.0*PI) + hash1(floor(y))*3.0; alb = fract(w) < 0.42 ? 0.14 : (mod(floor(y*0.31 + p.x*3.0), 2.0) < 0.5 ? 1.05 : 0.55); }
         else { vec3 c = p - vec3(1.27, 0.0, 1.18); float best = 9.0; for (int i = 0; i < 7; i++){ float a = float(i)*0.8976 + 0.3; best = min(best, length(c.xz - (i == 6 ? vec2(0.0) : vec2(cos(a), sin(a))*0.255))); } extra = lineAt(abs(best - 0.058), rate(vec3(1,0,0), n, r, t), 1.3); }
       }
-      else if (id < 56.5){                        // screens: tiled windows and a bar
-        int k = int(id - 53.5); vec2 b, bb; vec3 q = toScreen(p, k, b), q2 = toScreen(p + vec3(n.x, n.y, -n.z)*0.01, k, bb);
+      else if (id < 56.5){                        // the small screen: tiled windows and a bar
+        vec2 b; vec3 q = toScreen(p, b), q2 = toScreen(p + vec3(n.x, n.y, -n.z)*0.01, b);
         alb = 0.20; I += spec;
         if ((q2 - q).z > 0.009){
           float g = max(rate(vec3(0,1,0), n, r, t), 1e-6); vec2 u = q.xy; a1 = vec3(0,1,0);
           float in_ = aaBox(u, b - 0.008, g), glow = 0.0, y0 = -b.y + 0.075;
-          float split = k == 0 ? 0.08 : (k == 1 ? -0.10 : 0.0);
+          float split = 0.08;
           bool right = u.x > split; vec2 lo = vec2(right ? split : -b.x, y0), hi = vec2(right ? b.x : split, b.y);
-          if (right && k != 1){ float m = 0.02; if (u.y > m) lo.y = m; else hi.y = m; }
+          if (right){ float m = 0.02; if (u.y > m) lo.y = m; else hi.y = m; }
           vec2 c = 0.5*(lo + hi), hs = 0.5*(hi - lo) - 0.014;
           float w = max(abs(u.x - c.x) - hs.x, abs(u.y - c.y) - hs.y);
           glow = w < 0.0 ? 0.08 : 0.26;           // windows on a lighter wallpaper

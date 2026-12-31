@@ -1063,10 +1063,10 @@ bool PictureWalk::goTo(int _goal, double _to)
 {
   zoomJob.isRunning = false;
   nextGoal = GOAL_NONE;
-  int goalRoom = PictureThings::ROOM;
-  if (_goal == GOAL_MONITOR)
+  int goalRoom = CONTROL;
+  if (_goal != GOAL_MONITOR)
   {
-    goalRoom = CONTROL;
+    goalRoom = PictureThings::getRoom(_goal);
   }
   if (state.mode != ROOM || (_goal == goal && _to == state.zoom) || (_to == 0.0 && state.zoom == 0.0) || (_to > 0.0 && (int)state.room != goalRoom))
   {

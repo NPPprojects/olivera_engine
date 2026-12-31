@@ -291,7 +291,7 @@ glm::mat4 DuneHold::getMatrix(int _number)
   glm::mat4 matrix = glm::translate(glm::mat4(1.0f), camera.lock()->getShapePosition() + glm::vec3(0.0f, std::sin(time * 0.6f) * 0.025f, 0.0f));
   matrix = glm::rotate(matrix, camera.lock()->getShapeRoll(), glm::vec3(0.0f, 0.0f, 1.0f));
   matrix = glm::rotate(matrix, 0.13f - 0.12f * hands + 0.02f * std::sin(time * 0.43f), glm::vec3(1.0f, 0.0f, 0.0f));
-  matrix = glm::rotate(matrix, (0.1f + 0.05f * std::sin(time * 0.29f)) * hands, glm::vec3(0.0f, 1.0f, 0.0f));
+  matrix = glm::rotate(matrix, camera.lock()->getShapeYaw() + 0.05f * std::sin(time * 0.29f) * hands, glm::vec3(0.0f, 1.0f, 0.0f));
   matrix = glm::scale(matrix, glm::vec3(camera.lock()->getShapeScale()));
   if (_number == 0)
   {

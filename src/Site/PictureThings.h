@@ -5,8 +5,9 @@
 
 #include <vector>
 
-//What you can walk up to in the gym, to see a film there: where it is, and how it and the film share the picture.
-//Where everything stands is in docs/GYM.md of the website
+//What you can walk up to. In the gym that is where a film plays: where it is, and how it and the film share the picture.
+//Where everything stands there is in docs/GYM.md of the website. In the control room it's the monitor on the right, which
+//shows the engine. It is the mirror image of the big one on the left, see picture.frag
 class PictureThings
 {
 
@@ -15,7 +16,8 @@ public:
   {
     SQUAT,
     BENCH,
-    MUSCLEUPS
+    MUSCLEUPS,
+    ENGINE
   };
 
   //On the plate: its middle is 0, up is positive, and half its height is 1
@@ -24,6 +26,15 @@ public:
     glm::dvec2 low = glm::dvec2(0.0);
     glm::dvec2 high = glm::dvec2(0.0);
   };
+
+  //The room it is in
+  static int getRoom(int _name);
+
+  //A point of the room in the picture on the wall, for somebody whose head is there
+  static glm::dvec2 project(glm::dvec3 _point, glm::dvec2 _head);
+
+  //The corners of the engine's monitor, from the top left and clockwise
+  static std::vector<glm::dvec3> getGlass();
 
   //The box to click on
   static glm::dvec3 getMiddle(int _name);
@@ -44,6 +55,7 @@ public:
   //What is left for the thing itself
   static Area getRest(int _name, double _aspect);
 
+  //In the gym
   static const int COUNT = 3;
   static const int ROOM = 1;
 

@@ -191,6 +191,7 @@ void DuneLand::drawSky()
   skyShader.lock()->useShader();
   skyShader.lock()->setMat4("unproject", glm::inverse(cameraContext->getProjection() * glm::mat4(glm::mat3(cameraContext->getView()))));
   skyShader.lock()->setVec3("pageColor", PAGECOLOR);
+  skyShader.lock()->setFloat("spread", camera.lock()->getSpread());
   skyShader.lock()->setFloat("pixelAngle", 0.62f * core.lock()->getPixelRatio() / std::max(core.lock()->getScreenHeight(), 1));
   skyShader.lock()->setFloat("time", camera.lock()->getTime());
 

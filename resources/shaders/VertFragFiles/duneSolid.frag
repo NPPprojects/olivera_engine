@@ -58,6 +58,8 @@ const int RUBBER = 15;
 const int BOARD = 16;
 const int GLOW = 17;
 const int BOLT = 18;
+const int PAD = 19;
+const int MARK = 20;
 
 const float PI = 3.14159;
 
@@ -278,7 +280,7 @@ Surface surfaceOf(inout vec3 n, inout float open)
     s.studio = 1.0;
     vec3 p = place;
 
-    if(material >= PLATE && hasMetal)
+    if(material >= PLATE && material <= BOLT && hasMetal)
     {
         // Painted by hand: how worn, how rusty and how bare every spot is
         vec3 paint = pow(texture(metalColor, TexCoords).rgb, vec3(2.2));
@@ -308,7 +310,7 @@ Surface surfaceOf(inout vec3 n, inout float open)
             s.sheen = vec3(0.03, 0.02, 0.012);
         }
     }
-    else if(material == ACETATE)
+    else if(material == ACETATE || material == MARK)
     {
         // Black, matte, with a trace of tumbling left on it
         float close = 1.0 - smoothstep(0.004, 0.014, length(fwidth(p)));
@@ -317,6 +319,13 @@ Surface surfaceOf(inout vec3 n, inout float open)
         s.shine = vec3(0.045);
         s.rough = 0.25 + 0.05 * noise(p * 2.0);
         s.studio = 9.0;
+        if(material == MARK)
+        {
+            // Pressed into the temple: the same black, only smoother
+            s.color = vec3(0.030, 0.032, 0.036);
+            s.shine = vec3(0.11);
+            s.rough = 0.20;
+        }
     }
     else if(material == HINGE)
     {
@@ -523,6 +532,20 @@ void main()
     }
     vec3 plain = n;
 
+    if(material == PAD)
+    {
+        // Soft clear silicone: milky at the edge, and light from behind comes through
+        float side = 1.0 - max(dot(n, v), 0.0);
+        vec3 there = flamePos - FragPos;
+        float far = length(there);
+        vec3 light = vec3(0.10, 0.13, 0.17) * (0.5 + 0.5 * max(dot(n, normalize(vec3(-0.3, 0.9, 0.2))), 0.0));
+        light += vec3(1.0, 0.55, 0.25) * flameLight * 0.55 / (1.6 + far * far) * (0.6 + 0.4 * max(dot(n, there / far), 0.0));
+        float cover = mix(0.24, 0.72, pow(side, 1.6)) * smoothstep(0.0, 0.2, edge);
+        float mirror = 0.04 + 0.5 * pow(side, 5.0);
+        FragColor = vec4(light * cover + around(reflect(-v, n), 0.22, 2.5) * mirror * smoothstep(0.0, 0.2, edge), cover);
+        return;
+    }
+
     if(material == LENS)
     {
         // Nearly nothing, until the light comes from the side
@@ -580,7 +603,8 @@ void main()
     for(int i = 0; i < 3; i++)
     {
         vec3 there = magus[i].xyz - FragPos;
-        float far = length(there);
+        float far = length(there) * 0.1 / size;
+        there = normalize(there) * far;
         vec3 light = vec3(0.34, 0.66, 1.0) * magus[i].w * 0.52 / (0.030 + far * far * 1.6);
         color += lampOn(s, n, v, there / far, min(light, vec3(9.0)), mix(0.4, 1.0, open), 0.06);
         if(s.through.r < 50.0)
@@ -593,7 +617,8 @@ void main()
     for(int i = 0; i < 2; i++)
     {
         vec3 there = spark[i].xyz - FragPos;
-        float far = length(there);
+        float far = length(there) * 0.1 / size;
+        there = normalize(there) * far;
         vec3 light = (i == 0 ? vec3(0.62, 0.82, 1.0) * 5.2 : vec3(1.0, 0.5, 0.17) * 1.2) * spark[i].w / (0.05 + far * far * 1.5);
         color += lampOn(s, n, v, there / far, min(light, vec3(24.0)), mix(0.25, 1.0, deep), 0.03);
     }
@@ -606,7 +631,7 @@ void main()
     vec3 high = normalize(vec3(-0.30, 0.92, 0.10));
     color += lampOn(s, n, v, high, vec3(0.50, 0.68, 1.0) * (material == SKIN ? 0.36 : material == VELVET || material == HEM ? 0.22 : 0.65), open, 0.25);
 
-    if(material == ACETATE || material == HINGE)
+    if(material == ACETATE || material == HINGE || material == MARK)
     {
         // What the two hands are here for: light runs along its edges, cold from the magus and warm from the flame
         float edgeOn = pow(1.0 - clamp(dot(plain, v), 0.0, 1.0), 1.6);

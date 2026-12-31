@@ -14,7 +14,7 @@ DuneSolid::DuneSolid(DuneGeometry _geometry)
   glm::vec3 high = glm::vec3(-1e9f);
   for (size_t i = 0; i + 2 < _geometry.indices.size(); i += 3)
   {
-    if (_geometry.vertices[_geometry.indices[i]].material == LENS)
+    if (_geometry.vertices[_geometry.indices[i]].material == LENS || _geometry.vertices[_geometry.indices[i]].material == PAD)
     {
       lenses.insert(lenses.end(), _geometry.indices.begin() + i, _geometry.indices.begin() + i + 3);
     }

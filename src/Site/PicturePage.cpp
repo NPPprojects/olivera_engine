@@ -270,7 +270,29 @@ extern "C"
 
   EMSCRIPTEN_KEEPALIVE int pictureThing(double _x, double _y)
   {
-    return PicturePage::walk.lock()->findThing(glm::dvec2(_x, _y));
+    std::shared_ptr<PictureWalk> walk = PicturePage::walk.lock();
+    if (!walk->getIsAtMonitor(0))
+    {
+      return walk->findThing(glm::dvec2(_x, _y));
+    }
+
+    //In the control room it's the monitor on the right. On a tall screen that can go on behind the edge of the room
+    PictureWalk::Place place;
+    if (walk->at(glm::dvec2(_x, _y), place) < 2 || place.level < 0)
+    {
+      return -1;
+    }
+    std::vector<glm::dvec2> corners = PicturePage::painter.lock()->getEngine(0);
+    for (int i = 0; i < 4; i++)
+    {
+      glm::dvec2 from = corners.at(i);
+      glm::dvec2 side = corners.at((i + 1) % 4) - from;
+      if (side.x * (_y - from.y) - side.y * (_x - from.x) < 0.0)
+      {
+        return -1;
+      }
+    }
+    return PictureThings::ENGINE;
   }
 
   //Left, top, width and height of each on the page, or nothing when you aren't in the gym
@@ -297,20 +319,36 @@ extern "C"
     PicturePage::walk.lock()->highlight(_name);
   }
 
-  //Four corners, or nothing when the control room isn't what you're standing in
-  EMSCRIPTEN_KEEPALIVE int pictureMonitor()
+  //Four corners, or nothing when the control room isn't what you're standing in. 0 is my desktop, 1 the engine
+  EMSCRIPTEN_KEEPALIVE int pictureMonitor(int _which)
   {
     if (!PicturePage::walk.lock()->getIsAtMonitor(0))
     {
       return 0;
     }
+    std::vector<glm::dvec2> corners = PicturePage::walk.lock()->getMonitor(0);
+    if (_which == 1)
+    {
+      corners = PicturePage::painter.lock()->getEngine(0);
+    }
     int i = 0;
-    for (glm::dvec2 corner : PicturePage::walk.lock()->getMonitor(0))
+    for (glm::dvec2 corner : corners)
     {
       PicturePage::numbers[i++] = corner.x;
       PicturePage::numbers[i++] = corner.y;
     }
     return 1;
+  }
+
+  //The page has another canvas or picture for the engine's monitor in its pictureEngine
+  EMSCRIPTEN_KEEPALIVE void pictureShowEngine()
+  {
+    PicturePage::painter.lock()->showEngine();
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureEngineChanged()
+  {
+    return PicturePage::painter.lock()->changeEngine();
   }
 
   //What is under a point on the page: its kind, and a place in the numbers

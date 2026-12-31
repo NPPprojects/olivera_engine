@@ -4,6 +4,7 @@ out vec4 FragColor;
 in vec3 direction;
 
 uniform vec3 pageColor;
+uniform float spread;
 uniform float pixelAngle;
 uniform float time;
 
@@ -62,7 +63,7 @@ vec3 stars(vec2 sky, float squares, float amount, float brightness)
 
 void main()
 {
-    vec3 d = normalize(direction);
+    vec3 d = normalize(vec3(direction.xy * spread, direction.z));
     float up = d.y;
     vec2 sky = vec2(atan(d.x, -d.z), asin(clamp(up, -1.0, 1.0)));
 

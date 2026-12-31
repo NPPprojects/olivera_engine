@@ -319,6 +319,11 @@ namespace olivera
 
 
     SDL_GL_SwapWindow(window);
+
+#ifdef __EMSCRIPTEN__
+    //The page can use the canvas as a picture somewhere else, but only right after it was drawn
+    EM_ASM({ if (Module['frameDrawn']) Module['frameDrawn'](); });
+#endif
   }
 
   void Core::stop()

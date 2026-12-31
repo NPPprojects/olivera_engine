@@ -112,7 +112,7 @@ std::vector<DuneGeometry::Grain> DuneGeometry::getGrains(int _count, unsigned in
   {
     glm::vec3 first = vertices[indices[i]].position;
     //Nothing lies on glass
-    if (vertices[indices[i]].material != LENS)
+    if (vertices[indices[i]].material != LENS && vertices[indices[i]].material != PAD)
     {
       total += glm::length(glm::cross(vertices[indices[i + 1]].position - first, vertices[indices[i + 2]].position - first));
     }
@@ -156,14 +156,14 @@ std::vector<DuneGeometry::Grain> DuneGeometry::getGrains(int _count, unsigned in
 
 int DuneGeometry::findMaterial(std::string _name, int _otherwise)
 {
-  const char* NAMES[] = { "acetate", "lens", "hinge", "skin", "nail", "ring", "stone", "velvet", "hem", "cuff", "plate", "edge", "leather", "cable", "copper", "rubber", "board", "glow", "bolt" };
+  const char* NAMES[] = { "acetate", "lens", "hinge", "skin", "nail", "ring", "stone", "velvet", "hem", "cuff", "plate", "edge", "leather", "cable", "copper", "rubber", "board", "glow", "bolt", "pad", "mark" };
   for (char &letter : _name)
   {
     letter = std::tolower((unsigned char)letter);
   }
 
   //Hands have exactly these names. In a file from somewhere else, look for words that say enough
-  for (int i = 0; i < 19; i++)
+  for (int i = 0; i < 21; i++)
   {
     if (_name == NAMES[i] || _name.find(std::string(NAMES[i]) + ".") == 0)
     {
@@ -599,6 +599,12 @@ void DuneGeometry::fitFrame(std::string _path)
   if (glm::length(right) < 0.5f)
   {
     std::cout << "The front and the top of the frame can't be the same side" << std::endl;
+    return;
+  }
+
+  //A file made to these sizes stays exactly where it is, because the fingers were fitted to it
+  if (right.x > 0.5f && upwards.y > 0.5f && front.z > 0.5f && std::abs(scale - 1.0f) < 0.08f && std::abs(middle.x) < 0.3f && std::abs(high.z) < 1.0f)
+  {
     return;
   }
 

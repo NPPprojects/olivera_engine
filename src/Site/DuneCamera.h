@@ -36,6 +36,11 @@ public:
 
   float getShapeRoll();
 
+  float getShapeYaw();
+
+  //How many times more of the sky shows than this lens would see
+  float getSpread();
+
   float getFlameScale();
 
   //How much the foot of the picture goes over into the color of the page
@@ -55,6 +60,8 @@ private:
     glm::vec3 shapePosition;
     float shapeScale;
     float shapeRoll;
+    float shapeYaw;
+    float spread;
     float flameScale;
     float fade;
   };

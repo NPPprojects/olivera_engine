@@ -63,6 +63,16 @@ public:
 
   void setIsCalm(bool _isCalm);
 
+  //The monitor on the right shows the engine at work. The page's canvas or picture is in its pictureEngine. Always takes it,
+  //and draws everything again if it is the first one and can be seen from here
+  void showEngine();
+
+  //The page's canvas has changed. Only takes it while you stand in the control room. Returns true if it needs a frame
+  bool changeEngine();
+
+  //Its corners on the page, from the top left and clockwise. The depth is counted as in PictureWalk::getMonitor
+  std::vector<glm::dvec2> getEngine(int _depth);
+
   float getQuality();
 
   float getScale();
@@ -108,6 +118,11 @@ private:
   //Only the monitor again, the rest of the picture is still right
   void drawMonitor();
 
+  //The same for the engine's
+  void drawEngine();
+
+  void drawScreen(std::vector<glm::dvec2> _corners, int _most);
+
   //The flame goes on while you stand still. Blending it into the picture keeps the lines smooth
   void drawFlame();
 
@@ -117,6 +132,8 @@ private:
   bool getSeesMonitor();
 
   void uploadDesk();
+
+  void uploadEngine();
 
   void tune(double _frameTime);
 
@@ -137,6 +154,9 @@ private:
   const int TILE = 448;
   const int PASSES = 14;
   const int MONITOR_PASSES = 8;
+
+  //It changes with every frame, nobody sees the difference
+  const int ENGINE_PASSES = 4;
 
   std::weak_ptr<olivera::Core> core;
   std::weak_ptr<PictureWalk> walk;
@@ -171,6 +191,10 @@ private:
   bool hasDesk;
   bool isDeskOld;
   bool isMonitorOld;
+
+  GLuint engineTexture;
+  bool hasEngine;
+  bool isEngineOld;
   int flameFrames;
   bool isUnderText;
 

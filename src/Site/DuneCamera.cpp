@@ -44,17 +44,23 @@ DuneCamera::View DuneCamera::getWideView(int _number)
   wide.target = glm::vec3(0.0f, 1.72f, 0.0f);
   wide.angle = 34.0f;
   wide.shapePosition = glm::vec3(0.0f, 2.62f, 0.2f);
-  wide.shapeScale = 0.225f;
+  wide.shapeScale = 0.26f;
   wide.shapeRoll = 0.0f;
+  wide.shapeYaw = 0.0f;
+  wide.spread = 1.0f;
   wide.flameScale = 1.0f;
   wide.fade = 0.55f;
 
   if (_number == 1)
   {
-    wide.position = glm::vec3(0.0f, 1.6f, 8.2f);
+    //From further back with a longer lens. The arms reach towards the camera, and from nearby they would fill the picture
+    wide.position = glm::vec3(0.0f, 1.75f, 15.2f);
     wide.target = glm::vec3(0.0f, 1.86f, 0.0f);
-    wide.shapePosition = glm::vec3(-0.12f, 1.5f, 0.6f);
-    wide.shapeScale = 0.097f;
+    wide.angle = 19.0f;
+    wide.spread = 1.83f;
+    wide.shapePosition = glm::vec3(0.0f, 1.45f, 0.6f);
+    wide.shapeScale = 0.163f;
+    wide.shapeYaw = 0.1f;
     wide.flameScale = 0.85f;
     wide.fade = 0.3f;
   }
@@ -63,7 +69,8 @@ DuneCamera::View DuneCamera::getWideView(int _number)
     wide.position = glm::vec3(0.0f, 0.95f, 5.2f);
     wide.target = glm::vec3(0.0f, 1.15f, 0.0f);
     wide.shapePosition = glm::vec3(0.0f, 1.75f, -0.8f);
-    wide.shapeScale = 0.097f;
+    wide.shapeScale = 0.163f;
+    wide.shapeYaw = 0.1f;
     wide.flameScale = 1.15f;
     wide.fade = 1.0f;
   }
@@ -77,17 +84,23 @@ DuneCamera::View DuneCamera::getTallView(int _number)
   tall.target = glm::vec3(0.0f, 2.35f, 0.0f);
   tall.angle = 44.0f;
   tall.shapePosition = glm::vec3(0.0f, 3.95f, 0.2f);
-  tall.shapeScale = 0.2f;
+  tall.shapeScale = 0.183f;
   tall.shapeRoll = 0.0f;
+  tall.shapeYaw = 0.0f;
+  tall.spread = 1.0f;
   tall.flameScale = 1.25f;
   tall.fade = 0.8f;
 
   if (_number == 1)
   {
     //No room for two arms side by side, so one comes from above and the other from below
-    tall.shapePosition = glm::vec3(0.0f, 2.35f, 0.5f);
-    tall.shapeScale = 0.106f;
-    tall.shapeRoll = -0.92f;
+    tall.position = glm::vec3(0.0f, 2.1f, 17.6f);
+    tall.angle = 26.6f;
+    tall.spread = 1.71f;
+    tall.shapePosition = glm::vec3(-0.42f, 2.62f, 0.5f);
+    tall.shapeScale = 0.18f;
+    tall.shapeYaw = 0.35f;
+    tall.shapeRoll = -0.88f;
     tall.fade = 0.3f;
   }
   if (_number == 2)
@@ -95,8 +108,9 @@ DuneCamera::View DuneCamera::getTallView(int _number)
     tall.position = glm::vec3(0.0f, 1.1f, 6.4f);
     tall.target = glm::vec3(0.0f, 1.6f, 0.0f);
     tall.shapePosition = glm::vec3(0.0f, 2.3f, -0.8f);
-    tall.shapeRoll = -0.92f;
-    tall.shapeScale = 0.106f;
+    tall.shapeRoll = -0.88f;
+    tall.shapeScale = 0.18f;
+    tall.shapeYaw = 0.35f;
     tall.fade = 1.0f;
   }
   return tall;
@@ -110,6 +124,8 @@ DuneCamera::View DuneCamera::mixViews(View _from, View _to, float _amount)
   mixed.angle = glm::mix(_from.angle, _to.angle, _amount);
   mixed.shapePosition = glm::mix(_from.shapePosition, _to.shapePosition, _amount);
   mixed.shapeScale = glm::mix(_from.shapeScale, _to.shapeScale, _amount);
+  mixed.spread = glm::mix(_from.spread, _to.spread, _amount);
+  mixed.shapeYaw = glm::mix(_from.shapeYaw, _to.shapeYaw, _amount);
   mixed.shapeRoll = glm::mix(_from.shapeRoll, _to.shapeRoll, _amount);
   mixed.flameScale = glm::mix(_from.flameScale, _to.flameScale, _amount);
   mixed.fade = glm::mix(_from.fade, _to.fade, _amount);
@@ -199,6 +215,16 @@ float DuneCamera::getShapeScale()
 float DuneCamera::getShapeRoll()
 {
   return current.shapeRoll;
+}
+
+float DuneCamera::getShapeYaw()
+{
+  return current.shapeYaw;
+}
+
+float DuneCamera::getSpread()
+{
+  return current.spread;
 }
 
 float DuneCamera::getFlameScale()

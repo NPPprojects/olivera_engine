@@ -123,7 +123,7 @@ void main()
 
     // Air
     vec3 air = vec3(0.074, 0.090, 0.116);
-    color = mix(color, air, 1.0 - exp(-max(away - 9.0, 0.0) * 0.026));
+    color = mix(color, air, 1.0 - exp(-max(away - max(viewPos.z + 0.4, 9.0), 0.0) * 0.026));
 
     color = color / (1.0 + color * 0.35);
     float low = 1.0 - smoothstep(0.0, 0.34, gl_FragCoord.y / height);

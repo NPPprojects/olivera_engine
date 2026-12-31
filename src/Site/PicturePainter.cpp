@@ -53,6 +53,13 @@ void PicturePainter::onInitialise(std::shared_ptr<PictureWalk> _walk)
   handsBox = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
   lens = glm::vec4(0.2f, 1.0f, 0.1f, 0.1f);
   isCalm = false;
+  glGenTextures(1, &engineTexture);
+  glBindTexture(GL_TEXTURE_2D, engineTexture);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  hasEngine = false;
+  isEngineOld = false;
   hasDesk = false;
   isDeskOld = false;
   isMonitorOld = false;
@@ -256,6 +263,8 @@ void PicturePainter::drawWith(std::shared_ptr<olivera::ShaderProgram> _program, 
     glActiveTexture(GL_TEXTURE3 + i);
     glBindTexture(GL_TEXTURE_2D, handTextures[i]);
   }
+  glActiveTexture(GL_TEXTURE7);
+  glBindTexture(GL_TEXTURE_2D, engineTexture);
   glActiveTexture(GL_TEXTURE2);
   glBindTexture(GL_TEXTURE_2D, deskTexture);
   glActiveTexture(GL_TEXTURE0);
@@ -273,6 +282,8 @@ void PicturePainter::drawWith(std::shared_ptr<olivera::ShaderProgram> _program, 
   _program->setInt("uShade", 0);
   _program->setInt("uDesk", 2);
   _program->setFloat("uDeskOn", (float)hasDesk);
+  _program->setInt("uEngine", 7);
+  _program->setFloat("uEngineOn", (float)hasEngine);
   _program->setFloat("uBake", 0.0f);
   _program->setVec4("uPlate", _sheet.plate);
   _program->setVec2("uJit", _sheet.jitter);
@@ -405,6 +416,7 @@ void PicturePainter::drawMoving(float _quality)
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   shown = moving;
   isMonitorOld = false;
+  isEngineOld = false;
 }
 
 void PicturePainter::drawBall()
@@ -453,6 +465,7 @@ void PicturePainter::drawStill()
   if (passes == 0)
   {
     isMonitorOld = false;
+    isEngineOld = false;
   }
   still->bind();
   addStill(passes, 1.0f / (passes + 1));
@@ -498,6 +511,22 @@ double PicturePainter::setScissor(std::vector<glm::dvec2> _corners, std::shared_
   return size.x * size.y / (window.x * window.y);
 }
 
+void PicturePainter::drawScreen(std::vector<glm::dvec2> _corners, int _most)
+{
+  still->bind();
+  double area = setScissor(_corners, still, core.lock()->getPixelRatio());
+  if (area > 0.0)
+  {
+    int count = glm::clamp((int)(1.2 / area), 1, _most);
+    for (int i = 0; i < count; i++)
+    {
+      addStill(i, 1.0f / (i + 1));
+    }
+  }
+  glDisable(GL_SCISSOR_TEST);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void PicturePainter::drawMonitor()
 {
   isMonitorOld = false;
@@ -508,26 +537,24 @@ void PicturePainter::drawMonitor()
     return;
   }
 
-  still->bind();
   for (int depth = -1; depth < 2; depth++)
   {
-    if (!walk.lock()->getIsAtMonitor(depth))
+    if (walk.lock()->getIsAtMonitor(depth) == true)
     {
-      continue;
+      drawScreen(walk.lock()->getMonitor(depth), MONITOR_PASSES);
     }
-
-    double area = setScissor(walk.lock()->getMonitor(depth), still, core.lock()->getPixelRatio());
-    if (area > 0.0)
-    {
-      int count = glm::clamp((int)(1.2 / area), 1, MONITOR_PASSES);
-      for (int i = 0; i < count; i++)
-      {
-        addStill(i, 1.0f / (i + 1));
-      }
-    }
-    glDisable(GL_SCISSOR_TEST);
   }
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void PicturePainter::drawEngine()
+{
+  isEngineOld = false;
+  if (!still->getIsComplete())
+  {
+    drawMoving(1.0f);
+    return;
+  }
+  drawScreen(getEngine(0), ENGINE_PASSES);
 }
 
 void PicturePainter::drawFlame()
@@ -634,6 +661,74 @@ void PicturePainter::setIsCalm(bool _isCalm)
   isCalm = _isCalm;
 }
 
+void PicturePainter::uploadEngine()
+{
+#ifdef __EMSCRIPTEN__
+  glActiveTexture(GL_TEXTURE7);
+  glBindTexture(GL_TEXTURE_2D, engineTexture);
+  EM_ASM({
+    //A canvas or a picture, its first row is the top. The still and the canvas don't have to be as big as each other
+    GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA8, GLctx.RGBA, GLctx.UNSIGNED_BYTE, Module['pictureEngine']);
+    const sharp = GLctx.getExtension('EXT_texture_filter_anisotropic');
+    if (sharp) GLctx.texParameterf(GLctx.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  });
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glActiveTexture(GL_TEXTURE0);
+#endif
+}
+
+void PicturePainter::showEngine()
+{
+  uploadEngine();
+  if (hasEngine == true)
+  {
+    isEngineOld = getIsAtMonitor();
+    return;
+  }
+
+  //The first one also lights the room. From the rooms before the last three it is too small to draw everything again
+  hasEngine = true;
+  PictureWalk::State* state = walk.lock()->getState();
+  if (state->mode != PictureWalk::ROOM || state->room > PictureWalk::ROOMS - 4)
+  {
+    walk.lock()->wake(false);
+  }
+}
+
+bool PicturePainter::changeEngine()
+{
+  if (!walk.lock()->getIsAtMonitor(0))
+  {
+    return false;
+  }
+  if (!hasEngine)
+  {
+    showEngine();
+    return true;
+  }
+  //Now and not with the next frame: the canvas of a scene is only full until the browser has shown it
+  uploadEngine();
+  isEngineOld = !isWeak;
+  return isEngineOld;
+}
+
+std::vector<glm::dvec2> PicturePainter::getEngine(int _depth)
+{
+  PictureWalk::View view = walk.lock()->getView();
+  glm::dvec2 head = walk.lock()->getHead();
+  double scale = std::exp(-PictureWalk::LS * _depth);
+  std::vector<glm::dvec2> corners;
+  for (glm::dvec3 corner : PictureThings::getGlass())
+  {
+    glm::dvec2 w = PictureThings::project(corner, head) * scale;
+    corners.push_back(walk.lock()->toPage(view.pa + (w - view.wa) / view.dc.x));
+  }
+  return corners;
+}
+
 bool PicturePainter::changeDesk()
 {
   isDeskOld = true;
@@ -727,6 +822,19 @@ void PicturePainter::onTick()
     {
       drawMonitor();
     }
+    if (isDone && isEngineOld == true)
+    {
+      if (walk.lock()->getIsAtMonitor(0) == true)
+      {
+        drawEngine();
+      }
+      else
+      {
+        //Another picture than before, seen from further away. That happens once, so draw everything
+        isEngineOld = false;
+        passes = 0;
+      }
+    }
     if (isDone && isAtFlame == true)
     {
       drawFlame();
@@ -737,7 +845,7 @@ void PicturePainter::onTick()
   PicturePage::tell(PicturePage::FRAME, isMoving);
 
   //Nothing left to do. The page goes on by itself where something of its own can move, like the desktop
-  if (!isMoving && !isAtFlame && passes >= PASSES && !isMonitorOld && !(isDeskOld == true && getSeesMonitor() == true))
+  if (!isMoving && !isAtFlame && passes >= PASSES && !isMonitorOld && !isEngineOld && !(isDeskOld == true && getSeesMonitor() == true))
   {
     PicturePage::tell(PicturePage::REST, getIsAtMonitor() || walk.lock()->getState()->mode == PictureWalk::PRINT);
   }

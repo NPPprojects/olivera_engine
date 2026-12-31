@@ -9,7 +9,7 @@
 //The same numbers as in duneSolid.frag
 enum DuneMaterial
 {
-  ACETATE, LENS, HINGE, SKIN, NAIL, RING, STONE, VELVET, HEM, CUFF, PLATE, EDGE, LEATHER, CABLE, COPPER, RUBBER, BOARD, GLOW, BOLT
+  ACETATE, LENS, HINGE, SKIN, NAIL, RING, STONE, VELVET, HEM, CUFF, PLATE, EDGE, LEATHER, CABLE, COPPER, RUBBER, BOARD, GLOW, BOLT, PAD, MARK
 };
 
 //Triangles, and what every corner of them is made of

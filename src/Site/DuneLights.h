@@ -35,7 +35,7 @@ public:
 private:
   void createMap(int _number);
 
-  const int RESOLUTION = 1536;
+  const int RESOLUTION = 2048;
 
   GLuint FBO[2];
   GLuint depthTexture[2];

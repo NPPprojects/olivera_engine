@@ -12,8 +12,9 @@
 # light one. The sleeve is a wide tube of cloth that falls over the forearm in Blender's simulation.
 #
 # The hand is built in its own space, in life-size centimetres: x towards the fingertips, y towards the thumb,
-# z out of the back of the hand, and the wrist at 0. toWorld brings it to the Frame, 1.35 times as large. It's a
-# left hand, so that step mirrors.
+# z out of the back of the hand, and the wrist at 0. toWorld brings it to the Frame, and as it's a left hand, that
+# step mirrors. Hand, cloth and rings are put together 1.35 times as large, around a Frame that is as much larger too:
+# the measures of the cloth are for that size. writeModel and the points bring all of it back to life size.
 
 # The textures: Skin is for skin and nail, Cloth for velvet, hem and cuff. Ring and stone have none.
 #   duneMagusSkin, duneMagusCloth              colour, as a screen shows it
@@ -27,6 +28,7 @@
 import bpy
 import numpy as np
 import openvdb
+from mathutils.kdtree import KDTree
 import os
 import sys
 import time
@@ -38,7 +40,7 @@ folder = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__))
 objectFolder = os.path.join(folder, "resources", "objects", "Site")
 textureFolder = os.path.join(folder, "resources", "textures", "Site")
 
-SCALE = 1.35
+SCALE = 1.35    # the workshop's size, see above. What is written is life size, 1.0
 VOXEL = 0.075 if isDraft else 0.036
 started = time.time()
 
@@ -137,7 +139,7 @@ SIZE = {"index": 1.0, "middle": 1.02, "ring": 0.95, "little": 0.83}
 CROOK = {"index": (-2.0, -6.0), "middle": (1.5, -4.0), "ring": (2.0, 3.5), "little": (4.0, 7.0)}
 
 # The pose: flex and side at the knuckle, flex at the middle and at the end joint
-START = {"index": [48, 0, 62, 24], "middle": [44, 3, 58, 22], "ring": [1, -8, 20, 9], "little": [-8, -20, 20, 9]}
+START = {"index": [44, -2, 58, 20], "middle": [38, 3, 46, 18], "ring": [1, -8, 20, 9], "little": [-8, -20, 20, 9]}
 
 
 def makeFinger(name, pose):
@@ -182,25 +184,36 @@ def toWorld(p, frame):
     return (np.asarray(p) * SCALE) @ frame[0].T + frame[1]
 
 
-# What the tips touch, in the world, and which way their pads face there. Index and middle come down on the
-# hinge and the temple, 1.65 high there, and the thumb presses against the corner from the front
+# What the tips touch, in the world and in life size, and which way their pads face there. The thumb is in front, at
+# the end of the rim. The index comes over the hinge's outer edge, and the middle finger lies on the temple behind it,
+# further in, so that both show from the front
 TOUCH = {
-    "index": (vec(-6.95, 1.74, -0.70), vec(-0.6, -0.7, -0.3)),
-    "middle": (vec(-6.95, 1.76, -2.95), vec(-0.5, -0.85, 0.1)),
-    "thumb": (vec(-7.20, 0.62, 0.12), vec(0.15, 0.5, -0.85)),
+    "index": (vec(-7.10, 1.50, -0.50), vec(0.2, -0.7, -0.6)),
+    "middle": (vec(-6.78, 1.67, -2.05), vec(-0.5, -0.85, 0.1)),
+    "thumb": (vec(-6.95, 0.85, 0.02), vec(0.15, 0.3, -0.9)),
 }
+# The Frame around the hinge: boxes, from and to
+FRAME = [(vec(-7.1, 0.55, -8.0), vec(-6.7, 1.65, -0.5)), (vec(-7.1, 0.55, -0.6), vec(-6.3, 1.65, 0.0))]
+
 # The spot on the end phalanx that touches: how far along it, and how far from the bone to the palm
 SPOT = {"index": (0.93, 0.44), "middle": (0.93, 0.44), "thumb": (0.86, 0.72)}
 
 
+# Which way a tip goes to come off
+LIFT = {"index": vec(-0.7, 0.7, 0), "middle": vec(0, 1, 0), "thumb": vec(0, 0, 1)}
+
 # The hand's own turn, lift and roll in the world, and where its wrist is; then what the thumb would like
-PLACE = [[34, 22, 46], [-21, 3, 8]]
+PLACE = [[38, 20, 46], [-21, 3, 8]]
 THUMB = [14, 40, 0, 8, 0]
 
 
-def solvePose():
+# How far each may go from what it would like
+LOOSE = [[2, 2, 2], [6.0, 6.0, 6.0], [8, 2.5, 5, 4], [8, 2.5, 5, 4], [12, 12, 12, 12, 8]]
+
+
+def solvePose(target):
     guess = np.concatenate(PLACE + [START["index"], START["middle"], THUMB]).astype(float)
-    loose = np.concatenate([[2, 2, 2], [6.0, 6.0, 6.0], [8, 2.5, 5, 4], [8, 2.5, 5, 4], [12, 12, 12, 12, 8]])
+    loose = np.concatenate(LOOSE)
 
     def cost(x):
         frame = makeFrame(x[0:3], x[3:6])
@@ -208,7 +221,7 @@ def solvePose():
         out = [(x - guess) / loose]
         for name in TOUCH:
             end = bones[name][2]
-            out.append((toWorld(end.at(SPOT[name][0], 0, -SPOT[name][1]), frame) - TOUCH[name][0]) * 25.0)
+            out.append((toWorld(end.at(SPOT[name][0], 0, -SPOT[name][1]), frame) - target[name] * SCALE) * 25.0)
             out.append((frame[0] @ -end.w - unit(TOUCH[name][1])) * 0.5)
         # What the joints of a hand that isn't a claw do: knuckles up to 50 degrees, a thumb that bends back a little
         over = [x[6] - 50, x[10] - 50, x[7] - 7, -x[7] - 10, x[11] - 13, x[8] - 70, x[17] - 30, -x[17] - 9, x[18] - 30, -x[18] - 14]
@@ -378,8 +391,8 @@ def curveThrough(points, count):
 # --------------------------------------------------------------------------------------------- the flesh
 
 class Hand:
-    def __init__(self):
-        x = solvePose()
+    def __init__(self, target=None):
+        x = solvePose(target or {name: TOUCH[name][0] for name in TOUCH})
         self.frame = makeFrame(x[0:3], x[3:6])
         self.pose = {"index": x[6:10], "middle": x[10:14], "ring": np.array(START["ring"], float), "little": np.array(START["little"], float)}
         self.bones = {name: makeFinger(name, self.pose[name]) for name in FINGERS}
@@ -643,6 +656,35 @@ def paintNail(hand, name):
     normal = unit(normal + a * (0.06 * grain + 0.05 * fine)[..., None] + b * (0.05 * cloud)[..., None])
     shade = 1 - 0.45 * smooth(0.82, 1.0, np.abs(across)) * smooth(0.9, 0.7, along) - 0.4 * smooth(0.08, 0.0, along)
     return colour, normal @ hand.frame[0].T * 0.5 + 0.5, np.repeat(shade[..., None], 3, 2)
+
+
+def fitTouch():
+    """A hand whose fingertips rest on the Frame: a coarse one is tried, and the targets move until it neither sinks in nor floats"""
+    points = []
+    for low, high in FRAME:
+        axes = [np.linspace(a, b, max(2, int(round((b - a) / 0.1)) + 1)) for a, b in zip(low, high)]
+        points.append(np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, 3))
+    points = np.concatenate(points)
+    target = {name: TOUCH[name][0].copy() for name in TOUCH}
+    for step in range(12):
+        hand = Hand(target)
+        hand.build(0.07)
+        p = fromWorld(points * SCALE, hand.frame)
+        d = hand.field.sample(p)
+        # Whose skin is it? The one whose end bone is nearest
+        far = []
+        for name in TOUCH:
+            bone = hand.bones[name][2]
+            t = np.clip((p - bone.start) @ bone.u / bone.length, 0, 1)
+            far.append(np.linalg.norm(p - bone.start - (t * bone.length)[:, None] * bone.u, axis=1))
+        owner = np.argmin(far, axis=0)
+        gap = {name: float(d[owner == i].min()) if (owner == i).any() else 1.0 for i, name in enumerate(TOUCH)}
+        say("gaps", {name: round(g, 3) for name, g in gap.items()})
+        if all(-0.035 < g < 0.012 for g in gap.values()):
+            break
+        for name in TOUCH:
+            target[name] = target[name] + LIFT[name] * np.clip(-0.012 - gap[name], -0.25, 0.25) * 0.9
+    return target
 
 
 def makeNail(hand, name):
@@ -1180,9 +1222,9 @@ def makeRope(line, radii, sides, isClosed=False):
 # ------------------------------------------------------------------------------------------------- cloth
 
 ROUND = 96      # threads of cloth around the sleeve
-LONG = 64       # and along it, from the opening to the elbow
+LONG = 98       # and along it, from the opening to the elbow
 OPENING = 0.3   # where the opening is on the forearm, behind the wrist
-SLEEVE = 40.0
+SLEEVE = 62.0
 HEM = 6.4       # the broad border
 
 
@@ -1204,11 +1246,11 @@ def letFall(hand):
     around = np.linspace(0, 2 * np.pi, ROUND, endpoint=False)
     along = np.linspace(0, 1, LONG)
     a, t = np.meshgrid(around, along, indexing="ij")
-    radius = 7.6 - 0.9 * smooth(0.0, 0.85, t)
+    radius = 7.6 - 0.9 * smooth(0.0, 34.0, t * SLEEVE)
     # Longer below than above, as such sleeves are cut
-    start = OPENING - 2.2 * (0.5 - 0.5 * np.cos(a)) * (1 - t) ** 2
+    start = OPENING - 2.2 * (0.5 - 0.5 * np.cos(a)) * np.clip(1 - t * SLEEVE / 40, 0, 1) ** 2
     s = start + (SLEEVE - start) * t
-    center = wrist + s[..., None] * back - ((radius - 4.2 - 2.0 * smooth(0.0, 0.8, t))[..., None] * up)
+    center = wrist + s[..., None] * back - ((radius - 4.2 - 2.0 * smooth(0.0, 32.0, t * SLEEVE))[..., None] * up)
     points = center + (np.cos(a) * radius)[..., None] * up + (np.sin(a) * radius)[..., None] * side
     flat = points.reshape(-1, 3)
     flat = flat + 0.35 * np.stack([noise(flat, 0.23, k) for k in (1.0, 20.0, 40.0)], 1) * smooth(0, 0.1, 1 - t).reshape(-1, 1)
@@ -1221,18 +1263,18 @@ def letFall(hand):
     # A tailor's stitch: the top of the opening is caught on the cuff
     group.add([i % ROUND * LONG + 1 for i in range(-4, 5)], 1.0, "REPLACE")
 
-    # What it falls on: the forearm, the wrist, and the root of the hand
+    # What it falls on: the forearm, the wrist with the shirt's cuff on it, and the root of the hand
     n = 20
     body = []
-    for s in np.linspace(-7.5, SLEEVE + 3, 22):
-        w = np.interp(s, [-7.5, -3, 0, 4, 12, 40], [2.6, 3.7, 3.65, 3.75, 4.3, 5.6])
-        h = np.interp(s, [-7.5, -3, 0, 4, 12, 40], [1.6, 2.3, 2.35, 2.6, 3.3, 5.0])
+    for s in np.linspace(-7.5, SLEEVE + 3, 33):
+        w = np.interp(s, [-7.5, -3, 0, 4, 12, 62], [2.6, 3.9, 4.15, 4.35, 4.8, 5.6])
+        h = np.interp(s, [-7.5, -3, 0, 4, 12, 62], [1.6, 2.5, 2.95, 3.25, 3.8, 5.0])
         turn = 0.55
         c, d = np.cos(np.linspace(0, 2 * np.pi, n, endpoint=False)) * w, np.sin(np.linspace(0, 2 * np.pi, n, endpoint=False)) * h
         y, z = c * np.cos(turn) - d * np.sin(turn), c * np.sin(turn) + d * np.cos(turn)
         body.append(wrist + s * back + z[:, None] * up + y[:, None] * side)
     # Outside must be outside, or the cloth is pulled in. Part sees to that
-    solid = Part("skin", np.concatenate(body) * M, sweep((22, n), False))
+    solid = Part("skin", np.concatenate(body) * M, sweep((33, n), False))
     limb = toObject("limb", solid.points, solid.faces)
     limb.modifiers.new("hit", "COLLISION")
     limb.collision.thickness_outer = 0.004
@@ -1267,7 +1309,7 @@ def letFall(hand):
     grid = getPoints(fallen).reshape(ROUND, LONG, 3) / M
     bpy.data.objects.remove(cloth)
     bpy.data.objects.remove(limb)
-    for i in range(3):
+    for i in range(6):
         grid[:, 1:-1] = grid[:, 1:-1] * 0.5 + (np.roll(grid, 1, 0) + np.roll(grid, -1, 0))[:, 1:-1] * 0.125 + (grid[:, 2:] + grid[:, :-2]) * 0.125
         grid[:, 0] = grid[:, 0] * 0.6 + 0.2 * (np.roll(grid, 1, 0) + np.roll(grid, -1, 0))[:, 0]
     say("cloth has fallen", np.round(grid.min((0, 1)), 1).tolist(), np.round(grid.max((0, 1)), 1).tolist())
@@ -1596,6 +1638,34 @@ def turnThread(sheet, stitching, first, reach):
     return out
 
 
+def makeKeeper(outside):
+    """What is under the outer cloth has to stay there: a function that pushes points in, room deep"""
+    m, heights = AROUND * 2, np.linspace(0, 14, 40)
+    wide = np.arange(m) / m
+    shell = np.stack([outside.at(wide, np.full(m, v)) for v in heights], 1).reshape(-1, 3)
+    out = np.stack([outside.normal(wide, np.full(m, v)) for v in heights], 1).reshape(-1, 3)
+    tree = KDTree(len(shell))
+    for i, p in enumerate(shell):
+        tree.insert(p, i)
+    tree.balance()
+
+    def keepInside(p, room):
+        for step in range(3):
+            for i in range(len(p)):
+                # Everything near counts, the other side of a fold too
+                for q, k, far in tree.find_range(p[i], room * 1.6):
+                    high = (p[i] - shell[k]) @ out[k]
+                    if high > -room:
+                        p[i] = p[i] - out[k] * (high + room) * 0.6
+                q, k, far = tree.find(p[i])
+                high = (p[i] - shell[k]) @ out[k]
+                if high > -room:
+                    p[i] = p[i] - out[k] * (high + room)
+        return p
+
+    return keepInside
+
+
 def makeSleeve(grid):
     outside = Sheet(grid)
     end = outside.reach[-1]
@@ -1610,7 +1680,7 @@ def makeSleeve(grid):
     n = AROUND * 2
     u = np.arange(n) / n
     rings = []
-    rows = np.linspace(0, HEM, 13)
+    rows = np.linspace(0, HEM, 12)
     for v in rows:
         p = outside.at(u, np.full(n, v))
         if v == HEM:
@@ -1633,7 +1703,7 @@ def makeSleeve(grid):
     wall = Wall()
     u = np.arange(AROUND) / AROUND
     rings = [wall.ring(border[0], border[1], border[2], HEM)]
-    rows = HEM + (end - HEM) * np.linspace(0, 1, 25) ** 1.2
+    rows = HEM + (end - HEM) * np.linspace(0, 1, 29) ** 1.7
     for v in rows[1:]:
         rings.append(wall.ring(outside.at(u, np.full(AROUND, v)), outside.normal(u, np.full(AROUND, v)), u, v))
     for a, b in zip(rings[:-1], rings[1:]):
@@ -1642,14 +1712,15 @@ def makeSleeve(grid):
     lid = wall.ring(center[None], unit(center - outside.at(u, np.full(AROUND, end - 2)).mean(0))[None], np.array([0.5]), end)
     for i in range(AROUND):
         wall.face((rings[-1][0], i, AROUND), (rings[-1][0], i + 1, AROUND), (lid[0], 0, 1))
-    parts.append(wall.part("velvet", lambda c: np.stack([np.clip(c[:, 0], 0.001, 0.999), 1 - (VELVET_ROW + 2 + (c[:, 1] - HEM) / (end - HEM) * (VELVET_ROWS - 4)) / 1024], 1)))
+    parts.append(wall.part("velvet", lambda c: np.stack([np.clip(c[:, 0], 0.001, 0.999), 1 - (VELVET_ROW + 2 + np.clip((c[:, 1] - HEM) / (end - HEM), 0, 1) ** 0.6 * (VELVET_ROWS - 4)) / 1024], 1)))
 
     # The lining, as far in as light gets, and a lid there
     wall = Wall()
     n = AROUND * 2
     fine = np.arange(n) / n
     rings = [wall.ring(outside.at(fine, np.zeros(n)), unit(outside.at(fine, np.zeros(n)) - outside.at(fine, np.full(n, 0.5))), fine, 0)]
-    depth = [0.0, 0.5, 1.6, 3.4, 5.8, 8.6, 11.5]
+    depth = [0.0, 0.5, 1.7, 3.6, 5.9, 8.4]
+    keepInside = makeKeeper(outside)
     for v in depth:
         q = np.full(AROUND, v)
         normal = outside.normal(u, q)
@@ -1657,6 +1728,10 @@ def makeSleeve(grid):
         loose, count = outside.at(u, q) - normal * thick * 2, int(np.interp(v, [0.5, 6.0], [0, 24]))
         for i in range(count):
             loose = (np.roll(loose, 1, 0) + np.roll(loose, -1, 0) + 2 * loose) / 4
+        if v > 0:
+            loose = keepInside(loose, np.interp(v, [0.5, 3.0], [thick * 2, 0.6]))
+            for i in range(3):
+                loose = keepInside((np.roll(loose, 1, 0) + np.roll(loose, -1, 0) + 2 * loose) / 4, np.interp(v, [0.5, 3.0], [thick * 2, 0.6]))
         rings.append(wall.ring(loose, -normal, u, v))
     for a, b in zip(rings[:-1], rings[1:]):
         wall.join(a, b)
@@ -1689,7 +1764,7 @@ def fromWorld(p, frame):
     return ((np.asarray(p) - frame[1]) @ frame[0]) / SCALE
 
 
-def makeCuff(hand):
+def makeCuff(hand, outside):
     """A fine shirt under the velvet: a gathered frill that lies on the wrist"""
     wrist, back, up, side = armFrame(hand)
     n = 132
@@ -1719,6 +1794,10 @@ def makeCuff(hand):
         ways2 = np.cos(a)[:, None] * up + np.sin(a)[:, None] * side
         slide = open_ * 0.05 * np.cos(phase) + 0.16 * open_ * wobble
         grid[:, j] = wrist + (s - slide)[:, None] * back + ways2 * (r + lift)[:, None]
+    keepInside = makeKeeper(outside)
+    for j, s in enumerate(along):
+        if s > 0.9:
+            grid[:, j] = keepInside(grid[:, j], 0.30)
     sheet = Sheet(grid)
     girth = np.interp(FRILL / 2, sheet.reach, sheet.girth)
     drawing = drawCuff(girth, FRILL, rows=FRILL_ROWS)
@@ -1798,6 +1877,21 @@ def bakeInto(thing, size, kind, samples=1, dense=None):
     return out
 
 
+def withoutFlecks(shadow, reach=9):
+    """Lighter first and then darker again by as much: what is dark and small is gone, what is large stays"""
+    def spread(image, best):
+        for step in range(reach):
+            wide = np.pad(image, 1, mode="edge")
+            image = best.reduce([wide[1:-1, 1:-1], wide[:-2, 1:-1], wide[2:, 1:-1], wide[1:-1, :-2], wide[1:-1, 2:]])
+        return image
+
+    shadow = spread(spread(shadow, np.maximum), np.minimum)
+    for step in range(10):
+        wide = np.pad(shadow, 1, mode="edge")
+        shadow = (4 * wide[1:-1, 1:-1] + wide[:-2, 1:-1] + wide[2:, 1:-1] + wide[1:-1, :-2] + wide[1:-1, 2:]) / 8
+    return 0.22 + 0.78 * np.clip(shadow, 0, 1)
+
+
 def partObject(name, parts):
     """Parts as one Blender mesh with their places, to bake on"""
     points, faces, uv, start = [], [], [], 0
@@ -1844,7 +1938,7 @@ def writeModel(parts, path):
             for f in part.faces:
                 uv = part.uv[at:at + len(f)] if part.uv is not None else np.zeros((len(f), 2))
                 at += len(f)
-                corner = [(index(v, "v", part.points[i], 4), index(vt, "vt", uv[k], 5), index(vn, "vn", normals[i], 3)) for k, i in enumerate(f)]
+                corner = [(index(v, "v", part.points[i] / SCALE, 4), index(vt, "vt", uv[k], 5), index(vn, "vn", normals[i], 3)) for k, i in enumerate(f)]
                 for i in range(1, len(f) - 1):
                     three = (corner[0], corner[i], corner[i + 1])
                     if len({t[0] for t in three}) < 3:
@@ -1864,11 +1958,15 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(objectFolder, exist_ok=True)
     os.makedirs(textureFolder, exist_ok=True)
-    hand = Hand()
+    hand = Hand(fitTouch())
     hand.build(VOXEL)
+    x = np.linspace(7.4, 9.0, 9)
+    y = np.linspace(-6, 5, 1101)
+    across = [y[hand.field.sample(np.stack([y * 0 + i, y, y * 0 - 0.35], 1)) < 0] for i in x]
+    say("back of the hand", round(max(a[-1] - a[0] for a in across), 2), "cm wide, the Frame 14.2")
     grid = letFall(hand)
     outside, hem, sleeve = makeSleeve(grid)
-    sheet, frill, cuff = makeCuff(hand)
+    sheet, frill, cuff = makeCuff(hand, outside)
     rings = makeRings(hand)
     nails = []
     for name in hand.bones:
@@ -1891,7 +1989,7 @@ def main():
         for name in ["thumb"] + FINGERS:
             bone = hand.bones[name][2]
             p, d = toWorld(bone.at(1.0, 0, -0.05), hand.frame), hand.frame[0] @ bone.u
-            file.write("magus.%s %.3f %.3f %.3f %.3f %.3f %.3f\n" % ((name,) + tuple(p) + tuple(d)))
+            file.write("magus.%s %.3f %.3f %.3f %.3f %.3f %.3f\n" % ((name,) + tuple(p / SCALE) + tuple(d)))
 
     # The skin's textures: everything the dense one has and the light one doesn't
     size = 1024
@@ -1930,6 +2028,11 @@ def main():
     others = partObject("others", nails + rings)
     cloth = partObject("cloth", [p for p in sleeve + cuff])
     shadow = bakeInto(cloth, size, "AO", 24 if isDraft else 256)[..., 0]
+    # Where the cloth touches itself single texels go black: they get what's around them, and all of it is soft
+    for top, low in ((0, 256), (256, 512), (512, 768), (FRILL_ROW, FRILL_ROW + FRILL_ROWS), (VELVET_ROW, VELVET_ROW + VELVET_ROWS)):
+        shadow[top:low] = withoutFlecks(shadow[top:low])
+    shadow[FRILL_ROW + FRILL_ROWS:VELVET_ROW] = shadow[FRILL_ROW + FRILL_ROWS - 1]
+    shadow[VELVET_ROW + VELVET_ROWS:PLAIN_ROW] = shadow[VELVET_ROW + VELVET_ROWS - 1]
     colour = np.zeros((size, size, 3))
     normal = np.full((size, size, 3), 0.5)
     metal = np.zeros((size, size))

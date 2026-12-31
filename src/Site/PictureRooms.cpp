@@ -492,15 +492,12 @@ void PictureRooms::addWork(int _room)
 
 void PictureRooms::addControl(int _room)
 {
-  //Screens, and the big monitor with its stand
+  //A small screen, and the two big monitors with their stands
   addPanel(_room, glm::vec3(-1.54f, 2.215f, 0.86f), glm::vec3(0.378f, 0.233f, 0.022f), 0.42f, 5);
-  addPanel(_room, glm::vec3(1.56f, 1.93f, 0.86f), glm::vec3(0.418f, 0.268f, 0.022f), -0.46f, 5);
-  addPanel(_room, glm::vec3(1.53f, 1.31f, 0.98f), glm::vec3(0.448f, 0.288f, 0.022f), -0.40f, 5);
   addPanel(_room, glm::vec3(-1.325f, 1.47f, 1.033f), glm::vec3(0.70f, 0.445f, 0.018f), 0.30f, 7);
-  addBox(_room, glm::vec3(-1.345f, 1.00f, 0.97f), glm::vec3(0.07f, 0.25f, 0.03f));
-  addBox(_room, glm::vec3(-1.32f, 0.77f, 1.06f), glm::vec3(0.23f, 0.012f, 0.14f));
-  addBox(_room, glm::vec3(1.55f, 0.90f, 0.935f), glm::vec3(0.022f, 0.14f, 0.025f));
-  addBox(_room, glm::vec3(1.53f, 0.768f, 0.98f), glm::vec3(0.13f, 0.008f, 0.10f));
+  addPanel(_room, glm::vec3(1.325f, 1.47f, 1.033f), glm::vec3(0.70f, 0.445f, 0.018f), -0.30f, 7);
+  addPair(_room, glm::vec3(0.0f, 1.00f, 0.97f), 1.345f, glm::vec3(0.07f, 0.25f, 0.03f));
+  addPair(_room, glm::vec3(0.0f, 0.77f, 1.06f), 1.32f, glm::vec3(0.23f, 0.012f, 0.14f));
   addBox(_room, glm::vec3(-1.74f, 0.815f, 1.50f), glm::vec3(0.037f, 0.055f, 0.037f));
 
   //Two desks with keyboards
@@ -508,7 +505,7 @@ void PictureRooms::addControl(int _room)
   addPair(_room, glm::vec3(0.0f, 0.36f, 0.27f), 1.07f, glm::vec3(0.03f, 0.35f, 0.03f));
   addPair(_room, glm::vec3(0.0f, 0.36f, 2.13f), 1.07f, glm::vec3(0.03f, 0.35f, 0.03f));
   addPanel(_room, glm::vec3(-1.30f, 0.775f, 1.52f), glm::vec3(0.235f, 0.014f, 0.085f), 0.30f, 2);
-  addPanel(_room, glm::vec3(1.40f, 0.775f, 1.42f), glm::vec3(0.235f, 0.014f, 0.085f), -0.40f, 2);
+  addPanel(_room, glm::vec3(1.30f, 0.775f, 1.52f), glm::vec3(0.235f, 0.014f, 0.085f), -0.30f, 2);
   addBox(_room, glm::vec3(1.70f, 0.36f, 2.02f), glm::vec3(0.17f, 0.32f, 0.24f));
 
   //Chair
