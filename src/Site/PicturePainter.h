@@ -56,6 +56,13 @@ public:
   //The page has another picture of the desktop. Returns true if it needs a frame to show it
   bool changeDesk();
 
+  //The page has the drawn hands of the Journey room: load them, and let them take the place of the plain ones.
+  //The box is what they show, left, bottom, width and height, and the lens is the right one's middle and half its size
+  //Returns true if they can be seen from here, then the picture has to be drawn again
+  bool loadHands(glm::vec4 _box, glm::vec4 _lens);
+
+  void setIsCalm(bool _isCalm);
+
   float getQuality();
 
   float getScale();
@@ -124,6 +131,9 @@ private:
 
   static const float BALL_QUALITY;
 
+  //How long the plain hands take to turn into the drawn ones, in seconds
+  const float HANDS_SECONDS = 0.7f;
+
   const int TILE = 448;
   const int PASSES = 14;
   const int MONITOR_PASSES = 8;
@@ -149,6 +159,13 @@ private:
   GLuint preparedProgram;
   GLuint preparedBall;
   bool hasBall;
+
+  //Lines, form, depth and kind, see picture.frag
+  GLuint handTextures[4];
+  float hands;
+  glm::vec4 handsBox;
+  glm::vec4 lens;
+  bool isCalm;
 
   GLuint deskTexture;
   bool hasDesk;

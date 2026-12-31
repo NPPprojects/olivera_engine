@@ -41,6 +41,18 @@ void PicturePainter::onInitialise(std::shared_ptr<PictureWalk> _walk)
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glBindTexture(GL_TEXTURE_2D, 0);
+  glGenTextures(4, handTextures);
+  for (int i = 0; i < 4; i++)
+  {
+    glBindTexture(GL_TEXTURE_2D, handTextures[i]);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  }
+  glBindTexture(GL_TEXTURE_2D, 0);
+  hands = 0.0f;
+  handsBox = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+  lens = glm::vec4(0.2f, 1.0f, 0.1f, 0.1f);
+  isCalm = false;
   hasDesk = false;
   isDeskOld = false;
   isMonitorOld = false;
@@ -238,12 +250,26 @@ void PicturePainter::drawWith(std::shared_ptr<olivera::ShaderProgram> _program, 
     hover.x = state->hover;
   }
 
+  const char* HAND_NAMES[4] = { "uLines", "uForm", "uDepth", "uKind" };
+  for (int i = 0; i < 4; i++)
+  {
+    glActiveTexture(GL_TEXTURE3 + i);
+    glBindTexture(GL_TEXTURE_2D, handTextures[i]);
+  }
   glActiveTexture(GL_TEXTURE2);
   glBindTexture(GL_TEXTURE_2D, deskTexture);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, shadows->getTexture());
 
   _program->useShader();
+  for (int i = 0; i < 4; i++)
+  {
+    _program->setInt(HAND_NAMES[i], 3 + i);
+  }
+  _program->setFloat("uHands", hands);
+  _program->setVec4("uHandsBox", handsBox);
+  _program->setVec4("uLens", lens);
+  _program->setFloat("uSparks", (float)!isCalm);
   _program->setInt("uShade", 0);
   _program->setInt("uDesk", 2);
   _program->setFloat("uDeskOn", (float)hasDesk);
@@ -563,6 +589,51 @@ void PicturePainter::uploadDesk()
 #endif
 }
 
+bool PicturePainter::loadHands(glm::vec4 _box, glm::vec4 _lens)
+{
+#ifdef __EMSCRIPTEN__
+  for (int i = 0; i < 4; i++)
+  {
+    glActiveTexture(GL_TEXTURE3 + i);
+    glBindTexture(GL_TEXTURE_2D, handTextures[i]);
+    EM_ASM({
+      //The Frame's part goes over the hands without it. Their first row is the top
+      const layer = Module['pictureHands'][$0];
+      GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA8, GLctx.RGBA, GLctx.UNSIGNED_BYTE, layer.hands);
+      GLctx.texSubImage2D(GLctx.TEXTURE_2D, 0, layer.x, layer.y, GLctx.RGBA, GLctx.UNSIGNED_BYTE, layer.frame);
+    }, i);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenerateMipmap(GL_TEXTURE_2D);
+  }
+  glActiveTexture(GL_TEXTURE0);
+  handsBox = _box;
+  lens = _lens;
+
+  //They fade in while the picture moves or the flame burns, because then there are new frames anyway. Elsewhere they are
+  //just there. From the first rooms they are too small to draw everything again, but for a tall screen, see getFit
+  PictureWalk::State* state = walk.lock()->getState();
+  bool isAtFlame = walk.lock()->getIsAtFlame(0) || walk.lock()->getIsAtFlame(1);
+  bool isInFirst = state->room < 1.0 && walk.lock()->getIsTall();
+  bool isSeen = state->mode != PictureWalk::OFF && (state->mode != PictureWalk::ROOM || state->room > PictureWalk::ROOMS - 4 || isInFirst);
+  hands = 1.0f;
+  if (isAtFlame == true || (isSeen == true && walk.lock()->getIsMoving() == true))
+  {
+    hands = 0.001f;
+    return false;
+  }
+  return isSeen;
+#else
+  return false;
+#endif
+}
+
+void PicturePainter::setIsCalm(bool _isCalm)
+{
+  isCalm = _isCalm;
+}
+
 bool PicturePainter::changeDesk()
 {
   isDeskOld = true;
@@ -607,6 +678,17 @@ void PicturePainter::onTick()
   bool isMoving = walk.lock()->getIsMoving() || fireball.lock()->getIsActive();
   bool isDone = passes >= PASSES && !isMoving;
   bool isAtFlame = walk.lock()->getIsAtFlame(0) || walk.lock()->getIsAtFlame(1);
+  if (hands > 0.0f && hands < 1.0f)
+  {
+    hands = std::min(hands + (float)std::min(walk.lock()->getFrameTime(), 0.05) / HANDS_SECONDS, 1.0f);
+    if (!isMoving && !isAtFlame)
+    {
+      //It has stopped, and nothing else would draw the rest
+      hands = 1.0f;
+      passes = 0;
+      isDone = false;
+    }
+  }
   if (isDeskOld == true && (!isDone || getSeesMonitor() == true))
   {
     uploadDesk();

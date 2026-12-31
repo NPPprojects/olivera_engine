@@ -522,26 +522,64 @@ void PictureRooms::addControl(int _room)
 void PictureRooms::addJourney(int _room)
 {
   //The Frame. Its lenses are glass, so nothing flies through them
-  glm::vec3 bridge = glm::vec3(0.0f, 0.77f, 1.78f);
-  addPair(_room, bridge, 0.325f, glm::vec3(0.21f, 0.20f, 0.034f));
-  addPair(_room, bridge, 0.325f, glm::vec3(0.28f, 0.11f, 0.034f));
-  addPair(_room, bridge, 0.325f, glm::vec3(0.12f, 0.28f, 0.034f));
-  addBox(_room, bridge + glm::vec3(0.0f, 0.09f, 0.01f), glm::vec3(0.08f, 0.035f, 0.03f));
-  addPair(_room, bridge + glm::vec3(0.0f, 0.125f, -0.02f), 0.585f, glm::vec3(0.048f, 0.052f, 0.045f));
-  addPair(_room, bridge + glm::vec3(0.0f, 0.125f, -0.36f), 0.61f, glm::vec3(0.018f, 0.04f, 0.34f));
-  addPair(_room, bridge + glm::vec3(0.0f, 0.01f, -0.82f), 0.605f, glm::vec3(0.028f, 0.12f, 0.13f));
+  addPair(_room, glm::vec3(0.0f, 0.99f, 1.49f), 0.1825f, glm::vec3(0.135f, 0.115f, 0.018f));
+  addBox(_room, glm::vec3(0.0f, 1.045f, 1.49f), glm::vec3(0.06f, 0.02f, 0.018f));
+  addPair(_room, glm::vec3(0.0f, 1.06f, 1.10f), 0.365f, glm::vec3(0.018f, 0.03f, 0.38f));
 
-  //Two hands: the back, four fingers, the thumb, and the arm in its sleeve
-  addPair(_room, bridge + glm::vec3(0.0f, 0.015f, -0.035f), 1.085f, glm::vec3(0.15f, 0.18f, 0.07f));
-  addPair(_room, bridge + glm::vec3(0.0f, 0.215f, 0.02f), 0.87f, glm::vec3(0.09f, 0.055f, 0.05f));
-  addPair(_room, bridge + glm::vec3(0.0f, 0.225f, 0.055f), 0.70f, glm::vec3(0.08f, 0.045f, 0.04f));
-  addPair(_room, bridge + glm::vec3(0.0f, 0.08f, 0.06f), 0.77f, glm::vec3(0.17f, 0.045f, 0.045f));
-  addPair(_room, bridge + glm::vec3(0.0f, -0.08f, 0.03f), 0.83f, glm::vec3(0.15f, 0.05f, 0.05f));
-  addPair(_room, bridge + glm::vec3(0.0f, -0.205f, 0.015f), 0.87f, glm::vec3(0.11f, 0.06f, 0.045f));
-  addPair(_room, bridge + glm::vec3(0.0f, 0.15f, -0.12f), 0.86f, glm::vec3(0.17f, 0.05f, 0.05f));
-  addPair(_room, bridge + glm::vec3(0.0f, -0.06f, -0.04f), 1.36f, glm::vec3(0.15f, 0.09f, 0.09f));
-  addPair(_room, bridge + glm::vec3(0.0f, -0.13f, -0.07f), 1.60f, glm::vec3(0.12f, 0.14f, 0.13f));
-  addPair(_room, bridge + glm::vec3(0.0f, -0.20f, -0.12f), 1.86f, glm::vec3(0.14f, 0.17f, 0.16f));
+  //The magus: his sleeve, the palm, the fingers
+  addBox(_room, glm::vec3(-1.395f, 0.955f, 2.142f), glm::vec3(0.359f, 0.338f, 0.331f));
+  addBox(_room, glm::vec3(-1.798f, 0.825f, 2.182f), glm::vec3(0.370f, 0.358f, 0.354f));
+  addBox(_room, glm::vec3(-1.308f, 1.159f, 2.022f), glm::vec3(0.173f, 0.142f, 0.153f));
+  addBox(_room, glm::vec3(-1.100f, 1.228f, 1.905f), glm::vec3(0.176f, 0.147f, 0.157f));
+  addBox(_room, glm::vec3(-0.893f, 1.298f, 1.787f), glm::vec3(0.179f, 0.152f, 0.161f));
+  addBox(_room, glm::vec3(-0.714f, 1.364f, 1.724f), glm::vec3(0.067f, 0.061f, 0.064f));
+  addBox(_room, glm::vec3(-0.648f, 1.346f, 1.674f), glm::vec3(0.065f, 0.058f, 0.063f));
+  addBox(_room, glm::vec3(-0.581f, 1.327f, 1.625f), glm::vec3(0.063f, 0.056f, 0.061f));
+  addBox(_room, glm::vec3(-0.515f, 1.308f, 1.575f), glm::vec3(0.062f, 0.053f, 0.059f));
+  addBox(_room, glm::vec3(-0.448f, 1.290f, 1.525f), glm::vec3(0.060f, 0.051f, 0.057f));
+  addBox(_room, glm::vec3(-0.391f, 1.247f, 1.491f), glm::vec3(0.043f, 0.052f, 0.044f));
+  addBox(_room, glm::vec3(-0.384f, 1.182f, 1.474f), glm::vec3(0.040f, 0.051f, 0.042f));
+  addBox(_room, glm::vec3(-0.377f, 1.116f, 1.457f), glm::vec3(0.036f, 0.049f, 0.039f));
+  addBox(_room, glm::vec3(-0.877f, 1.143f, 1.839f), glm::vec3(0.093f, 0.073f, 0.083f));
+  addBox(_room, glm::vec3(-0.763f, 1.118f, 1.771f), glm::vec3(0.090f, 0.067f, 0.078f));
+  addBox(_room, glm::vec3(-0.649f, 1.093f, 1.702f), glm::vec3(0.086f, 0.061f, 0.073f));
+  addBox(_room, glm::vec3(-0.535f, 1.069f, 1.634f), glm::vec3(0.082f, 0.055f, 0.068f));
+  addBox(_room, glm::vec3(-0.420f, 1.044f, 1.565f), glm::vec3(0.079f, 0.049f, 0.064f));
+  addBox(_room, glm::vec3(-0.734f, 1.501f, 1.616f), glm::vec3(0.087f, 0.069f, 0.078f));
+  addBox(_room, glm::vec3(-0.624f, 1.549f, 1.537f), glm::vec3(0.084f, 0.064f, 0.074f));
+  addBox(_room, glm::vec3(-0.514f, 1.597f, 1.458f), glm::vec3(0.080f, 0.060f, 0.070f));
+  addBox(_room, glm::vec3(-0.404f, 1.645f, 1.380f), glm::vec3(0.077f, 0.055f, 0.066f));
+  addBox(_room, glm::vec3(-0.294f, 1.692f, 1.301f), glm::vec3(0.074f, 0.051f, 0.062f));
+  addBox(_room, glm::vec3(-0.859f, 1.550f, 1.630f), glm::vec3(0.067f, 0.066f, 0.069f));
+  addBox(_room, glm::vec3(-0.793f, 1.612f, 1.557f), glm::vec3(0.064f, 0.063f, 0.066f));
+  addBox(_room, glm::vec3(-0.727f, 1.675f, 1.484f), glm::vec3(0.061f, 0.059f, 0.063f));
+  addBox(_room, glm::vec3(-0.660f, 1.737f, 1.412f), glm::vec3(0.057f, 0.056f, 0.059f));
+  addBox(_room, glm::vec3(-0.594f, 1.799f, 1.339f), glm::vec3(0.054f, 0.053f, 0.056f));
+
+  //The smith: the arm, the palm, the fingers, two loose cables
+  addBox(_room, glm::vec3(1.473f, 0.870f, 1.982f), glm::vec3(0.258f, 0.197f, 0.181f));
+  addBox(_room, glm::vec3(1.824f, 0.775f, 2.012f), glm::vec3(0.265f, 0.210f, 0.197f));
+  addBox(_room, glm::vec3(1.240f, 1.000f, 1.915f), glm::vec3(0.190f, 0.171f, 0.168f));
+  addBox(_room, glm::vec3(1.022f, 1.104f, 1.832f), glm::vec3(0.195f, 0.178f, 0.174f));
+  addBox(_room, glm::vec3(0.753f, 1.304f, 1.687f), glm::vec3(0.127f, 0.101f, 0.113f));
+  addBox(_room, glm::vec3(0.597f, 1.330f, 1.604f), glm::vec3(0.123f, 0.093f, 0.106f));
+  addBox(_room, glm::vec3(0.479f, 1.291f, 1.536f), glm::vec3(0.071f, 0.076f, 0.070f));
+  addBox(_room, glm::vec3(0.441f, 1.208f, 1.505f), glm::vec3(0.063f, 0.071f, 0.062f));
+  addBox(_room, glm::vec3(0.403f, 1.125f, 1.474f), glm::vec3(0.055f, 0.066f, 0.054f));
+  addBox(_room, glm::vec3(0.849f, 1.004f, 1.849f), glm::vec3(0.114f, 0.091f, 0.107f));
+  addBox(_room, glm::vec3(0.719f, 1.012f, 1.758f), glm::vec3(0.107f, 0.079f, 0.098f));
+  addBox(_room, glm::vec3(0.589f, 1.019f, 1.667f), glm::vec3(0.100f, 0.067f, 0.089f));
+  addBox(_room, glm::vec3(0.459f, 1.027f, 1.577f), glm::vec3(0.093f, 0.054f, 0.081f));
+  addBox(_room, glm::vec3(0.862f, 1.517f, 1.964f), glm::vec3(0.042f, 0.036f, 0.032f));
+  addBox(_room, glm::vec3(0.924f, 1.471f, 1.999f), glm::vec3(0.042f, 0.036f, 0.032f));
+  addBox(_room, glm::vec3(0.986f, 1.426f, 2.035f), glm::vec3(0.042f, 0.036f, 0.032f));
+  addBox(_room, glm::vec3(1.048f, 1.380f, 2.070f), glm::vec3(0.042f, 0.036f, 0.032f));
+  addBox(_room, glm::vec3(1.111f, 1.334f, 2.105f), glm::vec3(0.042f, 0.036f, 0.032f));
+  addBox(_room, glm::vec3(1.061f, 0.451f, 1.952f), glm::vec3(0.055f, 0.039f, 0.027f));
+  addBox(_room, glm::vec3(1.148f, 0.494f, 1.962f), glm::vec3(0.055f, 0.039f, 0.027f));
+  addBox(_room, glm::vec3(1.235f, 0.538f, 1.972f), glm::vec3(0.055f, 0.039f, 0.027f));
+  addBox(_room, glm::vec3(1.322f, 0.582f, 1.983f), glm::vec3(0.055f, 0.039f, 0.027f));
+  addBox(_room, glm::vec3(1.410f, 0.625f, 1.993f), glm::vec3(0.055f, 0.039f, 0.027f));
 
   //The sticks. Fire flies through the flame above them
   addBox(_room, glm::vec3(0.0f, 0.045f, 2.15f), glm::vec3(0.13f, 0.045f, 0.08f));

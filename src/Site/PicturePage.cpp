@@ -119,6 +119,7 @@ extern "C"
   {
     PicturePage::walk.lock()->setIsCalm(_isCalm);
     PicturePage::fireball.lock()->setIsCalm(_isCalm);
+    PicturePage::painter.lock()->setIsCalm(_isCalm);
   }
 
   EMSCRIPTEN_KEEPALIVE void pictureWake(int _hasSlept)
@@ -196,6 +197,14 @@ extern "C"
   EMSCRIPTEN_KEEPALIVE int pictureDeskChanged()
   {
     return PicturePage::painter.lock()->changeDesk();
+  }
+
+  //Takes the pictures from the page's pictureHands. The box and the lens are in the numbers, four of each.
+  //Returns 1 if the picture has to be drawn again
+  EMSCRIPTEN_KEEPALIVE int pictureLoadHands()
+  {
+    double* n = PicturePage::numbers;
+    return PicturePage::painter.lock()->loadHands(glm::vec4(n[0], n[1], n[2], n[3]), glm::vec4(n[4], n[5], n[6], n[7]));
   }
 
   EMSCRIPTEN_KEEPALIVE void pictureLayout(double _width, double _height, double _x, double _y, double _plateWidth, double _plateHeight)
