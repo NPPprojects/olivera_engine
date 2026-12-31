@@ -1,4 +1,5 @@
 #include "PictureText.h"
+#include "PictureFireball.h"
 
 void PictureText::onInitialise(std::shared_ptr<PictureWalk> _walk, std::shared_ptr<olivera::TextScreen> _textScreen)
 {
@@ -6,6 +7,11 @@ void PictureText::onInitialise(std::shared_ptr<PictureWalk> _walk, std::shared_p
   walk = _walk;
   textScreen = _textScreen;
   start = 1.0f;
+}
+
+void PictureText::setFireball(std::shared_ptr<PictureFireball> _fireball)
+{
+  fireball = _fireball;
 }
 
 void PictureText::onTick()
@@ -21,11 +27,20 @@ void PictureText::onTick()
   //On the way to the monitor the text makes room, because the desktop there has to be readable
   float shownStart = glm::mix(start, 1.0f, (float)walk.lock()->getState()->zoom);
   textScreen.lock()->setDivider((plate.x + plate.z * shownStart) / window.x);
+
+  glm::vec2 gap = glm::vec2(fireball.lock()->getPlace());
+  textScreen.lock()->setGap(glm::vec2(gap.x, window.y - gap.y) / window, fireball.lock()->getGap(), fireball.lock()->getHeat());
+  textScreen.lock()->setTint((float)fireball.lock()->getIsActive());
 }
 
 void PictureText::setStart(float _start)
 {
   start = glm::clamp(_start, 0.0f, 1.0f);
+}
+
+bool PictureText::getIsEverywhere()
+{
+  return start <= 0.0f && walk.lock()->getState()->zoom <= 0.0;
 }
 
 bool PictureText::getIsOn()

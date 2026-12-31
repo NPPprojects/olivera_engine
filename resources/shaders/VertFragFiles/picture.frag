@@ -29,6 +29,20 @@ uniform sampler2D uShade; // shadows on walls, floor and ceiling: 7 rooms down, 
 uniform sampler2D uDesk;  // the desktop on the big monitor, 1280 x 800 with mipmaps, uploaded without a flip: its first row is the top, at v = 0
 uniform float uDeskOn;    // 1 when there is a desktop, 0 shows a drawing of one
 
+// The ball of fire. z is measured from the far wall and y from the floor
+uniform float uBallRoom;  // the room it's in, -1 for none
+uniform vec3  uBall;      // where, in metres
+uniform vec3  uBallMove;  // metres per second
+uniform float uBallSize;  // radius in metres, 0 once it has burst
+uniform float uBallLight; // how strong its light is
+uniform float uBurst;     // seconds since it burst, -1 before that
+// Even with no ball about, all this costs a tenth more time. A program with NO_BALL defined leaves it out and draws the same.
+#ifdef NO_BALL
+#define BALL false
+#else
+#define BALL (uBallRoom > -0.5 && uBallLight > 0.0)
+#endif
+
 out vec4 outColor;
 
 const float PI   = 3.14159265359;
@@ -133,18 +147,13 @@ vec2 mapGallery(vec3 p){
   return r;
 }
 
-float plates(vec3 q){                 // along x, both ends
-  float ax = abs(q.x);
-  float d = sdCyl(q.yz, q.x, 0.019, 1.14);
-  d = min(d, sdCyl(q.yz, ax - 0.93, 0.032, 0.22));
-  for (int i = 0; i < 4; i++){
-    float x = 0.735 + float(i)*0.078;
-    float pl = sdCyl(q.yz, ax - x, 0.315, 0.029) - 0.006;
-    pl = max(pl, -sdCyl(q.yz, ax - (x + 0.036), 0.245, 0.016));
-    d = min(d, pl);
+float barbell(vec3 q){                // along x, with two plates on both ends
+  float ax = abs(q.x), d = sdCyl(q.yz, q.x, 0.017, 0.60);
+  for (int i = 0; i < 2; i++){
+    float x = 0.468 + float(i)*0.056, pl = sdCyl(q.yz, ax - x, 0.225 - 0.030*float(i), 0.020) - 0.005;
+    d = min(d, max(pl, -sdCyl(q.yz, ax - (x + 0.026), 0.165 - 0.030*float(i), 0.012)));
   }
-  d = min(d, sdCyl(q.yz, ax - 1.035, 0.060, 0.020));
-  return d;
+  return min(d, sdCyl(q.yz, ax - 0.560, 0.040, 0.014));
 }
 
 float kettle(vec3 q, float s){
@@ -159,42 +168,69 @@ float kettle(vec3 q, float s){
 
 vec2 mapGym(vec3 p){
   vec2 r = vec2(1e3, 0.0);
-  // the bar, loaded with the current PR
-  vec3 q = p - vec3(-0.16, 0.321, 1.42); q.xz = rot(-0.50)*q.xz;
-  add(r, plates(q), 11.0);
-  // rack against the right wall
-  vec3 k = p - vec3(1.40, 0.0, 0.62);
-  vec3 a = vec3(abs(k.x) - 0.36, k.y, abs(k.z) - 0.36);
-  float rk = sdBox(a - vec3(0,1.16,0), vec3(0.036, 1.16, 0.036));
-  rk = min(rk, sdBox(vec3(abs(k.x) - 0.36, abs(k.y - 1.17) - 1.13, k.z), vec3(0.036, 0.036, 0.36)));
-  rk = min(rk, sdBox(vec3(k.x, k.y - 2.30, a.z), vec3(0.36, 0.030, 0.030)));
-  rk = min(rk, sdCyl(k.yz - vec2(1.10, 0.43), k.x, 0.017, 0.60));
+  // Where the bench press, the squat rack and the rings are is also in docs/GYM.md of the website.
+  // Far away from one of them, the distance to a box around it will do.
+  float away = sdBox(p - vec3(-0.70, 0.57, 1.62), vec3(0.72, 0.60, 0.72));
+  if (away > 0.30) add(r, away, 12.0);
+  else {
+  // the bench press: x along the bar, z from the head to the feet
+  vec3 q = p - vec3(-0.78, 0.0, 1.50); q.xz = vec2(dot(q.xz, vec2(0.700, -0.714)), dot(q.xz, vec2(0.714, 0.700)));
+  float ax = abs(q.x);
+  add(r, barbell(q - vec3(0.0, 0.90, 0.0)), 15.0);
+  add(r, sdRBox(q - vec3(0.0, 0.435, 0.40), vec3(0.150, 0.042, 0.56), 0.030), 2.0);
+  float bn = sdBox(vec3(ax - 0.335, q.y - 0.46, q.z + 0.045), vec3(0.028, 0.46, 0.028));
+  bn = min(bn, sdBox(vec3(ax - 0.335, q.y - 0.870, q.z - 0.010), vec3(0.024, 0.012, 0.050)));
+  bn = min(bn, sdBox(vec3(ax - 0.335, q.y - 0.895, q.z - 0.050), vec3(0.024, 0.032, 0.010)));
+  bn = min(bn, sdBox(vec3(q.x, q.y - 0.030, q.z + 0.045), vec3(0.335, 0.028, 0.030)));
+  bn = min(bn, sdBox(q - vec3(0.0, 0.365, 0.38), vec3(0.028, 0.028, 0.46)));
+  bn = min(bn, sdBox(q - vec3(0.0, 0.200, 0.80), vec3(0.028, 0.190, 0.028)));
+  bn = min(bn, sdBox(q - vec3(0.0, 0.200, -0.045), vec3(0.028, 0.190, 0.028)));
+  bn = min(bn, sdBox(q - vec3(0.0, 0.028, 0.80), vec3(0.220, 0.026, 0.030)));
+  add(r, bn, 12.0);
+  }
+  away = sdBox(p - vec3(1.35, 1.08, 1.72), vec3(0.65, 1.09, 0.46));
+  if (away > 0.30) add(r, away, 12.0);
+  else {
+  // the squat rack: x along the bar, z towards the one who squats
+  vec3 k = p - vec3(1.35, 0.0, 1.70); k.xz = vec2(dot(k.xz, vec2(0.969, -0.247)), dot(k.xz, vec2(0.247, 0.969)));
+  float ax = abs(k.x);
+  add(r, barbell(k - vec3(0.0, 1.42, 0.085)), 15.0);
+  float rk = sdBox(vec3(ax - 0.350, k.y - 1.08, k.z), vec3(0.036, 1.08, 0.036));
+  rk = min(rk, sdBox(vec3(k.x, k.y - 2.115, k.z), vec3(0.350, 0.036, 0.030)));
+  rk = min(rk, sdBox(vec3(ax - 0.350, k.y - 0.034, k.z - 0.02), vec3(0.036, 0.032, 0.36)));
+  rk = min(rk, sdBox(vec3(k.x, k.y - 0.034, k.z + 0.31), vec3(0.350, 0.032, 0.034)));
+  rk = min(rk, sdBox(vec3(ax - 0.350, k.y - 1.387, k.z - 0.080), vec3(0.024, 0.014, 0.060)));
+  rk = min(rk, sdBox(vec3(ax - 0.350, k.y - 1.415, k.z - 0.130), vec3(0.024, 0.036, 0.010)));
+  rk = min(rk, sdBox(vec3(ax - 0.350, k.y - 0.800, k.z - 0.210), vec3(0.024, 0.030, 0.190)));
   add(r, rk, 12.0);
-  float rp = sdCyl(k.yz - vec2(1.10, 0.43), abs(k.x) - 0.50, 0.215, 0.050);
-  add(r, rp, 11.0);
+  }
   // dumbbells on the left wall
-  vec3 s = p - vec3(-1.78, 0.0, 0.98);
+  away = sdBox(p - vec3(-1.78, 0.65, 1.26), vec3(0.26, 0.69, 0.62));
+  if (away > 0.30) add(r, away, 12.0);
+  else {
+  vec3 s = p - vec3(-1.78, 0.0, 1.26);
   float sy = clamp(floor((s.y - 0.30)/0.42 + 0.5), 0.0, 2.0);
   vec3 sh = vec3(s.x, s.y - 0.30 - 0.42*sy, s.z);
-  float rackd = sdBox(sh + vec3(0,0.02,0), vec3(0.20, 0.018, 0.82));
-  rackd = min(rackd, sdBox(vec3(abs(s.x) - 0.175, s.y - 0.64, abs(s.z) - 0.80), vec3(0.022, 0.64, 0.022)));
-  rackd = min(rackd, sdBox(vec3(s.x, s.y - 1.26, abs(s.z) - 0.80), vec3(0.19, 0.020, 0.020)));
+  float rackd = sdBox(sh + vec3(0,0.02,0), vec3(0.20, 0.018, 0.56));
+  rackd = min(rackd, sdBox(vec3(abs(s.x) - 0.175, s.y - 0.64, abs(s.z) - 0.54), vec3(0.022, 0.64, 0.022)));
+  rackd = min(rackd, sdBox(vec3(s.x, s.y - 1.26, abs(s.z) - 0.54), vec3(0.19, 0.020, 0.020)));
   add(r, rackd, 12.0);
-  float dz = clamp(floor(sh.z/0.262 + 0.5), -3.0, 2.0);
+  float dz = clamp(floor((sh.z - 0.131)/0.262 + 0.5), -2.0, 1.0);
   float rad = 0.062 + 0.008*(2.0 - sy) + 0.004*dz;
-  vec3 db = vec3(sh.x, sh.y - rad, sh.z - 0.262*dz - 0.04);
+  vec3 db = vec3(sh.x, sh.y - rad, sh.z - 0.262*dz - 0.131);
   float dd = sdCyl(db.yz, abs(db.x) - 0.115, rad, 0.052) - 0.006;
   dd = min(dd, sdCyl(db.yz, db.x, 0.018, 0.12));
   add(r, dd, 11.0);
+  }
   // kettlebells
-  add(r, kettle(p - vec3(1.10, 0.0, 1.78), 1.25), 13.0);
-  add(r, kettle(p - vec3(0.74, 0.0, 1.98), 0.95), 13.0);
+  add(r, kettle(p - vec3(0.88, 0.0, 0.30), 1.25), 13.0);
+  add(r, kettle(p - vec3(0.50, 0.0, 0.34), 0.95), 13.0);
   // rings on straps
-  vec3 g = p - vec3(-0.62, 2.02, 0.95);
-  g.x = abs(g.x) - 0.30;
-  float sw = 0.0;
-  add(r, sdTorus(vec2(g.x*0.88 + g.z*0.47, g.y), g.z*0.88 - g.x*0.47, 0.150, 0.024), 14.0);
-  add(r, sdBox(vec3(g.x, g.y - 0.60, g.z), vec3(0.020, 0.45, 0.006)), 12.0);
+  vec3 g = p - vec3(-0.12, 1.98, 1.90); g.x = abs(g.x) - 0.29;
+  vec3 h = vec3(g.x*0.955 + g.z*0.296, g.y, g.z*0.955 - g.x*0.296);
+  add(r, sdTorus(h.xy, h.z, 0.150, 0.021), 14.0);
+  add(r, sdBox(h - vec3(0.0, 0.62, 0.0), vec3(0.020, 0.45, 0.006)), 12.0);
+  add(r, sdBox(h - vec3(0.0, 0.33, 0.012), vec3(0.030, 0.024, 0.014)), 11.0);     // the buckle
   return r;
 }
 
@@ -493,7 +529,7 @@ vec2 map(vec3 P){
 
 const vec3 BC[42] = vec3[42](
   vec3(-1.22,0.86,1.30), vec3(1.12,0.24,1.05), vec3(-1.90,1.45,1.90), vec3(1.90,1.45,1.90), vec3(0.0,2.82,1.90), vec3(0.0,9.0,0.0),
-  vec3(-0.16,0.33,1.42), vec3(1.40,1.17,0.66), vec3(-1.78,0.65,0.98), vec3(0.94,0.26,1.86), vec3(-0.62,2.35,0.95), vec3(0.0,9.0,0.0),
+  vec3(-0.78,0.57,1.49), vec3(1.35,1.08,1.72), vec3(-1.78,0.65,1.26), vec3(0.70,0.26,0.32), vec3(-0.12,2.37,1.90), vec3(-0.33,0.25,1.88),
   vec3(-1.20,1.00,1.22), vec3(1.38,0.66,1.02), vec3(1.88,1.95,1.00), vec3(0.10,2.62,1.05), vec3(1.735,1.87,0.07), vec3(0.0,9.0,0.0),
   vec3(1.22,0.80,1.12), vec3(-1.22,0.94,1.28), vec3(-1.45,1.98,0.72), vec3(-0.14,2.42,0.98), vec3(1.42,2.28,0.80), vec3(-0.25,0.29,2.07),
   vec3(-1.28,0.68,1.28), vec3(1.27,0.60,1.18), vec3(-0.66,2.30,1.05), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
@@ -501,7 +537,7 @@ const vec3 BC[42] = vec3[42](
   vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,0.06,2.12), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0));
 const vec3 BH[42] = vec3[42](
   vec3(0.42,0.92,0.42), vec3(0.32,0.30,0.66), vec3(0.18,1.50,1.95), vec3(0.18,1.50,1.95), vec3(2.05,0.18,1.95), vec3(0.01),
-  vec3(1.24,0.40,0.92), vec3(0.66,1.24,0.70), vec3(0.26,0.69,0.88), vec3(0.42,0.33,0.36), vec3(0.54,0.56,0.22), vec3(0.01),
+  vec3(0.60,0.59,0.61), vec3(0.65,1.09,0.45), vec3(0.26,0.69,0.62), vec3(0.42,0.33,0.24), vec3(0.48,0.57,0.08), vec3(0.42,0.27,0.42),
   vec3(0.46,1.06,0.46), vec3(0.50,0.74,0.97), vec3(0.18,0.44,0.44), vec3(0.36,0.38,0.36), vec3(0.20,0.78,0.10), vec3(0.01),
   vec3(0.52,0.84,0.52), vec3(0.52,0.52,0.52), vec3(0.36,0.38,0.36), vec3(0.90,0.36,0.40), vec3(0.34,0.38,0.34), vec3(0.36,0.36,0.36),
   vec3(0.56,0.70,0.50), vec3(0.56,0.62,0.56), vec3(0.54,0.44,0.20), vec3(0.01), vec3(0.01), vec3(0.01),
@@ -599,6 +635,84 @@ float shadow(vec3 p, vec3 l, float maxd){
     if (s < 0.01 || t > maxd) break;
   }
   return clamp(s, 0.0, 1.0);
+}
+
+// ---------------------------------------------------------------- the ball of fire
+
+// The picture on the far wall really is an opening. The next room goes on behind it: its z is this room's
+// plus NEXT. So a ball in the room before or after this one shines in here too, through that opening.
+const float NEXT = 3.35062;           // D - D*S
+const vec3 HOT = vec3(1.000, 0.965, 0.840), GOLD = vec3(1.000, 0.800, 0.360), SOOT = vec3(0.300, 0.095, 0.025);
+
+int   gBallAt = 9;                    // where the ball is seen from here: 0 in this room, 1 in the one before, -1 in the next, 9 nowhere near
+vec3  gBall;                          // and its place, measured from this room
+float gDim = 0.0;                     // the other lights seem weaker next to it
+float gLit = 0.0;                     // the ball's light at this spot, and the way to it.
+vec3  gTo;
+float gNear = 0.0;                    // its light at this spot if nothing were in the way
+float gWarm = 0.0;                    // how much of the light at this spot is the ball's
+
+void findBall(){
+  gBallAt = 9; gDim = 0.0; gWarm = 0.0; gLit = 0.0;
+  if (uBallRoom < -0.5 || uBallLight <= 0.0) return;
+  float d = mod(float(gRoom) - uBallRoom + 0.5, NR) - 0.5;
+  if (d < 0.5) gBallAt = 0; else if (d < 1.5) gBallAt = 1; else if (d > NR - 1.5) gBallAt = -1; else return;
+  vec3 b = uBall;
+  if (uBurst >= 0.0) b += normalize(vec3(0.0, 1.35, 2.3) - b)*0.24*smoothstep(-0.03, 0.06, uBurst);   // the flames are in front of what it hit
+  b.z += NEXT*float(gBallAt); gBall = vec3(b.x, b.y + Y0, -b.z);
+  gDim = min(uBallLight, 1.0)*(gBallAt == 0 ? 1.0 : gBallAt == 1 ? 1.0 - smoothstep(0.0, 1.5, uBall.z) : smoothstep(1.7, NEXT, uBall.z));
+}
+
+float ballShadow(vec3 P, vec3 l, float L){   // as soft as a light of that size makes it
+  float t1 = L - 0.11, s = 1.0, wide = 0.085/L, t = 0.02, was = 0.0, went = 0.0;
+  // where the ray goes through the boxes around the furniture, the rest of the way is empty
+  vec3 o = vec3(P.x, P.y - Y0, -P.z), d = vec3(l.xy, -l.z), inv = 1.0/(d + vec3(lessThan(abs(d), vec3(1e-6)))*1e-5);
+  vec2 way[6];
+  for (int i = 0; i < 6; i++){
+    vec3 m = (BC[gRoom*6 + i] - o)*inv, k = abs(inv)*(BH[gRoom*6 + i] + 0.06);
+    way[i] = vec2(max(max(m.x - k.x, m.y - k.y), m.z - k.z), min(min(m.x + k.x, m.y + k.y), min(m.z + k.z, t1)));
+  }
+  float end = 0.0; bool out_ = true;
+  for (int i = 0; i < 22; i++){
+    if (out_){                                                 // out of a box: on to the next one
+      float next = 1e9; for (int j = 0; j < 6; j++) if (way[j].y > max(way[j].x, t + 1e-3)) next = min(next, way[j].x);
+      if (next > 1e8) break;
+      if (next > t){ t = next; went = 0.0; }
+      for (int j = 0; j < 6; j++) if (way[j].x <= t) end = max(end, way[j].y);
+      out_ = false;
+    }
+    float h = map(P + l*t).x, near = h, at = t;
+    if (went > 0.0 && h > 0.0){                               // it came closest somewhere between this step and the last, not at either
+      float y = (h*h + went*went - was*was)/(2.0*went); if (y > 0.0 && y < went && y < h){ near = sqrt(h*h - y*y); at = t - y; }
+    }
+    s = min(s, near/(wide*at)); if (s < -0.30) break;
+    if (t > end - 1e-3){ out_ = true; continue; }
+    was = h; went = min(clamp(h, 0.024 + 0.022*t, 0.45), end - t); t += went;          // the last step ends where the box does, or there would be rings
+  }
+  return smoothstep(-0.30, 1.0, s);                           // dark well before the middle, thin things have hardly any
+}
+
+float ballLit(vec3 P, vec3 n, out vec3 l){
+  gNear = 0.0; l = gBall - P; float d2 = dot(l, l), L = sqrt(d2); l /= max(L, 1e-3);
+  float I = uBallLight*3.1*max(dot(n, l), 0.0)/(0.55 + 1.15*d2) - 0.02;
+  if (I <= 0.0) return 0.0;
+  if (gBallAt != 0){                                          // only what comes through the opening
+    float za = gBallAt == 1 ? -NEXT : 0.0, f = (za - P.z)/(gBall.z - P.z);
+    if (f <= 0.0 || f >= 1.0) return 0.0;
+    vec2 x = mix(P.xy, gBall.xy, f)/(W*S), c = 0.5*(VMIN + VMAX), e = abs(x - c) - 0.5*(VMAX - VMIN);
+    float soft = clamp(0.10*f/(1.0 - f), 0.02, 0.35)/(W*S)*(1.0 - f) + 0.02;
+    I *= 1.0 - smoothstep(-soft, soft, max(e.x, e.y));
+    if (I < 0.006) return 0.0;
+  }
+  gNear = I; return I*ballShadow(P + n*0.015, l, L);
+}
+// Brightness on the way to white, so that the shapes stay even next to the ball
+float bright(float x){ float y = x < 0.62 ? x : 0.60 + 0.31*(1.0 - exp(-(x - 0.60)/0.31)); return mix(x, y, clamp(uBallLight*4.0, 0.0, 1.0)); }
+void warmUp(float I){                 // only the text shows it in colour, and the Journey room, which has its own lines
+  gWarm = 1.0 - exp(-I*1.9 - gNear*0.42);                     // the lit walls throw a little of it into the shadows
+}
+float glint(vec3 P, vec3 dir){        // the ball in something shiny
+  vec3 b = gBall - P; float t = dot(b, dir), R = 0.13 + 0.25*max(uBurst, 0.0); return t < 0.0 ? 0.0 : min(uBallLight, 1.0)*exp(-(dot(b, b) - t*t)/(R*R));
 }
 
 vec3 lightPos(){
@@ -858,6 +972,7 @@ bool monitor(vec3 C, vec3 r, out Px o){
     vec3 dr = mix(INK, PAPER, max(engrave(a, q.y, g, q.x*0.8 + q.y*0.6, g), 0.0)); if (uTone > 0.5) dr = vec3(a);
     s = mix(dr, s, uDeskOn);
   }
+  if (BALL && gBallAt == 0) s += PAPER*0.60*glint(C + r*t, reflect(normalize(r), normalize(vec3(0.295520, 0.0, -0.955336))));
   gGround = mix(INK, s, on); gLine = INK; o.ink = 0.0;
   o.tone = 1.0 - clamp(dot(gGround, vec3(0.30, 0.59, 0.11))*2.3 - 0.28, 0.0, 1.0);
   return true;
@@ -897,6 +1012,7 @@ Px nightThing(vec3 P, vec3 n, vec3 r, float t, float id){
   float wrap = clamp((dot(n, l) + 0.25)/1.25, 0.0, 1.0), sh = wrap > 0.0 ? shadow(P + n*0.012, l, sqrt(d2)) : 0.0;
   float ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
   float warm = flicker()*2.6*wrap*mix(0.25, 1.0, sh)/(1.0 + 0.62*d2), cool = 0.07 + 0.20*max(n.y, 0.0) + 0.34*rim*(0.5 + 0.5*n.y);
+  if (BALL && gBallAt < 9){ vec3 lb = gTo; float b = gLit; gWarm = 1.0 - exp(-b*1.9); warm += b*1.15 + (id < 61.5 ? 1.6*b*pow(max(dot(reflect(normalize(r), n), lb), 0.0), 18.0) : 0.0); }
   float extra = 0.0, alb = 1.0; vec3 a1 = normalize(vec3(0.35, 1.0, 0.1)), a2 = normalize(vec3(n.z, 0.35, -n.x) + 1e-4);
   if (id < 61.5){
     alb = 0.27; a1 = normalize(vec3(0.2, 1.0, 0.0)); warm += 1.5*pow(max(dot(reflect(normalize(r), n), l), 0.0), 18.0); cool += 0.22*rim;
@@ -941,14 +1057,19 @@ float dune(float x, float k, out float d){
   float s = 1.0 - abs(2.0*d); d *= P;
   return 1.12 - 0.27*k + (0.36 - 0.035*k)*(0.65 + 0.5*hash1(i + 7.0*k + 2.0))*s*sqrt(s) + 0.035*sin(x*1.9 + k*2.0);
 }
+float frameLit(vec3 P, bool side, vec2 w, float m, float ball){       // the moulding catches the light on the side it turns to
+  vec3 l = normalize(gBall - P), n = side ? vec3(sign(w.x), 0.0, 0.0) : vec3(0.0, sign(w.y), 0.0);
+  return m < 0.40 || m > 0.86 ? ball : ball*clamp((m < 0.74 ? 1.0 : -0.8)*dot(n, l)*1.3 + 0.75, 0.10, 1.9);
+}
 Px nightAround(vec3 P, vec3 n, vec3 r, float t, vec2 w, float outline){
   vec3 p = vec3(P.x, P.y - Y0, -P.z); Px o; o.ink = 0.0; o.tone = 1.0; gGround = NIGHT; gLine = PALE;
-  float gy = rate(vec3(0,1,0), n, r, t), wob = (noise(P.xy*3.0 + P.z*2.1) - 0.5)*0.012;
+  float gy = rate(vec3(0,1,0), n, r, t), wob = (noise(P.xy*3.0 + P.z*2.1) - 0.5)*0.012, ball = 0.0;
+  if (BALL && gBallAt < 9){ ball = gLit; gWarm = 1.0 - exp(-ball*1.9); }
   if (n.z < -0.5){                                            // the frame around the next picture, lit from below
     float f = rectNorm(w)/S; vec2 e = vec2(w.x > 0.0 ? w.x/VMAX.x : w.x/VMIN.x, w.y > 0.0 ? w.y/VMAX.y : w.y/VMIN.y);
     bool side = e.x > e.y; float ext = side ? abs(w.x > 0.0 ? VMAX.x : VMIN.x) : abs(w.y > 0.0 ? VMAX.y : VMIN.y), dW = (f - 1.0)*S*ext;
     if (dW < 0.062){
-      float m = dW/0.062, up = side ? 0.42*(1.0 - smoothstep(-0.25, 0.35, w.y)) + 0.10 : (w.y > 0.0 ? 0.12 : 0.62);
+      float m = dW/0.062, up = side ? 0.42*(1.0 - smoothstep(-0.25, 0.35, w.y)) + 0.10 : (w.y > 0.0 ? 0.12 : 0.62); if (BALL && gBallAt < 9) up = min(up + frameLit(P, side, w, m, ball)*0.7, 0.92);
       float T = m < 0.30 ? 0.0 : (m < 0.40 ? 0.35 + 0.5*up : (m < 0.74 ? up : (m < 0.86 ? 0.5*up + 0.08 : 0.03)));
       float ex = max(lineAt(abs(dW - 0.062*0.30), gPx, 1.2), lineAt(0.062 - dW, gPx, 1.4))*(0.35 + 0.6*up);
       o = glowing(T, up*0.8, 0.16, dW*W, gPx*W, (side ? w.y : w.x)*W, gPx*W, ex, NIGHT);
@@ -959,7 +1080,7 @@ Px nightAround(vec3 P, vec3 n, vec3 r, float t, vec2 w, float outline){
     vec2 f = p.xz - FIRE.xz; float d2 = dot(f, f), gz = rate(vec3(0,0,1), n, r, t);
     float c = p.z + 0.075*sin(p.x*2.3 + 0.8) + 0.045*sin(p.x*5.1 + p.z*1.7) + 0.02*sin(p.x*11.0 + p.z*4.0), v = c/0.105;
     float rip = mix(0.5, 0.5 + 0.5*sin(v*2.0*PI), (1.0 - smoothstep(0.15, 0.55, gz/0.105)));
-    float warm = flicker()*0.95/(1.0 + 2.1*d2)*(0.30 + 0.85*rip)*shadeAt(P, n).y, cool = 0.035 + 0.05*rip;
+    float warm = flicker()*0.95/(1.0 + 2.1*d2)*(0.30 + 0.85*rip)*shadeAt(P, n).y, cool = 0.035 + 0.05*rip; if (BALL && gBallAt < 9) warm += ball*(0.22 + 0.62*rip);
     o = glowing(min(warm + cool, 0.92), warm, cool, c + wob*0.6, gz*1.05, dot(p.xz, vec2(0.8, 0.6)), rate(vec3(0.8,0,0.6), n, r, t), 0.0, mix(NIGHT, EARTH, clamp(warm*2.0, 0.0, 1.0)));
   } else {
     // dunes go around the corners of the room as if there were none
@@ -979,9 +1100,11 @@ Px nightAround(vec3 P, vec3 n, vec3 r, float t, vec2 w, float outline){
       cool = n.y < -0.5 ? 0.0 : 0.21*exp(-max(p.y - 0.95, 0.0)*1.9); extra = max(extra, stars(w));
       if (extra > 0.0) cool += 1e-3;
     }
-    T = warm + cool;
+    if (BALL && gBallAt < 9) warm += ball*(lay < 0.5 ? 0.26 : (0.34 + 0.07*lay)*(0.45 + 1.6*cool));     // even the sky is a little hazy
+    if (gBallAt < 9 && n.y < -0.5){ c = p.z; gy = rate(vec3(0,0,1), n, r, t); }
+    T = BALL && gBallAt < 9 ? min(warm + cool, 0.90) : warm + cool;
     o = glowing(T, warm, cool, c + wob, gy*1.08, dot(P, vec3(0.6, 0.8, 0.6)), gy, extra, mix(NIGHT, EARTH, clamp(warm*2.5, 0.0, 0.8)));
-    if (lay < 0.5) gLine = mix(ICE*0.72, PALE, extra);
+    if (lay < 0.5) gLine = mix(BALL && gBallAt < 9 ? mix(ICE*0.72, EMBER, gWarm) : ICE*0.72, PALE, extra);
   }
   o.ink *= 1.0 - outline; o.tone = max(o.tone, outline);
   return o;
@@ -998,6 +1121,7 @@ void light(vec2 w, float solid, bool inside, inout vec3 col, inout float tone){
       float z = v.x*s*0.62 + v.y*0.785, band = smoothstep(0.030, 0.045, z)*(1.0 - smoothstep(0.12, 0.135, z)) + smoothstep(0.150, 0.160, z)*(1.0 - smoothstep(0.175, 0.185, z));
       float h = hatch(v.y*0.62 - v.x*s*0.785, g, 0.42)*band;
       col = mix(col, ICE*0.92, a*(0.12 + 0.12*smoothstep(-0.2, 0.25, v.y) + 0.42*h)); tone = mix(tone, 0.2, a*(0.10 + 0.25*band));
+      if (BALL && uBallRoom > 5.5 && uBallLight > 0.0){ vec2 c = (uBall.xy - vec2(LENS.x*s, LENS.y))*0.10, m = vec2(v.x*s, v.y); float e = length(m - c*min(1.0, 0.15/max(length(c), 1e-3))); col += EMBER*min(uBallLight, 1.5)*a*(0.55*exp(-e*e*700.0) + 0.16*exp(-e*e*40.0)); }
     }
   }
   t = D - FIRE.z;
@@ -1017,10 +1141,140 @@ void light(vec2 w, float solid, bool inside, inout vec3 col, inout float tone){
 }
 
 
+// The ball itself, or what is left of it. It is drawn on the plane it is in, over everything behind that:
+// w is where we look in its room, front how far away the nearest thing there is.
+void put(vec3 c, float a, float light, float hot, inout vec3 col, inout float tone){ col = mix(col, c, a); tone = mix(tone, 1.0 - light, a); gWarm = mix(gWarm, hot, a); }
+
+float ember(vec2 q, vec2 a, vec2 b, float r, float g){ vec2 ba = b - a, pa = q - a; float h = clamp(dot(pa, ba)/max(dot(ba, ba), 1e-9), 0.0, 1.0); return clamp(0.5 + (r*(1.0 - 0.75*h) - length(pa - ba*h))/g, 0.0, 1.0); }
+
+bool gInk = false;                    // fire in ink on paper: only the Journey room and the text have colours
+const vec3 WHITE = vec3(0.985, 0.980, 0.955);
+
+vec3 flame(float f, float lines){     // f: 0 in the middle, 1 at the edge
+  if (gInk) return mix(mix(WHITE, PAPER, smoothstep(0.4, 1.0, f)), INK, lines);
+  vec3 c = f < 0.5 ? mix(HOT, GOLD, smoothstep(0.22, 0.5, f)) : mix(GOLD, EMBER, smoothstep(0.5, 0.95, f));
+  return mix(c, SOOT, lines);
+}
+
+void flying(vec2 q, float g, float tb, float front, float solid, inout vec3 col, inout float tone){
+  float R = uBallSize*(uTone > 0.5 ? 1.35 : 1.0), v = length(uBallMove), time = uT + dot(uBall, vec3(0.31, 0.17, -0.23));
+  vec3 back = v > 1e-3 ? -uBallMove/v*R*min(v*1.5, 7.0) : vec3(0.0);
+  float sc = min(tb/max(tb - back.z, 0.30*tb), 2.2); vec2 c = vec2(uBall.x, uBall.y + Y0) - uCam;
+  vec2 tail = (c + back.xy)*sc - c + vec2(0.0, R*2.1/(1.0 + 0.5*v)); float len = max(length(tail), 1e-4);
+  float reach = R*2.4*max(sc, 1.0) + len; if (dot(q, q) > reach*reach*2.6) return;
+  // a warm glow in the air around it
+  if (!gInk && front > tb - R){ float halo = exp(-length(q)/(R*2.6))*0.62*solid; col = mix(col, col*vec3(1.0, 0.80, 0.52) + EMBER*0.20, halo); gWarm = max(gWarm, halo); tone = max(tone - halo*0.10, 0.0); }
+  vec2 y = tail/len, x = vec2(-y.y, y.x); vec2 p = vec2(dot(q, x), dot(q, y))/R; float l = len/R, px = g/R, beat = floor(time*13.0);
+  float wide = mix(1.0, sc, clamp(p.y/l, 0.0, 1.0)), d = length(p), an = atan(p.x, p.y);
+  float shown = solid*clamp(0.5 + (front - tb + R*sqrt(max(1.0 - dot(p, p)*0.45, 0.0)))/(R*0.12), 0.0, 1.0);
+  if (uTone > 0.5){                                           // for characters: a dark seam around it
+    float seam = (1.0 - smoothstep(1.35, 2.1, length(vec2(p.x, min(p.y, 0.0) + max(p.y - l*0.5, 0.0)))))*shown; tone = mix(tone, max(tone, 0.80), seam*0.85);
+  }
+  if (gInk && shown > 0.0 && p.y < 1.2 && d < 2.6){
+    float u = an/(2.0*PI)*30.0, z = abs(fract(u) - 0.5), h = hash1(mod(floor(u), 30.0) + mod(beat, 4.0)*7.0), up = 1.0 - smoothstep(0.2, 1.2, p.y);
+    float clear = (1.0 - smoothstep(1.25, 1.75 + 0.7*h, d))*up; col = mix(col, WHITE, clear*shown*0.92);
+    float in1 = 1.45 + 0.10*h, in2 = in1 + 0.28 + 0.75*h*h; put(INK, clamp(0.5 + (0.030*(1.0 - (d - in1)/(in2 - in1)) + 0.25*px - z/30.0*2.0*PI*d)/px, 0.0, 1.0)*step(in1, d)*step(d, in2)*shown*up, 0.0, 0.0, col, tone);
+  }
+  // tongues of flame, the long ones in the middle, one over the other
+  if (p.y > -1.2 && shown > 0.0) for (int i = 0; i < 9; i++){
+    float k = float(i), h = hash1(k + 3.0), m = (k < 4.5 ? k : 8.0 - k)/4.0, side = k < 4.5 ? -1.0 : 1.0;      // from the outside to the middle, left and right
+    float beatlen = noise(vec2(time*7.0 + k*5.0, k)), from = side*0.80*(1.0 - m)*(1.0 + 0.1*h), L = (0.9 + l*(0.42 + 0.62*m))*(0.72 + 0.55*beatlen);
+    float u = (p.y + 0.25)/L; if (u < 0.0 || u > 1.0) continue;
+    float mid = from*(1.0 - 0.55*u*(1.0 - m)) + (0.20 + 0.10*h)*sin(u*5.5 - time*(12.0 + 3.0*h) + k*2.1)*u*(1.0 + 0.10*l) + side*0.10*u*u*l*(1.0 - m)*0.6;
+    float w = (0.34 + 0.16*m)*pow(1.0 - u, 0.80)*(0.62 + 0.62*sin(min(u*1.9, 1.0)*PI*0.75))*wide, e = p.x - mid*wide;
+    float inside = w - abs(e), a = clamp(0.5 + inside/px, 0.0, 1.0)*shown; if (a <= 0.0) continue;
+    float f = clamp(0.38 + 0.50*u + 0.34*abs(e)/max(w, 1e-3), 0.0, 1.0);
+    float ln = hatch(e/max(w, 0.05)*0.42 + 0.25, px/max(w, 0.05)*0.42, (gInk ? 0.55 : 0.40)*smoothstep(0.45, 0.95, f)); ln = max(ln, bar(inside/px, 0.80*uPxr)*0.92);
+    put(flame(f, uTone > 0.5 ? 0.0 : ln), a, uTone > 0.5 ? mix(1.0, 0.72, f) : 1.0, 0.5 + 0.5*f, col, tone);
+  }
+  // the ball: a fringe of small flames, and a white middle with strokes that curl into it
+  {
+    float n = 11.0, u = (an - 0.75*max(d - 0.6, 0.0)*sin(an) + 0.16*sin(an*3.0 + beat*2.0))/(2.0*PI)*n, id = mod(floor(u), n), z = fract(u) - 0.5, h = hash1(id + beat*3.0);
+    float o = 0.90 + (0.08 + 0.46*h*h)*pow(max(1.0 - 2.0*abs(z), 0.0), 1.0 + h), joined = smoothstep(0.25, 0.85, p.y/max(d, 1e-3));     // the tail grows out of it, with no line between them
+    o = mix(o, 0.90 + 0.10*sin(an*9.0 + beat*2.0), joined);
+    float w = (o - d)/1.5, a = clamp(0.5 + w/px, 0.0, 1.0)*(1.0 - joined*smoothstep(0.62, 0.92, d))*shown;
+    if (a > 0.0){
+      float curl = an/(2.0*PI)*7.0 + d*2.9 - time*1.6 + 0.5*sin(an*2.0 + 1.0), cz = abs(fract(curl) - 0.5), which = hash1(mod(floor(curl), 7.0) + 2.0);
+      float ln = bar(cz/7.0*2.0*PI*d/px, (0.014 + 0.034*which)*smoothstep(0.66 - 0.34*which, 0.80, d)*(1.0 - smoothstep(0.82, 1.05, d))/px)*step(0.3, d)*0.75;
+      ln = max(ln, bar(w/px, 0.80*uPxr)*0.92*(1.0 - joined));
+      put(flame(clamp(0.02 + 0.80*d*d*d, 0.0, 1.0), uTone > 0.5 ? 0.0 : ln), a, 1.0, smoothstep(0.3, 1.0, d)*0.7 + 0.2, col, tone);
+    }
+  }
+  // embers it leaves behind
+  if (p.y > 0.6 && front > tb - R) for (int i = 0; i < 3; i++){
+    float k = float(i), n = 1.15 + 0.5*k, u = p.y/n - time*(3.0 + k*1.3) + k*0.37, id = floor(u), h = hash1(id + k*17.0), h2 = hash1(id*1.7 + k*5.0 + 3.0);
+    float far = p.y/(l*1.5 + 2.0), across = (h - 0.5)*(1.5 + 1.5*far)*min(wide, 1.3); if (far > 1.0 || h2 < 0.25) continue;
+    float e = ember(vec2(p.x - across, (fract(u) - 0.35)*n), vec2(0.0), vec2(0.0, 0.08 + 0.26*h2)*min(1.0 + v*0.2, 1.7), max(0.062*(1.0 - far)*(0.5 + h2), 0.55*uPxr*px), px)*solid;
+    put(gInk ? INK : mix(vec3(0.80, 0.33, 0.06), GOLD, h2*0.7), e, 0.9, 1.0, col, tone);
+  }
+}
+
+void bursting(vec2 q, float g, float tb, float front, float solid, inout vec3 col, inout float tone){
+  float t = uBurst/0.8, size = 0.78; if (t > 1.0 || dot(q, q) > size*size*2.6) return;
+  float out_ = 1.0 - pow(1.0 - t, 3.0), px = g/size; vec2 p = q/size; float d = length(p), an = atan(p.y, p.x), beat = floor(uBurst*18.0);
+  // it is round: in front of what is behind its surface
+  float round_ = sqrt(max(1.0 - d*d*0.55, 0.0)); solid *= clamp(0.5 + (front - tb + 0.62*size*round_)/(0.10*size), 0.0, 1.0); if (solid <= 0.0) return;
+  bool night = gRoom == 6 && uTone < 0.5;
+
+  float glow = exp(-d*2.0)*(1.0 - smoothstep(0.15, 0.85, t))*0.75*solid; if (!gInk) col = mix(col, col*vec3(1.0, 0.82, 0.55) + EMBER*0.28, glow); gWarm = max(gWarm, glow); tone *= 1.0 - 0.25*glow;
+
+  if (uTone > 0.5){ float edge = 0.45 + 0.80*out_; tone = mix(tone, max(tone, 0.86), solid*(1.0 - smoothstep(edge - 0.10, edge + 0.22, d))*(1.0 - smoothstep(0.75, 1.0, t))); }
+
+  // smoke, in rings of thin lines, that rises and falls to pieces
+  float seen = smoothstep(0.10, 0.28, t);
+  if (seen > 0.0) for (int i = 0; i < 11; i++){
+    float k = float(i), h = hash1(k + 7.0), h2 = hash1(k*2.3 + 1.0), b = (k + 0.7*h)/11.0*2.0*PI;
+    vec2 c = vec2(cos(b), 0.9*sin(b))*(0.42 + 0.40*h2)*out_ + vec2(0.05*sin(k*3.0 + t*4.0), 0.46*t*t);
+    float R = (0.15 + 0.13*h)*seen*(1.0 + 0.45*t), e = length(p - c); if (e > R*1.15) continue;
+    vec2 z = (p - c)/R; float rag = R*(1.0 + 0.10*sin(atan(z.y, z.x)*5.0 + k*2.0));
+    float left = 1.0 - smoothstep(0.52 + 0.22*h2, 0.98, t), torn = smoothstep(-0.12, 0.12, left*1.3 - 0.15 - noise(z*2.3 + k*4.0));
+    float a = clamp(0.5 + (rag - e)/px, 0.0, 1.0)*torn*solid; if (a <= 0.0) continue;
+    float shade_ = clamp(0.40 - 0.36*dot(z, vec2(-0.45, 0.80)) + 0.10*sin(e/R*9.0), 0.05, 0.80), warm = (1.0 - smoothstep(0.15, 0.55, t))*(1.0 - smoothstep(0.2, 1.0, d));
+    float turn = atan(z.y, z.x)/(2.0*PI), ln = hatch(e/R*0.50 + turn*0.25, px/R*0.50, shade_); ln = max(ln, bar((rag - e)/px, 0.7*uPxr));
+    vec3 body = gInk ? PAPER : night ? mix(EARTH*0.8, EMBER*0.45, warm*0.6) : mix(PAPER*0.94, vec3(0.98, 0.70, 0.40), warm*0.8), ink = gInk ? INK : night ? mix(PALE*0.62, EMBER, warm) : mix(INK, SOOT, warm);
+    put(mix(body, ink, ln), a, uTone > 0.5 ? mix(0.30, 0.74, 1.0 - shade_) : 0.5, warm*0.8, col, tone);
+  }
+
+  // two stars of flame, that open into a ring
+  float grow = smoothstep(-0.10, 0.16, t)*(0.86 + 0.30*out_), gone = smoothstep(0.20, uTone > 0.5 ? 0.78 : 0.62, t);
+  if (gone < 1.0) for (int i = 0; i < 2; i++){
+    float k = float(i), n = i == 0 ? 19.0 : 12.0, R = grow*(i == 0 ? 1.0 : 0.63);
+    float u = (an + (0.16 + 0.35*k)*sin(d*5.0 + k*2.0) + k)/(2.0*PI)*n, id = mod(floor(u), n), x = fract(u) - 0.5;
+    float h = hash1(id + k*31.0 + floor(beat*0.5)*3.0), h2 = hash1(id*1.9 + 4.0 + k*7.0);
+    x += (h2 - 0.5)*0.5*smoothstep(0.45, 1.0, d/R)*(1.0 - 4.0*x*x);
+    float tip = R*(0.70 + 0.42*h), low = R*0.46, o = low + (tip - low)*pow(max(1.0 - 2.0*abs(x), 0.0), 1.35);
+    float in2 = R*1.02*gone*smoothstep(0.03, 0.25, gone) + 0.10*gone*(noise(vec2(u*1.3, beat)) - 0.5);       // the hole in it
+    float slope = 1.0 + 1.6*step(low, d), w = min((o - d)/slope, in2 > 0.03 ? d - in2 : 1.0), a = clamp(0.5 + w/px, 0.0, 1.0)*solid; if (a <= 0.0) continue;
+    float f = clamp((d - in2)/max(o - in2, 1e-3), 0.0, 1.0); f = i == 0 ? 0.42 + 0.58*f : 0.15 + 0.70*f; f = mix(f, 0.60 + 0.4*f, gone);
+    float ln = hatch(u*0.5, px/max(d, 0.05)/(2.0*PI)*n*0.5, (gInk ? 0.62 : 0.46)*smoothstep(0.35, 1.0, f)); ln = max(ln, bar(w/px, (i == 0 ? 0.95 : 0.7)*uPxr)*0.92);
+    put(flame(f, uTone > 0.5 ? 0.0 : ln), a, uTone > 0.5 ? mix(1.0, 0.70, smoothstep(0.5, 1.0, f)) : 1.0, 0.45 + 0.55*f, col, tone);
+  }
+  // sparks that fly out and fall, in ink not across the white middle
+  float solid2 = solid;
+  for (int i = 0; i < 22; i++){
+    float k = float(i), b = (k + hash1(k + 11.0))/22.0*2.0*PI, h = hash1(k + 12.0), sp = (0.75 + 0.75*h)*1.02; vec2 dir = vec2(cos(b), sin(b));
+    vec2 at = dir*sp*out_ - vec2(0.0, 0.62*t*t); if (dot(p - at, p - at) > 0.04) continue;
+    vec2 was = dir*sp*(1.0 - pow(1.0 - max(t - 0.11, 0.0), 3.0)) - vec2(0.0, 0.62*max(t - 0.11, 0.0)*max(t - 0.11, 0.0));
+    float left = 1.0 - smoothstep(0.55 + 0.25*h, 1.0, t), e = ember(p, at, was, max((uTone > 0.5 ? 0.045 : 0.024)*left*(0.6 + h), 0.8*uPxr*px*step(0.05, left)), px)*solid;
+    if (gInk){ float clear = smoothstep(0.50, 0.85, d/max(grow, 0.2)); if (gone < 1.0) solid2 = solid*clear; else solid2 = solid; e *= gone < 1.0 ? clear : 1.0; }
+    if (gInk) put(PAPER, ember(p, at, was, max(0.024*left*(0.6 + h), 0.8*uPxr*px*step(0.05, left)) + 1.4*uPxr*px*step(0.05, left), px)*solid2, 0.0, 0.0, col, tone);
+    put(gInk ? INK : mix(vec3(0.82, 0.32, 0.05), GOLD, h*(1.0 - t)), e, 0.95, 1.0, col, tone);
+  }
+  // the flash
+  float flash = (1.0 - smoothstep(0.02, 0.22, t))*(1.0 - smoothstep(0.10, 0.75, d)); put(gInk ? WHITE : HOT, flash*solid, 1.0, 0.35, col, tone);
+}
+
+void fire(vec2 w, float px, float front, float solid, inout vec3 col, inout float tone){
+  float tb = D - uBall.z; if (tb < 0.06 || solid <= 0.0) return;
+  vec2 q = uCam + (w*W - uCam)/D*tb - vec2(uBall.x, uBall.y + Y0); float g = W/D*px*tb;
+  gInk = uTone < 0.5 && uBallRoom < 5.5;
+  if (uBurst >= 0.0) bursting(q, g, tb, front, solid, col, tone); else if (uBallSize > 0.0) flying(q, g, tb, front, solid, col, tone);
+}
 
 // Shade the inside of gRoom at picture point w
 Px look(vec2 w, bool objectsOnly, out bool hit){
   Px o; o.ink = 0.0; o.tone = 0.0; hit = false; gGround = PAPER; gLine = INK; gT = 1e3;
+  if (BALL) findBall();
   vec3 C = vec3(uCam, -D);
   vec3 r = (vec3(w*W, 0.0) - C)/D;
   float L = length(r);
@@ -1038,6 +1292,7 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     float id = map(P).y;
     if (gRoom == 5 && id > 59.8 && id < 60.2){ if (!monitor(C, r, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
     n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
+    if (BALL && gBallAt < 9) gLit = ballLit(P, n, gTo);
     if (gRoom == 6) return nightThing(P, n, r, t, id);
     float ndv = max(dot(n, -r/L), 0.0);
     vec3 ld = normalize(lightPos() - P);
@@ -1055,6 +1310,9 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     else if (id < 12.5){ alb = 0.62; I += spec*0.8; }
     else if (id < 13.5){ alb = 0.30; I += spec*3.0; a1 = normalize(vec3(0.10,1.0,0.15)); }
     else if (id < 14.5){ alb = 0.80; a1 = normalize(vec3(0.8,0.6,0.0)); }
+    else if (id < 15.5){                           // loaded bars: light, with a dark hole in the plates, or they are lost in the text
+      alb = 0.80; I = max(I, 0.42) + spec*1.5; a1 = normalize(vec3(0.25,1.0,0.0));
+    }
     else if (id < 21.5){ alb = 0.86; I = I*0.9 + spec*3.0; a1 = normalize(vec3(0.05,1.0,0.10)); }
     else if (id < 22.5){ alb = 0.78; a1 = abs(n.x) > 0.7 ? vec3(0,1,0) : vec3(1,0,0); a2 = vec3(0,0.7,0.7); }
     else if (id < 23.5) alb = 0.80;
@@ -1088,7 +1346,7 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
           al = min(f.x, f.y) < 0.012 ? 0.15 : 0.62;
         }
       }
-      I = al*(0.55 + 0.45*ndv); alb = 1.0; a1 = normalize(vec3(0.0,1.0,0.0)); a2 = normalize(vec3(1.0,0.2,0.3));
+      I = al*(0.55 + 0.45*ndv); if (BALL && gBallAt == 0){ float m = glint(o2, rr/LL); I = max(I, 1.2*m); } alb = 1.0; a1 = normalize(vec3(0.0,1.0,0.0)); a2 = normalize(vec3(1.0,0.2,0.3));
     }
     else if (id < 32.5) alb = 0.95;
     else if (id < 33.5){ alb = 0.92; vec3 nn = n; a1 = abs(nn.y) > 0.6 ? vec3(1,0,0) : normalize(vec3(0.2,1,0)); }
@@ -1138,18 +1396,27 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
       }
       a1 = vec3(0,1,0);
     }
-    T = 1.0 - clamp(I*alb, 0.0, 1.0);
     float rim = 1.0 - smoothstep(0.0, 0.26, ndv);
+    if (BALL && gBallAt < 9){
+      vec3 lb = gTo; float b = gLit*ao; bool glass = (id > 30.5 && id < 31.5) || (id > 53.5 && id < 56.5 && alb > 0.9) || (id > 40.0 && id < 50.0);
+      float shiny = id > 10.5 && id < 21.5 ? 1.0 : (glass ? 0.6 : 0.10), s = shiny*b*3.0*pow(max(dot(reflect(r/L, n), lb), 0.0), 22.0);
+      I = I*(1.0 - 0.42*gDim) + (glass ? 0.12 : 1.0)*b; T = 1.0 - clamp(bright(I*alb + s), 0.0, 1.0);
+      T = max(T, rim*0.75*(1.0 - 0.5*min(b, 1.0))); warmUp(b*(glass ? 0.35 : 1.0) + s + gWarm*1.5);
+    } else {
+    T = 1.0 - clamp(I*alb, 0.0, 1.0);
     T = max(T, rim*0.75);
+    }
   } else {
     if (objectsOnly && outline < 0.01) return o;
     if (objectsOnly){ hit = true; if (gRoom == 5) gGround = NIGHT; o.ink = outline; o.tone = gRoom == 5 ? 1.0 : outline; return o; }
     t = tw; P = C + r*t; gT = t;
     n = tw == D ? vec3(0,0,-1) : (tw == tx ? vec3(-sign(r.x),0,0) : vec3(0,-sign(r.y),0));
+    if (BALL && gBallAt < 9) gLit = ballLit(P, n, gTo);
     if (gRoom == 6) return nightAround(P, n, r, t, w, outline);
     float alb = wallTone(P, n, r, t, a1, a2, extra);
     vec2 sa = shadeAt(P, n);
     float I = lit(P, n, sa.x)*corner(P)*sa.y; if (gRoom == 5) I += spill(P, n);
+    float ball = gLit;
     // the frame of the picture on the far wall
     if (n.z < -0.5){
       float f = rectNorm(w)/S;
@@ -1164,6 +1431,7 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
         float lightSide = side ? (w.x > 0.0 ? 0.35 : 0.85) : (w.y > 0.0 ? 0.95 : 0.22);
         float tone = m < 0.30 ? 0.0 : (m < 0.40 ? 0.95 : (m < 0.74 ? 1.0 - lightSide*0.75 : (m < 0.86 ? 0.30 : 0.96)));
         T = tone; extra = 0.0; gGround = PAPER;      // no tint here, on the white mat it would be a coloured strip
+        if (BALL && gBallAt < 9){ float b = frameLit(P, side, w, m, ball); T = mix(T, 1.0 - (1.0 - T)*0.62, gDim); T *= 1.0 - 0.80*(1.0 - exp(-b*1.5)); warmUp(b); }
         extra = max(extra, lineAt(abs(dW - 0.062*0.30), gd, 1.2));
         extra = max(extra, lineAt(abs(dW - 0.062), gd, 1.4));
         extra = max(extra, lineAt(abs(dW), gd, 1.6));
@@ -1178,6 +1446,8 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
       float exs = es.x > es.y ? abs(ws.x > 0.0 ? VMAX.x : VMIN.x) : abs(ws.y > 0.0 ? VMAX.y : VMIN.y);
       I *= mix(0.30, 1.0, smoothstep(0.050, 0.085, (fs - 1.0)*S*exs));
     }
+    if (BALL && gBallAt < 9){ T = 1.0 - clamp(bright((I*(1.0 - 0.42*gDim) + ball*mix(0.65, 1.0, sa.y))*alb*1.16), 0.0, 1.0); warmUp(ball); }
+    else
     T = 1.0 - clamp(I*alb*1.16, 0.0, 1.0);
     // edges of the room
     float g = W/D*gPx*t;
@@ -1244,11 +1514,11 @@ void main(){
   // something in the room outside may stand in front of this picture
   Px o; bool hit = false; vec2 wj = w; float glass = room > 5.5 ? 1.0 : 0.0;
   float outer = mod(room + NR - 1.0, NR);
-  if (rn*k > (outer > 5.5 ? 0.33 : 0.55)){
+  if (rn*k > (outer > 5.5 || abs(outer - 1.0) < 0.5 ? 0.33 : 0.55)){
     gRoom = int(outer + 0.5);
     float keep = gPx; gPx *= S;
     vec2 wo = w*S;
-    if (gRoom == 6 || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
+    if (gRoom == 1 ? wo.x < -0.32 || wo.x > 0.28 || wo.y < -0.19 || wo.y > 0.19 || (wo.x < -0.05 && wo.y < -0.01) : gRoom == 6 || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
     float solid = lv < 0.5 && lv > -0.5 ? uPass.x : (lv > 0.5 && lv < 1.5 ? uPass.y : 1.0);
     if (gRoom == 6){ wj = wo; glass = solid; }
     if (hit){
@@ -1267,6 +1537,16 @@ void main(){
     vec2 e2 = vec2(w.x > 0.0 ? w.x/VMAX.x : w.x/VMIN.x, w.y > 0.0 ? w.y/VMAX.y : w.y/VMIN.y);
     float ext = e2.x > e2.y ? abs(w.x > 0.0 ? VMAX.x : VMIN.x) : abs(w.y > 0.0 ? VMAX.y : VMIN.y);
     float ed = lineAt((1.0 - rn*k)*ext, gPx, 1.6); col = mix(col, INK, ed); o.tone = max(o.tone, ed*0.8);
+  }
+  if (BALL){
+    // It can be in this room, or in one that this one hangs in: then it is in front of all of this
+    float up = floor(mod(room - uBallRoom + 0.5, NR)), at = lv - (hit ? 1.0 : 0.0) - up;
+    float seen = uAl.y != 0.0 ? (up < 3.5 ? 1.0 : 0.0) : (at < -1.5 ? 0.0 : 1.0); if (at < -0.5 && at > -1.5) seen *= uPass.x; else if (at < 0.5 && at > -0.5) seen *= uPass.y;
+    float z = pow(S, up); if (uTone > 0.5) o.tone = max(o.tone, 0.30*gWarm); fire((hit ? w*S : w)*z, gPx*z, up < 0.5 ? gT : 1e3, seen, col, o.tone);
+    if (uTone > 0.5){                                         // grey, and the colour of fire where the ball lights
+      float v = clamp(1.0 - o.tone, 0.0, 1.0); vec3 c = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.70, 0.30), v*v); c /= dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(1.0), c, clamp(gWarm, 0.0, 1.0))*v; outColor = vec4(min(c, 1.0), 1.0); return;
+    }
   }
   if (uTone > 0.5){ outColor = vec4(vec3(1.0 - o.tone), 1.0); return; }
   col = mix(col, paper, 0.72*dimmed);

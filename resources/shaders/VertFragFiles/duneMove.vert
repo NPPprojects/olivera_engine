@@ -8,7 +8,13 @@ layout (location = 4) in vec4 aSeed;
 out vec3 movedPos;
 out vec3 movedVelocity;
 
-uniform mat4 shape;
+uniform mat4 frame;
+uniform mat4 magusHand;
+uniform mat4 smithHand;
+uniform mat4 frameBefore;
+uniform mat4 magusBefore;
+uniform mat4 smithBefore;
+uniform float size;
 uniform mat4 viewProjection;
 uniform vec3 cameraRight;
 uniform vec3 cameraUp;
@@ -67,15 +73,14 @@ void main()
 
     // How much this grain belongs to the shape now. The side the wind comes from goes first
     float all = kind < 0.5 ? gather.x : kind < 1.5 ? gather.y : 0.0;
-    float turn = clamp(aHome.x * 0.16 + 0.5, 0.0, 1.0) * 0.38 + aSeed.x * 0.27;
+    float turn = clamp(aHome.x * (kind < 0.5 ? 0.07 : 0.02) + 0.5, 0.0, 1.0) * 0.38 + aSeed.x * 0.27;
     float held = smoothstep(turn, turn + 0.35, all);
 
-    // The far end of an arm is half blown away
-    vec3 frayed = aHome;
-    float loose = kind > 0.5 && kind < 1.5 ? smoothstep(3.1, 4.9, abs(aHome.x)) : 0.0;
-    held *= step(loose * 1.15, aSeed.y + 0.02);
     vec3 turns = swirl(p);
-    vec3 home = (shape * vec4(frayed, 1.0)).xyz + turns * (0.006 + loose * 0.16);
+    mat4 whole = kind < 0.5 ? frame : aSeed.z < 0.0 ? magusHand : smithHand;
+    vec3 home = (whole * vec4(aHome, 1.0)).xyz;
+    mat4 before = kind < 0.5 ? frameBefore : aSeed.z < 0.0 ? magusBefore : smithBefore;
+    p += (home - (before * vec4(aHome, 1.0)).xyz) * held;
 
     float floorHeight = ground(p.xz) + 0.006;
     float above = p.y - floorHeight;

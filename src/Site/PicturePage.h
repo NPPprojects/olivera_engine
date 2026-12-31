@@ -5,6 +5,7 @@
 
 #include <memory>
 
+class PictureFireball;
 class PicturePainter;
 class PictureText;
 
@@ -20,7 +21,11 @@ public:
     ROOM,
     IRIS,
     ZOOM,
-    REST
+    REST,
+    HIT,
+    THROUGH,
+    BACK,
+    GONE
   };
 
   static void tell(int _news, int _value);
@@ -32,6 +37,7 @@ public:
   static std::weak_ptr<PictureWalk> walk;
   static std::weak_ptr<PicturePainter> painter;
   static std::weak_ptr<PictureText> text;
+  static std::weak_ptr<PictureFireball> fireball;
 
   //Room for a list of numbers, or a mask of cells, that goes to the page or comes from it
   static double numbers[4096];

@@ -8,6 +8,7 @@
 #include <vector>
 
 class PictureBuffer;
+class PictureFireball;
 class PictureText;
 
 //Draws what PictureWalk sees. Coarser on a slow machine while it moves, and smoother once it stands still
@@ -20,6 +21,8 @@ public:
   //The camera that turns into text draws plain tones, the engraved lines are too fine for it
   void setText(std::shared_ptr<PictureText> _text, std::shared_ptr<olivera::CurrentCamera> _camera);
 
+  void setFireball(std::shared_ptr<PictureFireball> _fireball);
+
   void onTick();
 
   void onDisplay();
@@ -28,10 +31,18 @@ public:
   //Compiling takes seconds on some machines, and loadShaders keeps the page waiting for it. So compile the same thing in
   //the background first: the browser remembers it, and is quick the second time. Returns true once it's done
   bool prepareShaders();
+
+  //The same for the one with the fireball in it, which is only needed once somebody has found that
+  bool prepareBall();
 #endif
 
   //Compile the shader. Returns false if this machine can't
   bool loadShaders();
+
+  //Everything the ball needs, drawn once where nobody sees it, so that the first throw is as smooth as the next one
+  bool loadBall();
+
+  bool getHasBall();
 
   //Shadows on the walls never change, so draw them once
   void bake();
@@ -61,6 +72,11 @@ private:
 
   void draw(PictureWalk::View _view, glm::dvec3 _hole, Sheet _sheet);
 
+  void drawWith(std::shared_ptr<olivera::ShaderProgram> _program, PictureWalk::View _view, glm::dvec3 _hole, Sheet _sheet);
+
+  //The program without a ball costs less, and draws the same as long as there is none
+  std::string writePlainShader();
+
   void drawSquare();
 
   Sheet getSheet(float _quality);
@@ -71,13 +87,16 @@ private:
 
   void drawMoving(float _quality);
 
+  //With a ball. If all of it is text, only what shows through the gap
+  void drawBall();
+
   //Average a few slightly shifted pictures, one more every time
   void drawStill();
 
   void addStill(int _shift, float _weight);
 
   //Draw only this part of the page, and say how much of it that is
-  double setScissor(std::vector<glm::dvec2> _corners);
+  double setScissor(std::vector<glm::dvec2> _corners, std::shared_ptr<PictureBuffer> _buffer, double _pixelRatio);
 
   //Only the monitor again, the rest of the picture is still right
   void drawMonitor();
@@ -95,11 +114,15 @@ private:
   void tune(double _frameTime);
 
 #ifdef __EMSCRIPTEN__
-  void compileInBackground(std::string _path, GLenum _type);
+  bool compileInBackground(GLuint &_program, std::string _path);
+
+  void addShader(GLuint _program, std::string _path, GLenum _type);
 #endif
 
   //How coarse the picture can get, step by step
   static const std::vector<float> COARSE;
+
+  static const float BALL_QUALITY;
 
   const int TILE = 448;
   const int PASSES = 14;
@@ -108,8 +131,10 @@ private:
   std::weak_ptr<olivera::Core> core;
   std::weak_ptr<PictureWalk> walk;
   std::weak_ptr<PictureText> text;
+  std::weak_ptr<PictureFireball> fireball;
   std::weak_ptr<olivera::CurrentCamera> textContext;
   std::weak_ptr<olivera::ShaderProgram> shader;
+  std::weak_ptr<olivera::ShaderProgram> ballShader;
   std::weak_ptr<olivera::ShaderProgram> copyShader;
   std::weak_ptr<olivera::VertexArray> mesh;
   std::shared_ptr<olivera::CurrentCamera> cameraContext;
@@ -122,12 +147,15 @@ private:
   std::vector<unsigned char> tonePixels;
 
   GLuint preparedProgram;
+  GLuint preparedBall;
+  bool hasBall;
 
   GLuint deskTexture;
   bool hasDesk;
   bool isDeskOld;
   bool isMonitorOld;
   int flameFrames;
+  bool isUnderText;
 
   int stillFrames;
   int passes;

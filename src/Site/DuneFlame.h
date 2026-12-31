@@ -2,13 +2,15 @@
 
 class DuneCamera;
 
+class DuneLights;
+
 class DuneWind;
 
 class DuneFlame : public olivera::Component
 {
 
 public:
-  void onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneWind> _wind);
+  void onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneWind> _wind, std::shared_ptr<DuneLights> _lights);
 
   void onTick();
 
@@ -25,6 +27,7 @@ private:
   std::weak_ptr<olivera::VertexArray> mesh;
   std::weak_ptr<DuneCamera> camera;
   std::weak_ptr<DuneWind> wind;
+  std::weak_ptr<DuneLights> lights;
 
   float lean;
   float leanSpeed;

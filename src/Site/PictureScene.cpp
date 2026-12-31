@@ -1,6 +1,8 @@
 #include "PictureScene.h"
+#include "PictureFireball.h"
 #include "PicturePage.h"
 #include "PicturePainter.h"
+#include "PictureRooms.h"
 #include "PictureText.h"
 #include "PictureWalk.h"
 
@@ -35,9 +37,19 @@ void PictureScene::sceneSetup()
   textContext->getFrameBuffer()->setIsOnTop(true);
   engine->getCameraList()->addCamera(textContext);
 
+  //Where you are goes first, everything else follows from it
+  std::shared_ptr<olivera::Entity> viewer = engine->addEntity();
+  std::shared_ptr<PictureWalk> walk = viewer->addComponent<PictureWalk>();
+
+  //Fireball, and the boxes it can hit
+  std::shared_ptr<PictureRooms> rooms = std::make_shared<PictureRooms>(engine);
+  std::shared_ptr<olivera::Entity> ball = engine->addEntity();
+  std::shared_ptr<olivera::Transform> ballTransform = ball->addComponent<olivera::Transform>();
+  std::shared_ptr<olivera::Collision> ballCollision = ball->addComponent<olivera::Collision>(false);
+  std::shared_ptr<PictureFireball> fireball = ball->addComponent<PictureFireball>(walk, rooms);
+
   //Picture
   std::shared_ptr<olivera::Entity> picture = engine->addEntity();
-  std::shared_ptr<PictureWalk> walk = picture->addComponent<PictureWalk>();
   std::shared_ptr<PicturePainter> painter = picture->addComponent<PicturePainter>(walk);
 
   //Text
@@ -46,9 +58,12 @@ void PictureScene::sceneSetup()
   textScreen->setColors(glm::vec3(29, 32, 33) / 255.0f, glm::vec3(89, 89, 89) / 255.0f, glm::vec3(235, 219, 178) / 255.0f, glm::vec3(236, 160, 93) / 255.0f);
   std::shared_ptr<PictureText> text = picture->addComponent<PictureText>(walk, textScreen);
   painter->setText(text, textContext);
+  painter->setFireball(fireball);
+  text->setFireball(fireball);
 
   PicturePage::walk = walk;
   PicturePage::text = text;
+  PicturePage::fireball = fireball;
   PicturePage::painter = painter;
 
 #ifndef __EMSCRIPTEN__
@@ -58,6 +73,7 @@ void PictureScene::sceneSetup()
   {
     throw std::exception();
   }
+  fireball->setIsReady(painter->loadBall());
   painter->bake();
 #endif
 

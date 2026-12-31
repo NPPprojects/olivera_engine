@@ -4,13 +4,15 @@
 
 class DuneCamera;
 
-class DuneFlame;
+class DuneExposure;
+
+class DuneLights;
 
 class DuneLand : public olivera::Component
 {
 
 public:
-  void onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneFlame> _flame);
+  void onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneLights> _lights, std::shared_ptr<DuneExposure> _exposure);
 
   void onDisplay();
 
@@ -42,13 +44,12 @@ private:
   void drawLand();
 
   std::weak_ptr<DuneCamera> camera;
-  std::weak_ptr<DuneFlame> flame;
+  std::weak_ptr<DuneLights> lights;
+  std::weak_ptr<DuneExposure> exposure;
   std::weak_ptr<olivera::ShaderProgram> skyShader;
   std::weak_ptr<olivera::ShaderProgram> landShader;
   std::weak_ptr<olivera::VertexArray> square;
   std::weak_ptr<olivera::Core> core;
-
-  glm::vec3 moon;
 
   GLuint VAO;
   GLuint VBO;

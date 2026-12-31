@@ -7,6 +7,12 @@ uniform vec3 pageColor;
 uniform float pixelAngle;
 uniform float time;
 
+// Colors were picked on a screen, light adds up in numbers of its own
+vec3 toLight(vec3 color)
+{
+    return pow(max(color, 0.0), vec3(2.2));
+}
+
 float random(vec2 p)
 {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -75,6 +81,5 @@ void main()
     color += stars(sky + 3.0, 74.0, 0.13 + 0.25 * band, 0.6) * clear;
     color += stars(sky + 9.0, 150.0, 0.13 + 0.55 * band, 0.36) * clear;
 
-    float grain = random(gl_FragCoord.xy + floor(time * 9.0) * 17.0) - 0.5;
-    FragColor = vec4(color + grain * 0.022, 1.0);
+    FragColor = vec4(toLight(color), 1.0);
 }

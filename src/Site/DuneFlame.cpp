@@ -1,16 +1,18 @@
 #include "DuneFlame.h"
 #include "DuneCamera.h"
+#include "DuneLights.h"
 #include "DuneWind.h"
 
 #include <cmath>
 
-void DuneFlame::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneWind> _wind)
+void DuneFlame::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneWind> _wind, std::shared_ptr<DuneLights> _lights)
 {
   transform = getEntity()->getComponent<olivera::Transform>();
   shader = getCore()->getResources()->load<olivera::ShaderProgram>("duneFlameShader");
   mesh = getCore()->getResources()->load<olivera::VertexArray>("square");
   camera = _camera;
   wind = _wind;
+  lights = _lights;
   lean = 0.12f;
   leanSpeed = 0.0f;
   light = 1.0f;
@@ -30,6 +32,7 @@ void DuneFlame::onTick()
 
   light = 0.94f + 0.05f * std::sin(time * 7.3f) + 0.04f * std::sin(time * 11.9f + 1.7f) + 0.05f * std::sin(time * 3.1f + 0.6f);
   light *= 1.0f - 0.25f * std::abs(lean);
+  lights.lock()->setFlame(getLightPosition(), getLight());
 }
 
 glm::vec3 DuneFlame::getLightPosition()
@@ -56,7 +59,6 @@ void DuneFlame::onDisplay()
   shader.lock()->setFloat("light", light);
   shader.lock()->setFloat("time", camera.lock()->getTime());
   shader.lock()->setFloat("fade", camera.lock()->getFade());
-  shader.lock()->setFloat("screenHeight", getCore()->getScreenHeight());
 
   //Light adds up, whatever is behind it
   glEnable(GL_BLEND);

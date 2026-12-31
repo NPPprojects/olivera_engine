@@ -1,6 +1,7 @@
 #include "DuneLand.h"
 #include "DuneCamera.h"
-#include "DuneFlame.h"
+#include "DuneExposure.h"
+#include "DuneLights.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,15 +9,15 @@
 const float DuneLand::MAPSIZE = 12.0f;
 const glm::vec3 DuneLand::PAGECOLOR = glm::vec3(8.0f, 10.0f, 16.0f) / 255.0f;
 
-void DuneLand::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneFlame> _flame)
+void DuneLand::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneLights> _lights, std::shared_ptr<DuneExposure> _exposure)
 {
   core = getCore();
   camera = _camera;
-  flame = _flame;
+  lights = _lights;
+  exposure = _exposure;
   skyShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneSkyShader");
   landShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneLandShader");
   square = core.lock()->getResources()->load<olivera::VertexArray>("square");
-  moon = glm::normalize(glm::vec3(-0.62f, 0.34f, -0.5f));
   buildMesh();
   buildHeightMap();
 }
@@ -82,7 +83,7 @@ float DuneLand::getMoonlight(glm::vec3 _position)
   float distance = 0.25f;
   for (int i = 0; i < 14; i++)
   {
-    glm::vec3 point = _position + moon * distance;
+    glm::vec3 point = _position + DuneLights::MOON * distance;
     float above = point.y - getHeight(point.x, point.z);
     light = std::min(light, 0.5f + above / (distance * 0.09f));
     distance *= 1.42f;
@@ -190,7 +191,7 @@ void DuneLand::drawSky()
   skyShader.lock()->useShader();
   skyShader.lock()->setMat4("unproject", glm::inverse(cameraContext->getProjection() * glm::mat4(glm::mat3(cameraContext->getView()))));
   skyShader.lock()->setVec3("pageColor", PAGECOLOR);
-  skyShader.lock()->setFloat("pixelAngle", 0.62f / core.lock()->getScreenHeight() * core.lock()->getPixelRatio());
+  skyShader.lock()->setFloat("pixelAngle", 0.62f * core.lock()->getPixelRatio() / std::max(core.lock()->getScreenHeight(), 1));
   skyShader.lock()->setFloat("time", camera.lock()->getTime());
 
   glDisable(GL_DEPTH_TEST);
@@ -209,13 +210,10 @@ void DuneLand::drawLand()
   landShader.lock()->setMat4("projection", cameraContext->getProjection());
   landShader.lock()->setMat4("view", cameraContext->getView());
   landShader.lock()->setVec3("viewPos", camera.lock()->getPosition());
-  landShader.lock()->setVec3("moon", moon);
-  landShader.lock()->setVec3("flamePos", flame.lock()->getLightPosition());
-  landShader.lock()->setFloat("flameLight", flame.lock()->getLight());
+  lights.lock()->use(landShader.lock());
   landShader.lock()->setVec3("pageColor", PAGECOLOR);
   landShader.lock()->setFloat("fade", camera.lock()->getFade());
-  landShader.lock()->setFloat("screenHeight", core.lock()->getScreenHeight());
-  landShader.lock()->setFloat("time", camera.lock()->getTime());
+  landShader.lock()->setFloat("height", exposure.lock()->getHeight());
 
   glDisable(GL_CULL_FACE);
   glBindVertexArray(VAO);

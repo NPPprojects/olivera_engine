@@ -2,12 +2,18 @@
 out vec4 FragColor;
 
 in vec2 TexCoords;
+in float foot;
 
 uniform float lean;
 uniform float light;
 uniform float time;
 uniform float fade;
-uniform float screenHeight;
+
+// Colors were picked on a screen, light adds up in numbers of its own
+vec3 toLight(vec3 color)
+{
+    return pow(max(color, 0.0), vec3(2.2));
+}
 
 float random(vec2 p)
 {
@@ -64,9 +70,9 @@ void main()
     float away = length(middle);
     float glow = exp(-away * 3.1) * 0.34 + exp(-away * 1.25) * 0.085;
     glow *= light * (1.0 - smoothstep(1.7, 2.6, length(vec2(p.x, p.y - 0.42))));
-    glow *= mix(1.0, smoothstep(0.0, 0.2, gl_FragCoord.y / screenHeight), fade);
-    vec3 around = vec3(1.0, 0.47, 0.13) * glow;
+    glow *= mix(1.0, smoothstep(0.0, 0.2, foot), fade);
 
-    float grain = (random(gl_FragCoord.xy) - 0.5) * 0.012 * step(0.004, glow);
-    FragColor = vec4(color * cover * light + around + grain, cover * 0.9);
+    // Much brighter than white in the middle, the rest is up to the film
+    float power = mix(1.0, 2.7, smoothstep(0.15, 0.95, heat));
+    FragColor = vec4(toLight(color) * cover * light * power + vec3(1.0, 0.36, 0.08) * glow * glow * 2.6 + vec3(1.0, 0.42, 0.12) * glow * 0.10, cover * 0.9);
 }

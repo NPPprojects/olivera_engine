@@ -10,6 +10,10 @@ void main()
     {
         discard;
     }
+    if(grainColor.a < 0.004)
+    {
+        discard;
+    }
     float alpha = grainColor.a * (1.0 - smoothstep(0.55, 1.0, dot(p, p)));
     FragColor = vec4(grainColor.rgb * alpha, alpha);
 }

@@ -1,3 +1,6 @@
+#ifndef DUNE_CAMERA_H
+#define DUNE_CAMERA_H
+
 #include <olivera/olivera.h>
 
 class DuneCamera : public olivera::Component
@@ -28,7 +31,10 @@ public:
 
   glm::vec3 getShapePosition();
 
+  //World units in a centimetre of the Frame and the hands
   float getShapeScale();
+
+  float getShapeRoll();
 
   float getFlameScale();
 
@@ -48,6 +54,7 @@ private:
     float angle;
     glm::vec3 shapePosition;
     float shapeScale;
+    float shapeRoll;
     float flameScale;
     float fade;
   };
@@ -70,3 +77,5 @@ private:
   float time;
   float step;
 };
+
+#endif

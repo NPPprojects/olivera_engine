@@ -1,0 +1,525 @@
+#include "DuneGeometry.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <unordered_map>
+
+unsigned int DuneGeometry::addVertex(glm::vec3 _position, glm::vec3 _normal, glm::vec2 _texCoords, int _material)
+{
+  Vertex vertex;
+  vertex.position = _position;
+  vertex.normal = _normal;
+  vertex.texCoords = _texCoords;
+  vertex.material = _material;
+  vertices.push_back(vertex);
+  return vertices.size() - 1;
+}
+
+void DuneGeometry::addTriangle(unsigned int _first, unsigned int _second, unsigned int _third)
+{
+  indices.push_back(_first);
+  indices.push_back(_second);
+  indices.push_back(_third);
+}
+
+std::vector<DuneGeometry::Grain> DuneGeometry::getGrains(int _count, unsigned int _seed)
+{
+  std::vector<float> area;
+  float total = 0.0f;
+  for (size_t i = 0; i + 2 < indices.size(); i += 3)
+  {
+    glm::vec3 first = vertices[indices[i]].position;
+    //Nothing lies on glass
+    if (vertices[indices[i]].material != LENS)
+    {
+      total += glm::length(glm::cross(vertices[indices[i + 1]].position - first, vertices[indices[i + 2]].position - first));
+    }
+    area.push_back(total);
+  }
+
+  std::vector<Grain> grains;
+  if (area.empty())
+  {
+    return grains;
+  }
+  grains.reserve(_count);
+  unsigned int seed = _seed;
+  for (int i = 0; i < _count; i++)
+  {
+    float random[3];
+    for (int j = 0; j < 3; j++)
+    {
+      seed ^= seed << 13;
+      seed ^= seed >> 17;
+      seed ^= seed << 5;
+      random[j] = (seed & 0xffffff) / 16777216.0f;
+    }
+    size_t chosen = std::lower_bound(area.begin(), area.end(), random[0] * total) - area.begin();
+    chosen = std::min(chosen, area.size() - 1) * 3;
+    if (random[1] + random[2] > 1.0f)
+    {
+      random[1] = 1.0f - random[1];
+      random[2] = 1.0f - random[2];
+    }
+    Vertex first = vertices[indices[chosen]];
+    Vertex second = vertices[indices[chosen + 1]];
+    Vertex third = vertices[indices[chosen + 2]];
+    Grain grain;
+    grain.position = first.position + (second.position - first.position) * random[1] + (third.position - first.position) * random[2];
+    grain.normal = first.normal;
+    grains.push_back(grain);
+  }
+  return grains;
+}
+
+int DuneGeometry::findMaterial(std::string _name, int _otherwise)
+{
+  const char* NAMES[] = { "acetate", "lens", "hinge", "skin", "nail", "ring", "stone", "velvet", "hem", "cuff", "plate", "edge", "leather", "cable", "copper", "rubber", "board", "glow", "bolt" };
+  for (char &letter : _name)
+  {
+    letter = std::tolower((unsigned char)letter);
+  }
+
+  //Hands have exactly these names. In a file from somewhere else, look for words that say enough
+  for (int i = 0; i < 19; i++)
+  {
+    if (_name == NAMES[i] || _name.find(std::string(NAMES[i]) + ".") == 0)
+    {
+      return i;
+    }
+  }
+  if (_otherwise == ACETATE)
+  {
+    const char* CLEAR[] = { "lens", "glass_", "glass ", "lense", "transparent", "clear" };
+    const char* METAL[] = { "hinge", "metal", "steel", "screw", "pin", "brass", "alumin" };
+    for (const char* word : CLEAR)
+    {
+      if (_name.find(word) != std::string::npos || _name == "glass")
+      {
+        return LENS;
+      }
+    }
+    for (const char* word : METAL)
+    {
+      if (_name.find(word) != std::string::npos)
+      {
+        return HINGE;
+      }
+    }
+  }
+  return _otherwise;
+}
+
+bool DuneGeometry::loadFile(std::string _path, int _material)
+{
+  std::ifstream file(_path, std::ios::binary | std::ios::ate);
+  if (!file.is_open())
+  {
+    return false;
+  }
+  std::string text((size_t)file.tellg(), ' ');
+  file.seekg(0);
+  file.read(&text[0], text.size());
+
+  std::vector<glm::vec3> positions;
+  std::vector<glm::vec3> normals;
+  std::vector<glm::vec2> places;
+  std::unordered_map<unsigned long long, unsigned int> known;
+  std::vector<unsigned int> face;
+  bool hasNormals = true;
+  int material = _material;
+
+  char* at = &text[0];
+  char* end = at + text.size();
+  while (at < end)
+  {
+    char* line = at;
+    while (at < end && *at != '\n')
+    {
+      at++;
+    }
+    if (at < end)
+    {
+      *at = 0;
+      at++;
+    }
+    while (*line == ' ' || *line == '\t')
+    {
+      line++;
+    }
+
+    if (line[0] == 'v' && (line[1] == ' ' || line[1] == '\t' || line[1] == 'n' || line[1] == 't'))
+    {
+      char* next = line + 1;
+      if (line[1] == 'n' || line[1] == 't')
+      {
+        next++;
+      }
+      glm::vec3 number = glm::vec3(0.0f);
+      for (int i = 0; i < 3; i++)
+      {
+        number[i] = std::strtof(next, &next);
+      }
+      if (line[1] == 'n')
+      {
+        normals.push_back(number);
+      }
+      else if (line[1] == 't')
+      {
+        places.push_back(glm::vec2(number));
+      }
+      else
+      {
+        positions.push_back(number);
+      }
+    }
+    else if (line[0] == 'u' && std::strncmp(line, "usemtl", 6) == 0)
+    {
+      std::istringstream words(line + 6);
+      std::string name;
+      words >> name;
+      material = findMaterial(name, _material);
+      known.clear();
+    }
+    else if ((line[0] == 'o' || line[0] == 'g') && line[1] == ' ' && _material == ACETATE)
+    {
+      //Some programs only name the parts. A name that says nothing changes nothing
+      int found = findMaterial(line + 2, -1);
+      if (found >= 0 || findMaterial(line + 2, ACETATE) != ACETATE)
+      {
+        material = findMaterial(line + 2, ACETATE);
+        known.clear();
+      }
+    }
+    else if (line[0] == 'f' && (line[1] == ' ' || line[1] == '\t'))
+    {
+      face.clear();
+      char* next = line + 1;
+      while (true)
+      {
+        char* after;
+        long corner[3] = { std::strtol(next, &after, 10), 0, 0 };
+        if (after == next)
+        {
+          break;
+        }
+        next = after;
+        for (int i = 1; i < 3 && *next == '/'; i++)
+        {
+          next++;
+          corner[i] = std::strtol(next, &after, 10);
+          next = after;
+        }
+        long counts[3] = { (long)positions.size(), (long)places.size(), (long)normals.size() };
+        for (int i = 0; i < 3; i++)
+        {
+          if (corner[i] < 0)
+          {
+            corner[i] += counts[i] + 1;
+          }
+          if (corner[i] > counts[i])
+          {
+            corner[i] = 0;
+          }
+        }
+        if (corner[0] < 1)
+        {
+          break;
+        }
+        if (corner[2] < 1)
+        {
+          hasNormals = false;
+        }
+
+        unsigned long long key = corner[0] + ((unsigned long long)corner[1] << 21) + ((unsigned long long)corner[2] << 42);
+        auto found = known.find(key);
+        if (found != known.end())
+        {
+          face.push_back(found->second);
+          continue;
+        }
+        glm::vec3 normal = glm::vec3(0.0f);
+        glm::vec2 place = glm::vec2(0.0f);
+        if (corner[2] > 0)
+        {
+          normal = normals.at(corner[2] - 1);
+        }
+        if (corner[1] > 0)
+        {
+          place = places.at(corner[1] - 1);
+        }
+        unsigned int vertex = addVertex(positions.at(corner[0] - 1), normal, place, material);
+        known[key] = vertex;
+        face.push_back(vertex);
+      }
+      for (size_t i = 2; i < face.size(); i++)
+      {
+        addTriangle(face.at(0), face.at(i - 1), face.at(i));
+      }
+    }
+  }
+
+  if (!hasNormals)
+  {
+    addNormals();
+  }
+  return !indices.empty();
+}
+
+void DuneGeometry::addNormals()
+{
+  //Every corner gets the average of the faces around that point which don't turn away by more than 40 degrees
+  struct Place
+  {
+    long long x, y, z;
+    bool operator==(const Place &_other) const { return x == _other.x && y == _other.y && z == _other.z; }
+  };
+  struct Hash
+  {
+    size_t operator()(const Place &_place) const { return _place.x * 73856093ll ^ _place.y * 19349663ll ^ _place.z * 83492791ll; }
+  };
+  glm::vec3 low = vertices.at(0).position;
+  glm::vec3 high = low;
+  for (const Vertex &vertex : vertices)
+  {
+    low = glm::min(low, vertex.position);
+    high = glm::max(high, vertex.position);
+  }
+  float step = std::max(glm::length(high - low) * 0.000002f, 0.0000001f);
+
+  std::unordered_map<Place, std::vector<glm::vec3>, Hash> around;
+  std::vector<Vertex> corners;
+  corners.reserve(indices.size());
+  for (size_t i = 0; i + 2 < indices.size(); i += 3)
+  {
+    glm::vec3 first = vertices[indices[i]].position;
+    glm::vec3 normal = glm::cross(vertices[indices[i + 1]].position - first, vertices[indices[i + 2]].position - first);
+    for (int j = 0; j < 3; j++)
+    {
+      Vertex corner = vertices[indices[i + j]];
+      corner.normal = normal;
+      corners.push_back(corner);
+      Place place = { std::llround((corner.position.x - low.x) / step), std::llround((corner.position.y - low.y) / step), std::llround((corner.position.z - low.z) / step) };
+      around[place].push_back(normal);
+    }
+  }
+  vertices = corners;
+  indices.clear();
+  for (size_t i = 0; i < corners.size(); i++)
+  {
+    indices.push_back(i);
+    glm::vec3 own = corners[i].normal / std::max(glm::length(corners[i].normal), 1e-20f);
+    glm::vec3 sum = glm::vec3(0.0f);
+    Place place = { std::llround((corners[i].position.x - low.x) / step), std::llround((corners[i].position.y - low.y) / step), std::llround((corners[i].position.z - low.z) / step) };
+    for (glm::vec3 normal : around[place])
+    {
+      float length = glm::length(normal);
+      if (length > 1e-20f && glm::dot(normal / length, own) > 0.76f)
+      {
+        sum += normal;
+      }
+    }
+    vertices[i].normal = own;
+    if (glm::length(sum) > 1e-20f)
+    {
+      vertices[i].normal = glm::normalize(sum);
+    }
+  }
+}
+
+float DuneGeometry::getSymmetry(int _axis)
+{
+  //How much of the model is still there after looking at it in a mirror
+  glm::vec3 low = vertices.at(0).position;
+  glm::vec3 high = low;
+  for (const Vertex &vertex : vertices)
+  {
+    low = glm::min(low, vertex.position);
+    high = glm::max(high, vertex.position);
+  }
+  const int CELLS = 24;
+  std::vector<char> filled(CELLS * CELLS * CELLS, 0);
+  for (const Grain &grain : getGrains(30000, 77u))
+  {
+    glm::ivec3 cell = glm::clamp(glm::ivec3((grain.position - low) / glm::max(high - low, glm::vec3(0.000001f)) * (float)CELLS), 0, CELLS - 1);
+    filled[cell.x + CELLS * (cell.y + CELLS * cell.z)] = 1;
+  }
+  int both = 0;
+  int any = 0;
+  for (int i = 0; i < CELLS * CELLS * CELLS; i++)
+  {
+    glm::ivec3 cell = glm::ivec3(i % CELLS, i / CELLS % CELLS, i / CELLS / CELLS);
+    cell[_axis] = CELLS - 1 - cell[_axis];
+    if (filled[i])
+    {
+      any++;
+      both += filled[cell.x + CELLS * (cell.y + CELLS * cell.z)];
+    }
+  }
+  return (float)both / std::max(any, 1);
+}
+
+void DuneGeometry::fitFrame(std::string _path)
+{
+  glm::vec3 low = vertices.at(0).position;
+  glm::vec3 high = low;
+  for (const Vertex &vertex : vertices)
+  {
+    low = glm::min(low, vertex.position);
+    high = glm::max(high, vertex.position);
+  }
+  glm::vec3 size = high - low;
+
+  //The two halves are alike, so that is across. Of the other two, glasses are lower than they are deep
+  int across = 0;
+  float best = -1.0f;
+  for (int axis = 0; axis < 3; axis++)
+  {
+    float symmetry = getSymmetry(axis) + 0.25f * size[axis] / std::max(size.x, std::max(size.y, size.z));
+    if (symmetry > best)
+    {
+      best = symmetry;
+      across = axis;
+    }
+  }
+  int up = (across + 1) % 3;
+  int deep = (across + 2) % 3;
+  if (size[up] > size[deep])
+  {
+    std::swap(up, deep);
+  }
+  glm::vec3 middle = (low + high) * 0.5f;
+
+  //The front is where the bridge is: only there something is in the middle
+  float bridge = 0.0f;
+  int count = 0;
+  std::vector<Grain> grains = getGrains(40000, 99u);
+  for (const Grain &grain : grains)
+  {
+    if (std::abs(grain.position[across] - middle[across]) < size[across] * 0.08f)
+    {
+      bridge += grain.position[deep];
+      count++;
+    }
+  }
+  glm::vec3 front = glm::vec3(0.0f);
+  front[deep] = 1.0f;
+  if (count > 0 && bridge / count < middle[deep])
+  {
+    front[deep] = -1.0f;
+  }
+
+  //The temples leave the front above its middle
+  float temples = 0.0f;
+  float rims = 0.0f;
+  int templeCount = 0;
+  int rimCount = 0;
+  for (const Grain &grain : grains)
+  {
+    float behind = 0.5f - (grain.position[deep] - middle[deep]) / size[deep] * front[deep];
+    if (behind > 0.25f && behind < 0.55f)
+    {
+      temples += grain.position[up];
+      templeCount++;
+    }
+    if (behind < 0.12f)
+    {
+      rims += grain.position[up];
+      rimCount++;
+    }
+  }
+  glm::vec3 upwards = glm::vec3(0.0f);
+  upwards[up] = 1.0f;
+  if (templeCount > 0 && rimCount > 0 && temples / templeCount < rims / rimCount)
+  {
+    upwards[up] = -1.0f;
+  }
+  float scale = 14.2f / size[across];
+
+  //Somebody who knows better writes it into the file
+  std::ifstream file(_path);
+  std::string line;
+  for (int i = 0; i < 60 && std::getline(file, line); i++)
+  {
+    if (line.find("# journey:") != 0)
+    {
+      continue;
+    }
+    std::istringstream words(line.substr(10));
+    std::string word;
+    while (words >> word)
+    {
+      std::string value;
+      words >> value;
+      if (word == "scale")
+      {
+        scale = std::strtof(value.c_str(), NULL);
+        continue;
+      }
+      glm::vec3 direction = glm::vec3(0.0f);
+      float sign = 1.0f;
+      for (char letter : value)
+      {
+        if (letter == '-')
+        {
+          sign = -1.0f;
+        }
+        if (std::tolower(letter) >= 'x' && std::tolower(letter) <= 'z')
+        {
+          direction[std::tolower(letter) - 'x'] = sign;
+        }
+      }
+      if (glm::length(direction) < 0.5f)
+      {
+        continue;
+      }
+      if (word == "up")
+      {
+        upwards = direction;
+      }
+      if (word == "front")
+      {
+        front = direction;
+      }
+    }
+  }
+  glm::vec3 right = glm::cross(upwards, front);
+  if (glm::length(right) < 0.5f)
+  {
+    std::cout << "The front and the top of the frame can't be the same side" << std::endl;
+    return;
+  }
+
+  glm::vec3 lowest = glm::vec3(1e9f);
+  glm::vec3 highest = glm::vec3(-1e9f);
+  for (Vertex &vertex : vertices)
+  {
+    vertex.position = glm::vec3(glm::dot(vertex.position, right), glm::dot(vertex.position, upwards), glm::dot(vertex.position, front)) * scale;
+    vertex.normal = glm::vec3(glm::dot(vertex.normal, right), glm::dot(vertex.normal, upwards), glm::dot(vertex.normal, front));
+    lowest = glm::min(lowest, vertex.position);
+    highest = glm::max(highest, vertex.position);
+  }
+
+  //Between the lenses, on the front. The temples may hang lower than the rims, so only the front counts for the height
+  float lowRim = 1e9f;
+  float highRim = -1e9f;
+  for (const Vertex &vertex : vertices)
+  {
+    if (vertex.position.z > highest.z - 1.6f)
+    {
+      lowRim = std::min(lowRim, vertex.position.y);
+      highRim = std::max(highRim, vertex.position.y);
+    }
+  }
+  glm::vec3 origin = glm::vec3((lowest.x + highest.x) * 0.5f, (lowRim + highRim) * 0.5f, highest.z);
+  for (Vertex &vertex : vertices)
+  {
+    vertex.position -= origin;
+  }
+}

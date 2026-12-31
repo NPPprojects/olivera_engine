@@ -1,4 +1,5 @@
 #include "PicturePage.h"
+#include "PictureFireball.h"
 #include "PicturePainter.h"
 #include "PictureText.h"
 #include "PictureWalk.h"
@@ -13,6 +14,7 @@
 std::weak_ptr<PictureWalk> PicturePage::walk;
 std::weak_ptr<PicturePainter> PicturePage::painter;
 std::weak_ptr<PictureText> PicturePage::text;
+std::weak_ptr<PictureFireball> PicturePage::fireball;
 double PicturePage::numbers[4096];
 
 void PicturePage::tell(int _news, int _value)
@@ -59,6 +61,19 @@ extern "C"
     return PicturePage::painter.lock()->loadShaders();
   }
 
+  //The same two steps for the fireball, any time before the first one is needed
+  EMSCRIPTEN_KEEPALIVE int picturePrepareBall()
+  {
+    return PicturePage::painter.lock()->prepareBall();
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureLoadBall()
+  {
+    bool hasBall = PicturePage::painter.lock()->loadBall();
+    PicturePage::fireball.lock()->setIsReady(hasBall);
+    return hasBall;
+  }
+
   EMSCRIPTEN_KEEPALIVE void pictureBake()
   {
     PicturePage::painter.lock()->bake();
@@ -95,11 +110,73 @@ extern "C"
   EMSCRIPTEN_KEEPALIVE void pictureCalm(int _isCalm)
   {
     PicturePage::walk.lock()->setIsCalm(_isCalm);
+    PicturePage::fireball.lock()->setIsCalm(_isCalm);
   }
 
   EMSCRIPTEN_KEEPALIVE void pictureWake(int _hasSlept)
   {
     PicturePage::walk.lock()->wake(_hasSlept);
+  }
+
+  //A ball of fire in your hand, or none. Returns 1 if there is one now
+  EMSCRIPTEN_KEEPALIVE int pictureArm(int _isOn)
+  {
+    if (_isOn)
+    {
+      return PicturePage::fireball.lock()->arm();
+    }
+    if (PicturePage::fireball.lock()->getPhase() == PictureFireball::HELD)
+    {
+      PicturePage::fireball.lock()->end();
+    }
+    return 0;
+  }
+
+  EMSCRIPTEN_KEEPALIVE void pictureAim(double _x, double _y)
+  {
+    PicturePage::fireball.lock()->aim(glm::dvec2(_x, _y));
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureThrow()
+  {
+    return PicturePage::fireball.lock()->launch();
+  }
+
+  //Whatever it is doing, there is no ball any more
+  EMSCRIPTEN_KEEPALIVE void pictureEndBall()
+  {
+    PicturePage::fireball.lock()->end();
+  }
+
+  EMSCRIPTEN_KEEPALIVE int pictureArmed()
+  {
+    return PicturePage::fireball.lock()->getIsArmed();
+  }
+
+  //What the ball is doing, as in PictureFireball::Phase. Writes its room, place, movement, size, light, the time since it
+  //burst, and the gap in the text: where on the page, how big and how hot
+  EMSCRIPTEN_KEEPALIVE int pictureBall()
+  {
+    std::shared_ptr<PictureFireball> ball = PicturePage::fireball.lock();
+    glm::vec3 at = ball->getPosition();
+    glm::vec3 move = ball->getMove();
+    glm::dvec2 page = ball->getPlace();
+    double values[14] = { (double)ball->getRoom(), at.x, at.y, at.z, move.x, move.y, move.z, ball->getSize(), ball->getLight(), ball->getBurst(), page.x, page.y, ball->getGap(), ball->getHeat() };
+    std::copy(values, values + 14, PicturePage::numbers);
+    return ball->getPhase();
+  }
+
+  //The boxes of a room, to check them against the drawing: middle and half the size of each. Returns how many
+  EMSCRIPTEN_KEEPALIVE int pictureBoxes(int _room)
+  {
+    int i = 0;
+    for (PictureRooms::Box box : PicturePage::fireball.lock()->getBoxes(_room))
+    {
+      double values[6] = { box.center.x, box.center.y, box.center.z, box.half.x, box.half.y, box.half.z };
+      std::copy(values, values + 6, PicturePage::numbers + 6 * i);
+      i++;
+    }
+    return i;
   }
 
   //The loop starts again to show another desktop, and nothing else has changed

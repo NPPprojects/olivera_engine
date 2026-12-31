@@ -59,12 +59,14 @@ public:
     int base = 0;
   };
 
-  //Which room is at a point, where in it, and room units per screen unit there
+  //Which room is at a point, where in it, and room units per screen unit there. The level counts how many rooms deeper
+  //than the one of the view that is
   struct Place
   {
     glm::dvec2 w = glm::dvec2(0.0);
     glm::dvec2 d = glm::dvec2(0.0);
     int room = 0;
+    int level = 0;
   };
 
   struct Dive
@@ -129,6 +131,9 @@ public:
 
   void turn(double _deltaTime);
 
+  //Time goes on for something that burns, also where it usually stands still
+  void keepTime(double _deltaTime);
+
   //Looking
 
   glm::dvec4 getPlate();
@@ -158,6 +163,13 @@ public:
   Dive getDive();
 
   Place locate(View _view, glm::dvec2 _p);
+
+  //The same, but measured in this room, also where the point is in one before or after it
+  Place locateIn(View _view, int _room, glm::dvec2 _p);
+
+  //The other way around: where a place in a room is on the plate. In the spiral it can be there more than once, this
+  //is the one that you get to from a point close by
+  glm::dvec2 findPlace(View _view, int _room, glm::dvec2 _w, glm::dvec2 _close);
 
   double rectNorm(glm::dvec2 _w);
 

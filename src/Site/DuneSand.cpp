@@ -1,11 +1,10 @@
 #include "DuneSand.h"
 #include "DuneCamera.h"
-#include "DuneFlame.h"
+#include "DuneExposure.h"
+#include "DuneHold.h"
 #include "DuneLand.h"
-#include "DuneShape.h"
+#include "DuneLights.h"
 #include "DuneWind.h"
-
-#include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -17,22 +16,20 @@
 
 std::weak_ptr<DuneSand> DuneSand::pageSand;
 
-void DuneSand::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneWind> _wind, std::shared_ptr<DuneFlame> _flame, std::shared_ptr<DuneLand> _land)
+void DuneSand::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneWind> _wind, std::shared_ptr<DuneHold> _hold, std::shared_ptr<DuneLand> _land)
 {
   core = getCore();
   pageSand = getEntity()->getComponent<DuneSand>();
   camera = _camera;
   wind = _wind;
-  flame = _flame;
+  hold = _hold;
   land = _land;
   moveShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneMoveShader");
   sandShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneSandShader");
   seed = 90210u;
   current = 0;
   isSettling = false;
-  cycle = 0.0f;
-  glassesGather = 0.0f;
-  handsGather = 0.0f;
+  hasPlaces = false;
 
   //What the first shader writes has to be known before it is linked, so link it again
   const char* written[2] = { "movedPos", "movedVelocity" };
@@ -71,17 +68,14 @@ void DuneSand::addGrain(glm::vec3 _home, glm::vec3 _normal, float _tint, float _
 
 void DuneSand::buildGrains()
 {
-  std::vector<DuneShape::Grain> glasses = DuneShape::drawGlasses().getGrains(GLASSES);
-  for (int i = 0; i < glasses.size(); i++)
+  const int COUNTS[3] = { FRAME, HAND, HAND };
+  const float SIDES[3] = { 0.0f, -1.0f, 1.0f };
+  for (int number = 0; number < 3; number++)
   {
-    addGrain(glasses.at(i).position, glasses.at(i).normal, 0.0f, 0.0f);
-  }
-  for (int side = -1; side <= 1; side += 2)
-  {
-    std::vector<DuneShape::Grain> hand = DuneShape::drawHand(side).getGrains(HAND);
-    for (int i = 0; i < hand.size(); i++)
+    std::vector<DuneGeometry::Grain> grains = hold.lock()->getGrains(number, COUNTS[number]);
+    for (int i = 0; i < grains.size(); i++)
     {
-      addGrain(hand.at(i).position, hand.at(i).normal, side, 1.0f);
+      addGrain(grains.at(i).position, grains.at(i).normal, SIDES[number], std::abs(SIDES[number]));
     }
   }
   for (int i = 0; i < LOOSE; i++)
@@ -116,64 +110,24 @@ void DuneSand::buildGrains()
   glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
-glm::mat4 DuneSand::getShape()
+void DuneSand::setLights(std::shared_ptr<DuneLights> _lights, std::shared_ptr<DuneExposure> _exposure)
 {
-  float time = camera.lock()->getTime();
-  glm::vec3 floating = camera.lock()->getShapePosition() + glm::vec3(0.0f, std::sin(time * 0.6f) * 0.03f, 0.0f);
-  float hands = glm::clamp(camera.lock()->getView(), 0.0f, 1.0f);
-  glm::mat4 shape = glm::translate(glm::mat4(1.0f), floating);
-  shape = glm::rotate(shape, (0.1f + 0.14f * std::sin(time * 0.23f)) * (1.0f - hands) + 0.05f * std::sin(time * 0.3f) * hands, glm::vec3(0.0f, 1.0f, 0.0f));
-  shape = glm::rotate(shape, 0.1f, glm::vec3(1.0f, 0.0f, 0.0f));
-  return glm::scale(shape, glm::vec3(camera.lock()->getShapeScale()));
+  lights = _lights;
+  exposure = _exposure;
+}
+
+void DuneSand::setPlaces(std::shared_ptr<olivera::ShaderProgram> _shader)
+{
+  _shader->setMat4("frame", hold.lock()->getMatrix(0));
+  _shader->setMat4("magusHand", hold.lock()->getMatrix(1));
+  _shader->setMat4("smithHand", hold.lock()->getMatrix(2));
+  _shader->setVec2("gather", glm::vec2(hold.lock()->getGather(0), hold.lock()->getGather(1)));
+  _shader->setFloat("size", camera.lock()->getShapeScale());
 }
 
 void DuneSand::onTick()
 {
-  float step = camera.lock()->getStep();
-  float view = camera.lock()->getView();
-
-  //Over the dunes the glasses come and go. The hands keep hold of them, and the last view is for the flame
-  bool isGlasses = false;
-  if (view < 0.5f)
-  {
-    cycle += step;
-    if (cycle > 26.0f)
-    {
-      cycle = 0.0f;
-    }
-    isGlasses = cycle > 0.7f && cycle < 20.0f;
-  }
-  else
-  {
-    cycle = 1.0f;
-    isGlasses = view < 1.45f;
-  }
-  bool isHands = view > 0.5f && view < 1.45f;
-
-  float glassesTarget = 0.0f;
-  float handsTarget = 0.0f;
-  if (isGlasses == true)
-  {
-    glassesTarget = 1.0f;
-  }
-  if (isHands == true)
-  {
-    handsTarget = 1.0f;
-  }
-  glassesGather += glm::clamp(glassesTarget - glassesGather, -step / 3.2f, step / 2.6f);
-  handsGather += glm::clamp(handsTarget - handsGather, -step / 2.4f, step / 2.6f);
-
-  if (isSettling == true)
-  {
-    glassesGather = glassesTarget;
-    handsGather = handsTarget;
-    if (view < 0.5f)
-    {
-      glassesGather = 1.0f;
-      cycle = 4.0f;
-    }
-  }
-  if (step > 0.0f || isSettling == true)
+  if (camera.lock()->getStep() > 0.0f || isSettling == true)
   {
     moveGrains();
   }
@@ -186,7 +140,18 @@ void DuneSand::moveGrains()
   glm::mat4 lookAt = cameraContext->getView();
 
   moveShader.lock()->useShader();
-  moveShader.lock()->setMat4("shape", getShape());
+  setPlaces(moveShader.lock());
+  const std::string NAMES[3] = { "frameBefore", "magusBefore", "smithBefore" };
+  for (int i = 0; i < 3; i++)
+  {
+    if (isSettling == true || !hasPlaces)
+    {
+      before[i] = hold.lock()->getMatrix(i);
+    }
+    moveShader.lock()->setMat4(NAMES[i], before[i]);
+    before[i] = hold.lock()->getMatrix(i);
+  }
+  hasPlaces = true;
   moveShader.lock()->setMat4("viewProjection", cameraContext->getProjection() * lookAt);
   moveShader.lock()->setVec3("cameraRight", glm::vec3(lookAt[0][0], lookAt[1][0], lookAt[2][0]));
   moveShader.lock()->setVec3("cameraUp", glm::vec3(lookAt[0][1], lookAt[1][1], lookAt[2][1]));
@@ -195,7 +160,6 @@ void DuneSand::moveGrains()
   moveShader.lock()->setVec2("pointer", wind.lock()->getPointer());
   moveShader.lock()->setVec2("push", wind.lock()->getPush());
   moveShader.lock()->setFloat("burst", wind.lock()->getBurst());
-  moveShader.lock()->setVec2("gather", glm::vec2(glassesGather, handsGather));
   moveShader.lock()->setFloat("time", camera.lock()->getTime());
   moveShader.lock()->setFloat("deltaTime", camera.lock()->getStep());
   moveShader.lock()->setFloat("mapSize", DuneLand::MAPSIZE);
@@ -226,15 +190,14 @@ void DuneSand::onDisplay()
   sandShader.lock()->useShader();
   sandShader.lock()->setMat4("projection", cameraContext->getProjection());
   sandShader.lock()->setMat4("view", cameraContext->getView());
-  sandShader.lock()->setMat4("shape", getShape());
+  setPlaces(sandShader.lock());
+  lights.lock()->use(sandShader.lock());
+  sandShader.lock()->setVec2("solid", glm::vec2(hold.lock()->getSolid(0), hold.lock()->getSolid(1)));
   sandShader.lock()->setVec3("viewPos", camera.lock()->getPosition());
-  sandShader.lock()->setVec3("flamePos", flame.lock()->getLightPosition());
-  sandShader.lock()->setFloat("flameLight", flame.lock()->getLight());
-  sandShader.lock()->setVec2("gather", glm::vec2(glassesGather, handsGather));
   sandShader.lock()->setVec2("pointer", wind.lock()->getPointer());
   sandShader.lock()->setFloat("aspect", (float)core.lock()->getScreenWidth() / core.lock()->getScreenHeight());
-  sandShader.lock()->setFloat("screenHeight", core.lock()->getScreenHeight());
-  sandShader.lock()->setFloat("pixelRatio", core.lock()->getPixelRatio());
+  sandShader.lock()->setFloat("screenHeight", exposure.lock()->getHeight());
+  sandShader.lock()->setFloat("pixelRatio", core.lock()->getPixelRatio() * exposure.lock()->getHeight() / std::max(core.lock()->getScreenHeight(), 1));
   sandShader.lock()->setFloat("fade", camera.lock()->getFade());
   sandShader.lock()->setFloat("mapSize", DuneLand::MAPSIZE);
   sandShader.lock()->setInt("heightMap", 0);
@@ -252,6 +215,7 @@ void DuneSand::onDisplay()
 
 void DuneSand::settle()
 {
+  hold.lock()->settle();
   isSettling = true;
 }
 

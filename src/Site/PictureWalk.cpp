@@ -314,14 +314,51 @@ PictureWalk::Place PictureWalk::locate(View _view, glm::dvec2 _p)
   glm::dvec2 q = glm::dvec2(1.0, 0.0) + PictureMaths::multiply(_p - _view.pa, PictureMaths::divide(_view.dc, PictureMaths::multiply(_view.al, _view.wa)));
   glm::dvec2 l = PictureMaths::logarithm(q);
   glm::dvec2 w = PictureMaths::multiply(_view.wa, PictureMaths::exponential(PictureMaths::multiply(_view.al, l)));
-  double level = std::floor(-std::log(rectNorm(w)) / LS);
+  double level = std::floor(-std::log(std::max(rectNorm(w), 1e-9)) / LS);
   double scale = std::exp(level * LS);
 
   Place place;
+  place.level = (int)level;
   place.room = PictureMaths::wrap(_view.base + (int)level, ROOMS);
   place.w = w * scale;
   place.d = PictureMaths::multiply(_view.dc, PictureMaths::exponential(PictureMaths::multiply(_view.al - glm::dvec2(1.0, 0.0), l))) * scale;
   return place;
+}
+
+PictureWalk::Place PictureWalk::locateIn(View _view, int _room, glm::dvec2 _p)
+{
+  Place place = locate(_view, _p);
+  int deeper = PictureMaths::wrap(place.room - _room + ROOMS / 2, ROOMS) - ROOMS / 2;
+  if (_view.al.y == 0.0)
+  {
+    //Straight on every room is there only once, and the middle is many rooms away
+    deeper = place.level - PictureMaths::wrap(_room - _view.base, ROOMS);
+  }
+  double scale = std::exp(-LS * deeper);
+  place.room = _room;
+  place.w *= scale;
+  place.d *= scale;
+  return place;
+}
+
+glm::dvec2 PictureWalk::findPlace(View _view, int _room, glm::dvec2 _w, glm::dvec2 _close)
+{
+  for (int i = 0; i < 12; i++)
+  {
+    Place place = locateIn(_view, _room, _close);
+    glm::dvec2 step = PictureMaths::divide(_w - place.w, place.d);
+    double furthest = 0.25 * glm::length(_close) + 0.02;
+    if (_view.al.y == 0.0)
+    {
+      furthest = 1e9;
+    }
+    _close += step * std::min(1.0, furthest / std::max(glm::length(step), 1e-12));
+    if (glm::length(step) < 1e-7)
+    {
+      break;
+    }
+  }
+  return _close;
 }
 
 PictureWalk::Dive PictureWalk::planDive(glm::dvec2 _p)
@@ -872,6 +909,18 @@ void PictureWalk::turn(double _deltaTime)
     state.tau -= _deltaTime * SPIN;
   }
   state.time += _deltaTime;
+}
+
+void PictureWalk::keepTime(double _deltaTime)
+{
+  if (state.mode == PRINT)
+  {
+    state.time += _deltaTime * (1.0 - state.driftNow);
+  }
+  else if (!getIsAtFlame(0) && !getIsAtFlame(1))
+  {
+    state.time += _deltaTime;
+  }
 }
 
 /**********************************************************MOVING*************************************************************************/

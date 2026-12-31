@@ -9,10 +9,19 @@ uniform vec3 viewPos;
 uniform vec3 moon;
 uniform vec3 flamePos;
 uniform float flameLight;
+uniform vec4 magus[3];
+uniform vec4 spark[2];
+uniform mat4 moonView;
+uniform sampler2D moonShadow;
 uniform vec3 pageColor;
 uniform float fade;
-uniform float screenHeight;
-uniform float time;
+uniform float height;
+
+// Colors were picked on a screen, light adds up in numbers of its own
+vec3 toLight(vec3 color)
+{
+    return pow(max(color, 0.0), vec3(2.2));
+}
 
 float random(vec2 p)
 {
@@ -35,6 +44,26 @@ float ripple(vec2 p)
     float line = p.x * 1.0 + p.y * 0.22 + noise(p * 0.8) * 0.85 + noise(p * 2.7 + 9.0) * 0.16;
     float along = fract(line * 5.2);
     return along < 0.7 ? smoothstep(0.0, 0.7, along) : 1.0 - smoothstep(0.7, 1.0, along);
+}
+
+// What the hands and the Frame leave of the moonlight, softer than it would be up close
+float moonlight(vec3 place)
+{
+    vec4 seen = moonView * vec4(place, 1.0);
+    vec3 at = seen.xyz * 0.5 + 0.5;
+    if(any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0))))
+    {
+        return 1.0;
+    }
+    float turn = random(gl_FragCoord.xy) * 6.283;
+    float sum = 0.0;
+    for(int i = 0; i < 9; i++)
+    {
+        float angle = turn + float(i) * 2.4;
+        vec2 apart = vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 9.0) * 0.009;
+        sum += step(at.z - 0.004, texture(moonShadow, at.xy + apart).r);
+    }
+    return sum / 9.0;
 }
 
 void main()
@@ -60,8 +89,9 @@ void main()
     vec3 sand = vec3(0.90, 0.80, 0.66) * (0.86 + 0.14 * noise(p * 1.4)) * mix(1.0, 0.72 + 0.56 * speck, 1.0 - smoothstep(0.004, 0.016, pixel));
 
     // Moon from behind on the left, so that crests get a rim and the near sides stay dark
-    float lit = max(dot(normal, moon), 0.0) * Moonlight;
-    float rim = pow(1.0 - max(dot(normal, toView), 0.0), 3.0) * Moonlight;
+    float shade = moonlight(FragPos);
+    float lit = max(dot(normal, moon), 0.0) * Moonlight * shade;
+    float rim = pow(1.0 - max(dot(normal, toView), 0.0), 3.0) * Moonlight * shade;
     vec3 color = sand * (vec3(0.30, 0.43, 0.60) * lit * 0.62 + vec3(0.38, 0.56, 0.80) * rim * 0.16 + vec3(0.021, 0.028, 0.044) * (0.6 + 0.4 * normal.y));
 
     // The flame: bright and short, it only reaches the sand around it
@@ -72,6 +102,21 @@ void main()
     vec3 warm = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.66, 0.30), exp(-distance * 0.8));
     color += sand * warm * strength * (facing * 0.9 + 0.1);
 
+    // The magus and the sparks
+    for(int i = 0; i < 3; i++)
+    {
+        vec3 there = magus[i].xyz - FragPos;
+        float far = dot(there, there);
+        color += sand * vec3(0.30, 0.52, 0.80) * magus[i].w * 0.20 * max(dot(normal, there) / sqrt(far), 0.0) / (0.6 + far);
+    }
+    for(int i = 0; i < 2; i++)
+    {
+        vec3 there = spark[i].xyz - FragPos;
+        float far = dot(there, there);
+        vec3 kind = i == 0 ? vec3(0.62, 0.80, 1.0) * 1.7 : vec3(1.0, 0.55, 0.2) * 0.9;
+        color += sand * kind * spark[i].w * max(dot(normal, there) / sqrt(far) * 0.9 + 0.1, 0.0) / (0.25 + far);
+    }
+
     // Single grains catch the light
     float glint = step(0.9965, random(floor(p * 120.0) + 5.0)) * (1.0 - smoothstep(0.004, 0.02, pixel));
     color += glint * (warm * strength * 0.9 + vec3(0.25, 0.34, 0.44) * lit * 0.5);
@@ -81,8 +126,7 @@ void main()
     color = mix(color, air, 1.0 - exp(-max(away - 9.0, 0.0) * 0.026));
 
     color = color / (1.0 + color * 0.35);
-    float foot = 1.0 - smoothstep(0.0, 0.34, gl_FragCoord.y / screenHeight);
-    color = mix(color, pageColor, foot * foot * (3.0 - 2.0 * foot) * fade);
-    float grain = random(gl_FragCoord.xy + floor(time * 9.0) * 17.0) - 0.5;
-    FragColor = vec4(color + grain * 0.022, 1.0);
+    float low = 1.0 - smoothstep(0.0, 0.34, gl_FragCoord.y / height);
+    color = mix(color, pageColor, low * low * (3.0 - 2.0 * low) * fade);
+    FragColor = vec4(toLight(color), 1.0);
 }

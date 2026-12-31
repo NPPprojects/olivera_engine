@@ -4,9 +4,13 @@
 
 class DuneCamera;
 
-class DuneFlame;
+class DuneExposure;
+
+class DuneHold;
 
 class DuneLand;
+
+class DuneLights;
 
 class DuneWind;
 
@@ -14,7 +18,9 @@ class DuneSand : public olivera::Component
 {
 
 public:
-  void onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneWind> _wind, std::shared_ptr<DuneFlame> _flame, std::shared_ptr<DuneLand> _land);
+  void onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr<DuneWind> _wind, std::shared_ptr<DuneHold> _hold, std::shared_ptr<DuneLand> _land);
+
+  void setLights(std::shared_ptr<DuneLights> _lights, std::shared_ptr<DuneExposure> _exposure);
 
   void onTick();
 
@@ -34,16 +40,18 @@ private:
 
   void moveGrains();
 
-  glm::mat4 getShape();
+  void setPlaces(std::shared_ptr<olivera::ShaderProgram> _shader);
 
-  const int GLASSES = 28000;
-  const int HAND = 22000;
+  const int FRAME = 30000;
+  const int HAND = 26000;
   const int LOOSE = 24000;
 
   std::weak_ptr<olivera::Core> core;
   std::weak_ptr<DuneCamera> camera;
   std::weak_ptr<DuneWind> wind;
-  std::weak_ptr<DuneFlame> flame;
+  std::weak_ptr<DuneHold> hold;
+  std::weak_ptr<DuneLights> lights;
+  std::weak_ptr<DuneExposure> exposure;
   std::weak_ptr<DuneLand> land;
   std::weak_ptr<olivera::ShaderProgram> moveShader;
   std::weak_ptr<olivera::ShaderProgram> sandShader;
@@ -59,7 +67,6 @@ private:
 
   unsigned int seed;
   bool isSettling;
-  float cycle;
-  float glassesGather;
-  float handsGather;
+  bool hasPlaces;
+  glm::mat4 before[3];
 };
