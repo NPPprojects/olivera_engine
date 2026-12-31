@@ -91,6 +91,27 @@ namespace olivera
       ***********************************************************************/
         void setArea(glm::vec4 _area);
 
+      /***********************************************************************
+      @brief Setter for how much of its own color a colorful place keeps
+
+      *Gray places always get the colors from setColors
+
+      @param float from 0, the same colors everywhere, to 1
+
+      ************************************************************************/
+        void setTint(float _tint);
+
+      /***********************************************************************
+      @brief Setter for a gap in the text, where characters are missing and
+      the other camera shows
+
+      @param glm::vec2 middle in the window, from 0 to 1, from the bottom left
+      @param float radius in pixels before the pixel ratio, 0 for no gap
+      @param float heat of the characters around it, from 0 to 1
+
+      ************************************************************************/
+        void setGap(glm::vec2 _middle, float _radius, float _heat);
+
     private:
     /****************************************************************************************************/
 
@@ -106,6 +127,10 @@ namespace olivera
       glm::vec3 edge;                                               //!< Color of characters along an edge
 
       float divider;                                     //!< Where the text starts, from 0 to 1
+      float tint;                                       //!< How much of its color a colorful place keeps
+      glm::vec2 gapMiddle;                                                 //!< Middle of the gap, 0 to 1
+      float gapRadius;                                  //!< Radius of the gap before the pixel ratio
+      float gapHeat;                              //!< How much the characters around the gap glow
       glm::vec4 area;                                       //!< Part of the window that can be text
 
     /****************************************************************************************************/

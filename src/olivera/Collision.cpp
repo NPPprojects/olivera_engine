@@ -19,6 +19,9 @@ namespace olivera
   void Collision::onInitialise(bool _isVisable)
   {
     size = glm::vec3(1.0f);
+    offset = glm::vec3(0.0f);
+    push = glm::vec3(0.0f);
+    isFixed = false;
     entitySelf = getEntity();
     core = getCore();
     transform = entitySelf.lock()->getComponent<Transform>();
@@ -170,9 +173,25 @@ namespace olivera
     return _position;
   }
  
+  void Collision::setIsFixed(bool _isFixed)
+  {
+    isFixed = _isFixed;
+  }
+
+  glm::vec3 Collision::getPush()
+  {
+    return push;
+  }
+
   void Collision::onTick()
   {
-    collideBox();
+    push = glm::vec3(0.0f);
+    if (!isFixed)
+    {
+      glm::vec3 before = transform.lock()->getPosition();
+      collideBox();
+      push = transform.lock()->getPosition() - before;
+    }
     if (isVisable == true)
     {
       model = glm::mat4(1.0f);

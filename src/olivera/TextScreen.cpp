@@ -24,6 +24,10 @@ namespace olivera
     edge = glm::vec3(1.0f);
     divider = 0.0f;
     area = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+    tint = 0.0f;
+    gapMiddle = glm::vec2(0.5f);
+    gapRadius = 0.0f;
+    gapHeat = 0.0f;
   }
 
   void TextScreen::onTick()
@@ -54,6 +58,9 @@ namespace olivera
     shader.lock()->setVec3("darkColor", dark);
     shader.lock()->setVec3("lightColor", light);
     shader.lock()->setVec3("edgeColor", edge);
+    shader.lock()->setFloat("tint", tint);
+    shader.lock()->setVec3("gap", glm::vec3(gapMiddle * glm::vec2(picture.z, picture.w) + glm::vec2(picture.x, picture.y), gapRadius * pixelRatio));
+    shader.lock()->setFloat("gapHeat", gapHeat);
     glUseProgram(0);
   }
 
@@ -78,6 +85,18 @@ namespace olivera
   void TextScreen::setDivider(float _divider)
   {
     divider = glm::clamp(_divider, 0.0f, 1.0f);
+  }
+
+  void TextScreen::setTint(float _tint)
+  {
+    tint = _tint;
+  }
+
+  void TextScreen::setGap(glm::vec2 _middle, float _radius, float _heat)
+  {
+    gapMiddle = _middle;
+    gapRadius = _radius;
+    gapHeat = _heat;
   }
 
   void TextScreen::setArea(glm::vec4 _area)

@@ -100,6 +100,23 @@ namespace olivera
     ************************************************/
       glm::vec3 getCollisionResponse(glm::vec3 _position, glm::vec3 _size);
 
+    /****************************************************************
+    @brief Keep the box where it is, others can still collide with it
+
+    @param bool isFixed
+
+    *****************************************************************/
+      void setIsFixed(bool _isFixed);
+
+    /****************************************************************
+    @brief Getter for how far the last tick moved the entity out of
+    the boxes that it ran into
+
+    @return the way it was moved, zero if it touched nothing
+
+    *****************************************************************/
+      glm::vec3 getPush();
+
     /********************************************
     @brief Draws the box if isVissable is true.
   
@@ -124,6 +141,9 @@ namespace olivera
       std::weak_ptr<CurrentCamera> cameraContext;                 //!< Weak pointer to store the current Camera
       std::shared_ptr<ResourceManager> collisionResources;      //!< Storage for all collision needed resources
                                           
+      bool isFixed;                                                      //!<If true collisions never move this box
+      glm::vec3 push;                                               //!<How far the last tick moved the entity
+
       bool isVisable;                                //!<Boolean to check if the bounding box should be visable                                              
                                                                                                        
     /************************************************************************************************************/
