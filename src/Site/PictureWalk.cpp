@@ -43,6 +43,7 @@ void PictureWalk::onInitialise()
   isCalm = false;
   isWeak = false;
   isMoving = false;
+  isTimeRunning = false;
   isFresh = false;
   hasSlept = true;
   hasWoken = true;
@@ -786,6 +787,7 @@ bool PictureWalk::stepJob(Job &_job, double &_value, double _deltaTime)
 void PictureWalk::step(double _deltaTime)
 {
   isMoving = false;
+  isTimeRunning = false;
   state.camX = approach(4e-4, state.camX, state.camTX, 5.0, _deltaTime);
   state.camY = approach(4e-4, state.camY, state.camTY, 5.0, _deltaTime);
   if (getCloseness() >= 1.0)
@@ -829,6 +831,12 @@ void PictureWalk::step(double _deltaTime)
   }
 }
 
+void PictureWalk::passTime(double _seconds)
+{
+  state.time += _seconds;
+  isTimeRunning = isTimeRunning || _seconds > 0.0;
+}
+
 void PictureWalk::stepPrint(double _deltaTime)
 {
   double wanted = state.drift;
@@ -840,16 +848,20 @@ void PictureWalk::stepPrint(double _deltaTime)
   state.vt *= std::exp(-_deltaTime * 3.2);
   double speed = state.vt - state.driftNow * SPIN;
   state.tau += speed * _deltaTime;
-  state.time += _deltaTime * state.driftNow;
   if (std::abs(speed) > 2e-4)
   {
     isMoving = true;
+    passTime(_deltaTime * state.driftNow);
   }
 }
 
 void PictureWalk::stepDive(double _deltaTime)
 {
   isMoving = true;
+  if (!isCalm)
+  {
+    passTime(_deltaTime);
+  }
   double seconds = currentDive.seconds;
   if (isCalm == true)
   {
@@ -887,9 +899,9 @@ void PictureWalk::stepRoom(double _deltaTime)
     rate = 60.0;
   }
   state.u = approach(6e-4, state.u, state.ut, rate, _deltaTime);
-  if (getIsAtFlame(0) || getIsAtFlame(1))
+  if (getIsAtFlame(0) || getIsAtFlame(1) || (state.u != state.ut && !isCalm))
   {
-    state.time += _deltaTime;
+    passTime(_deltaTime);
   }
 
   while (state.u >= 0.9995)
@@ -1113,18 +1125,18 @@ void PictureWalk::turn(double _deltaTime)
   {
     state.tau -= _deltaTime * SPIN;
   }
-  state.time += _deltaTime;
+  passTime(_deltaTime);
 }
 
 void PictureWalk::keepTime(double _deltaTime)
 {
   if (state.mode == PRINT)
   {
-    state.time += _deltaTime * (1.0 - state.driftNow);
+    passTime(_deltaTime * (1.0 - state.driftNow));
   }
-  else if (!getIsAtFlame(0) && !getIsAtFlame(1))
+  else if (!isTimeRunning)
   {
-    state.time += _deltaTime;
+    passTime(_deltaTime);
   }
 }
 
@@ -1133,6 +1145,11 @@ void PictureWalk::keepTime(double _deltaTime)
 bool PictureWalk::getIsFresh()
 {
   return isFresh;
+}
+
+bool PictureWalk::getIsTimeRunning()
+{
+  return isTimeRunning;
 }
 
 bool PictureWalk::getIsMoving()

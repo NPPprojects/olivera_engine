@@ -230,6 +230,9 @@ public:
 
   bool getIsMoving();
 
+  //What moves by itself has moved since the last frame, so nothing is caught in the middle of it
+  bool getIsTimeRunning();
+
   //Something changed since the last time this was asked, so draw everything again
   bool takeHasWoken();
 
@@ -300,6 +303,8 @@ private:
 
   void stepPrint(double _deltaTime);
 
+  void passTime(double _seconds);
+
   void stepDive(double _deltaTime);
 
   void stepRoom(double _deltaTime);
@@ -342,6 +347,7 @@ private:
   bool isCalm;
   bool isWeak;
   bool isMoving;
+  bool isTimeRunning;
   bool isFresh;
   bool hasSlept;
   bool hasWoken;

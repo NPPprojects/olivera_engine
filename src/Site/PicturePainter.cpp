@@ -1,11 +1,13 @@
 #include "PicturePainter.h"
 #include "PictureBuffer.h"
 #include "PictureFireball.h"
+#include "PictureMaths.h"
 #include "PicturePage.h"
 #include "PictureText.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 
 #ifdef __EMSCRIPTEN__
@@ -32,6 +34,8 @@ void PicturePainter::onInitialise(std::shared_ptr<PictureWalk> _walk)
 
   preparedProgram = 0;
   preparedBall = 0;
+  preparedLive = 0;
+  hasLive = false;
   hasBall = false;
 
   //One pixel, until there is a desktop
@@ -88,23 +92,24 @@ void PicturePainter::setFireball(std::shared_ptr<PictureFireball> _fireball)
   fireball = _fireball;
 }
 
-std::string PicturePainter::writePlainShader()
+std::string PicturePainter::writeShader(std::string _name, std::string _word)
 {
-#ifdef __EMSCRIPTEN__
-  //The engine loads shaders from files, so make one: the same, with a line after the first that leaves the ball out
-  std::string path = "/tmp/pictureNoBall.frag";
+  //The engine loads shaders from files, so make one: the same, with a line after the first
+  std::string start = "/tmp/" + _name;
+  if (const char* folder = std::getenv("TEMP"))
+  {
+    //Windows has another place for it
+    start = std::string(folder) + "/" + _name;
+  }
   std::ifstream file("../resources/shaders/VertFragFiles/picture.frag");
-  std::ofstream plain(path);
+  std::ofstream shader(start + ".frag");
   std::string line;
   std::getline(file, line);
-  plain << line << "\n#define NO_BALL\n" << file.rdbuf();
+  shader << line << "\n#define " << _word << "\n" << file.rdbuf();
 
-  std::ofstream list("/tmp/pictureNoBallShader.txt");
-  list << "../resources/shaders/VertFragFiles/framebufferScreen.vert\n" << path << "\n";
-  return path;
-#else
-  return "../resources/shaders/VertFragFiles/picture.frag";
-#endif
+  std::ofstream list(start + "Shader.txt");
+  list << "../resources/shaders/VertFragFiles/framebufferScreen.vert\n" << start << ".frag\n";
+  return start;
 }
 
 #ifdef __EMSCRIPTEN__
@@ -149,9 +154,14 @@ bool PicturePainter::prepareShaders()
 {
   if (preparedProgram == 0)
   {
-    writePlainShader();
+    writeShader("pictureNoBall", "NO_BALL");
+    writeShader("pictureLive", "LIVE");
   }
-  return compileInBackground(preparedProgram, "/tmp/pictureNoBall.frag");
+  bool isDone = compileInBackground(preparedProgram, "/tmp/pictureNoBall.frag");
+
+  //The picture doesn't wait for this one, see onTick
+  compileInBackground(preparedLive, "/tmp/pictureLive.frag");
+  return isDone;
 }
 
 bool PicturePainter::prepareBall()
@@ -162,12 +172,11 @@ bool PicturePainter::prepareBall()
 
 bool PicturePainter::loadShaders()
 {
-  std::string list = "../resources/shaders/pictureShader.txt";
-#ifdef __EMSCRIPTEN__
-  writePlainShader();
-  list = "/tmp/pictureNoBallShader.txt";
-#endif
-  shader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureNoBallShader"), list);
+  shader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureNoBallShader"), writeShader("pictureNoBall", "NO_BALL") + "Shader.txt");
+  if (preparedLive == 0)
+  {
+    loadLive();
+  }
   copyShader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureCopyShader"), std::string("../resources/shaders/pictureCopyShader.txt"));
 
   GLint isLinked = 0;
@@ -179,6 +188,17 @@ bool PicturePainter::loadShaders()
     glDeleteProgram(preparedProgram);
   }
   return isLinked && isCopyLinked;
+}
+
+void PicturePainter::loadLive()
+{
+  liveShader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureLiveShader"), writeShader("pictureLive", "LIVE") + "Shader.txt");
+  GLint isLinked = 0;
+  glGetProgramiv(liveShader.lock()->getID(), GL_LINK_STATUS, &isLinked);
+  hasLive = isLinked;
+
+  //Until now the flame was a part of the picture
+  passes = 0;
 }
 
 bool PicturePainter::loadBall()
@@ -278,7 +298,16 @@ void PicturePainter::drawWith(std::shared_ptr<olivera::ShaderProgram> _program, 
   _program->setFloat("uHands", hands);
   _program->setVec4("uHandsBox", handsBox);
   _program->setVec4("uLens", lens);
-  _program->setFloat("uSparks", (float)!isCalm);
+  //A ball can fly in front of the flame, and then nothing stands still anyway
+  bool isFlameLive = hasLive && !fireball.lock()->getIsActive();
+  _program->setFloat("uFlame", (float)(isFlameLive == (_program == liveShader.lock())));
+  if (_program == liveShader.lock())
+  {
+    for (int i = 0; i < WIRES * 2; i++)
+    {
+      _program->setVec3("uBolts[" + std::to_string(i) + "]", bolts[i]);
+    }
+  }
   _program->setInt("uShade", 0);
   _program->setInt("uDesk", 2);
   _program->setFloat("uDeskOn", (float)hasDesk);
@@ -311,6 +340,171 @@ void PicturePainter::drawWith(std::shared_ptr<olivera::ShaderProgram> _program, 
   _program->setFloat("uBallLight", fireball.lock()->getLight());
   _program->setFloat("uBurst", fireball.lock()->getBurst());
   drawSquare();
+}
+
+void PicturePainter::planBolts()
+{
+  //One in every stretch of 0.86 s, somewhere in its first 0.35: that makes 0.5 to 1.2 s from one to the next, never more
+  //than two flashes a second. The wires take turns, so there is nearly always one that crackles
+  const double EVERY = 0.86;
+  const double LONGEST = 0.85;
+  auto random = [](double _seed)
+  {
+    double value = std::sin(_seed * 127.1) * 43758.5453;
+    return value - std::floor(value);
+  };
+
+  bool isOn = !isCalm && hands >= 1.0f && walk.lock()->getIsTimeRunning();
+  for (int i = 0; i < WIRES * 2; i++)
+  {
+    int wire = i / 2;
+    double turn = walk.lock()->getState()->time / EVERY + (double)wire / WIRES;
+    double number = std::floor(turn) - i % 2;
+    double seed = std::fmod(number, 4096.0) * 3.7 + wire * 41.3;
+    double since = (turn - number) * EVERY - 0.35 * random(seed);
+    if (!isOn || since < 0.0 || since > LONGEST)
+    {
+      since = -1.0;
+    }
+    bolts[i] = glm::vec3(seed, since, 0.13 + 0.12 * random(seed + 1.1));
+  }
+}
+
+std::vector<glm::ivec4> PicturePainter::findLive()
+{
+  //Where the strands leave the cables, as in picture.frag. Metres, y from the floor and z from the far wall
+  const glm::dvec3 PLACES[WIRES] = { glm::dvec3(1.215, 1.759, 1.83), glm::dvec3(1.504, 1.373, 2.03), glm::dvec3(1.469, 0.369, 1.82), glm::dvec3(0.753, 1.677, 1.70), glm::dvec3(1.061, 0.564, 1.72), glm::dvec3(1.158, 1.339, 1.95) };
+  struct Box
+  {
+    glm::dvec2 low;
+    glm::dvec2 high;
+    bool isFlame;
+  };
+  std::vector<Box> boxes;
+  glm::dvec2 head = walk.lock()->getHead();
+  auto add = [&boxes, head](glm::dvec3 _place, glm::dvec2 _low, glm::dvec2 _high, bool _isFlame)
+  {
+    boxes.push_back({ PictureThings::project(_place + glm::dvec3(_low, 0.0), head), PictureThings::project(_place + glm::dvec3(_high, 0.0), head), _isFlame });
+  };
+  if (!fireball.lock()->getIsActive())
+  {
+    add(glm::dvec3(0.0, 0.055, 2.12), glm::dvec2(-0.17, -0.05), glm::dvec2(0.17, 0.47), true);
+  }
+  for (int i = 0; i < WIRES * 2; i++)
+  {
+    if (bolts[i].y < 0.0f)
+    {
+      continue;
+    }
+    //The light reaches further than the sparks, but those fall
+    double fall = 0.10 + 2.4 * bolts[i].y * bolts[i].y;
+    if (bolts[i].y < bolts[i].z)
+    {
+      fall = 0.42;
+    }
+    add(PLACES[i / 2], glm::dvec2(-0.48, -fall - 0.12), glm::dvec2(0.48, 0.42), false);
+  }
+
+  PictureWalk::View view = walk.lock()->getView();
+  glm::dvec4 plate = walk.lock()->getPlate();
+  glm::dvec2 cell = glm::dvec2(plate.z / LIVE_COLUMNS, plate.w / LIVE_ROWS);
+  double reach = glm::length(cell) / plate.w * 1.3;
+  double ratio = core.lock()->getPixelRatio();
+  double height = core.lock()->getScreenHeight();
+  std::vector<glm::ivec4> found;
+  for (int y = 0; y < LIVE_ROWS; y++)
+  {
+    int start = -1;
+    for (int x = 0; x <= LIVE_COLUMNS; x++)
+    {
+      bool isIn = false;
+      if (x < LIVE_COLUMNS)
+      {
+        PictureWalk::Place place = walk.lock()->locate(view, walk.lock()->toPlate(glm::dvec2(plate.x + (x + 0.5) * cell.x, plate.y + (y + 0.5) * cell.y)));
+        //Part of it can be in the next room, and the hands reach in front of two more
+        int deeper = PictureMaths::wrap(place.room - PictureWalk::JOURNEY + 1, PictureWalk::ROOMS) - 1;
+        double scale = std::exp(-PictureWalk::LS * deeper);
+        glm::dvec2 w = place.w * scale;
+        double around = glm::length(place.d) * scale * reach;
+        for (const Box &box : boxes)
+        {
+          if (deeper > 2 || (box.isFlame == true && deeper > 1))
+          {
+            continue;
+          }
+          isIn = isIn || (w.x > box.low.x - around && w.y > box.low.y - around && w.x < box.high.x + around && w.y < box.high.y + around);
+        }
+      }
+      if (isIn == true && start < 0)
+      {
+        start = x;
+      }
+      if (isIn == true || start < 0)
+      {
+        continue;
+      }
+
+      int left = std::floor((plate.x + start * cell.x) * ratio);
+      int right = std::floor((plate.x + x * cell.x) * ratio);
+      int top = std::ceil(height - (plate.y + y * cell.y) * ratio);
+      int bottom = std::ceil(height - (plate.y + (y + 1) * cell.y) * ratio);
+      start = -1;
+
+      //The same stretch as in the row above makes one larger part
+      bool isMore = false;
+      for (glm::ivec4 &part : found)
+      {
+        if (part.x == left && part.z == right - left && part.y == top)
+        {
+          part.y = bottom;
+          part.w += top - bottom;
+          isMore = true;
+        }
+      }
+      if (!isMore)
+      {
+        found.push_back(glm::ivec4(left, bottom, right - left, top - bottom));
+      }
+    }
+  }
+  return found;
+}
+
+void PicturePainter::drawLive(Sheet _sheet)
+{
+  if (!hasLive)
+  {
+    return;
+  }
+  planBolts();
+
+  //As text there are few pixels, and it isn't the shape of the window
+  glm::dvec3 hole = glm::dvec3(0.0);
+  std::vector<glm::ivec4> parts;
+  if (!_sheet.isTone)
+  {
+    hole = walk.lock()->getHole();
+    parts = findLive();
+    if (parts.empty())
+    {
+      return;
+    }
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(parts.at(0).x, parts.at(0).y, parts.at(0).z, parts.at(0).w);
+  }
+
+  //Not where the paper has a hole
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_DST_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  drawWith(liveShader.lock(), walk.lock()->getView(), hole, _sheet);
+  for (size_t i = 1; i < parts.size(); i++)
+  {
+    glScissor(parts.at(i).x, parts.at(i).y, parts.at(i).z, parts.at(i).w);
+    liveShader.lock()->useShader();
+    drawSquare();
+  }
+  glDisable(GL_BLEND);
+  glDisable(GL_SCISSOR_TEST);
 }
 
 void PicturePainter::bake()
@@ -405,6 +599,10 @@ void PicturePainter::drawText()
   sheet.pixelRatio = perPixel.y;
   sheet.isTone = true;
   draw(walk.lock()->getView(), glm::dvec3(0.0), sheet);
+  if (walk.lock()->getIsTimeRunning() == true)
+  {
+    drawLive(sheet);
+  }
 }
 
 void PicturePainter::drawMoving(float _quality)
@@ -559,17 +757,15 @@ void PicturePainter::drawEngine()
 
 void PicturePainter::drawFlame()
 {
-  //30 times a second is enough for a fire
   flameFrames++;
-  if (flameFrames % 2 == 1)
-  {
-    return;
-  }
-
   bool isInside = walk.lock()->getIsAtFlame(0);
   if (isInside == true && getQuality() < 1.0f)
   {
-    drawMoving(getQuality());
+    //30 times a second is enough for its light
+    if (flameFrames % 2 == 0)
+    {
+      drawMoving(getQuality());
+    }
     return;
   }
   if (shown.lock() != still)
@@ -578,12 +774,23 @@ void PicturePainter::drawFlame()
     passes = 0;
     return;
   }
-  still->bind();
+
+  //All of it at once would take most of a frame, so every frame does the next quarter from top to bottom
+  glm::dvec4 plate = walk.lock()->getPlate();
+  std::vector<glm::dvec2> corners = { glm::dvec2(plate.x, plate.y), glm::dvec2(plate.x + plate.z, plate.y + plate.w) };
   if (!isInside)
   {
-    setScissor(walk.lock()->getPictureOnWall(), still, core.lock()->getPixelRatio());
+    corners = walk.lock()->getPictureOnWall();
   }
-  addStill(flameFrames / 2 % PASSES, 0.2f);
+  still->bind();
+  setScissor(corners, still, core.lock()->getPixelRatio());
+  GLint area[4];
+  glGetIntegerv(GL_SCISSOR_BOX, area);
+  int part = FLAME_PARTS - 1 - flameFrames % FLAME_PARTS;
+  int from = area[3] * part / FLAME_PARTS;
+  int to = area[3] * (part + 1) / FLAME_PARTS;
+  glScissor(area[0], area[1] + from, area[2], to - from);
+  addStill(flameFrames / FLAME_PARTS % PASSES, 0.36f);
   glDisable(GL_SCISSOR_TEST);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -758,6 +965,13 @@ void PicturePainter::onTick()
   {
     return;
   }
+#ifdef __EMSCRIPTEN__
+  if (liveShader.expired() && compileInBackground(preparedLive, "/tmp/pictureLive.frag") == true)
+  {
+    loadLive();
+    glDeleteProgram(preparedLive);
+  }
+#endif
   core.lock()->fillWindow();
   if (!walk.lock()->getIsFresh() || core.lock()->getScreenWidth() < 2 || core.lock()->getScreenHeight() < 2)
   {
@@ -877,6 +1091,13 @@ void PicturePainter::onDisplay()
   //The next frame draws into it
   glBindTexture(GL_TEXTURE_2D, 0);
   glActiveTexture(GL_TEXTURE0);
+
+  if (!text.lock()->getIsEverywhere())
+  {
+    float before = scale;
+    drawLive(getSheet(1.0f));
+    scale = before;
+  }
 }
 
 float PicturePainter::getQuality()

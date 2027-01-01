@@ -91,8 +91,19 @@ private:
 
   void drawWith(std::shared_ptr<olivera::ShaderProgram> _program, PictureWalk::View _view, glm::dvec3 _hole, Sheet _sheet);
 
-  //The program without a ball costs less, and draws the same as long as there is none
-  std::string writePlainShader();
+  //The flame and the lightning, over the finished picture. That is an average of many, and they would leave ghosts in it
+  void drawLive(Sheet _sheet);
+
+  void loadLive();
+
+  //When each of the smith's bare wires sparks
+  void planBolts();
+
+  //The parts of the window where something of that can be, as x, y, width and height in pixels from the bottom left
+  std::vector<glm::ivec4> findLive();
+
+  //The same shader with a word defined, as a file. Without a ball it costs less, and draws the same as long as there is none
+  std::string writeShader(std::string _name, std::string _word);
 
   void drawSquare();
 
@@ -123,7 +134,7 @@ private:
 
   void drawScreen(std::vector<glm::dvec2> _corners, int _most);
 
-  //The flame goes on while you stand still. Blending it into the picture keeps the lines smooth
+  //The light of the flame goes on while you stand still. Blending it into the picture keeps the lines smooth
   void drawFlame();
 
   //You stand still in the control room or next to it
@@ -151,6 +162,13 @@ private:
   //How long the plain hands take to turn into the drawn ones, in seconds
   const float HANDS_SECONDS = 0.7f;
 
+  //In how many frames the light of the flame goes around the picture
+  const int FLAME_PARTS = 4;
+
+  //How finely findLive looks
+  const int LIVE_COLUMNS = 40;
+  const int LIVE_ROWS = 25;
+
   const int TILE = 448;
   const int PASSES = 14;
   const int MONITOR_PASSES = 8;
@@ -165,6 +183,7 @@ private:
   std::weak_ptr<olivera::CurrentCamera> textContext;
   std::weak_ptr<olivera::ShaderProgram> shader;
   std::weak_ptr<olivera::ShaderProgram> ballShader;
+  std::weak_ptr<olivera::ShaderProgram> liveShader;
   std::weak_ptr<olivera::ShaderProgram> copyShader;
   std::weak_ptr<olivera::VertexArray> mesh;
   std::shared_ptr<olivera::CurrentCamera> cameraContext;
@@ -178,6 +197,12 @@ private:
 
   GLuint preparedProgram;
   GLuint preparedBall;
+  GLuint preparedLive;
+  bool hasLive;
+
+  //Two for each wire, because sparks still fall when the next ones start: which shapes, seconds since it began, how long it lasts
+  static const int WIRES = 6;
+  glm::vec3 bolts[WIRES * 2];
   bool hasBall;
 
   //Lines, form, depth and kind, see picture.frag

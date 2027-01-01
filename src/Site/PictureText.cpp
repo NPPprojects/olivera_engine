@@ -30,7 +30,8 @@ void PictureText::onTick()
 
   glm::vec2 gap = glm::vec2(fireball.lock()->getPlace());
   textScreen.lock()->setGap(glm::vec2(gap.x, window.y - gap.y) / window, fireball.lock()->getGap(), fireball.lock()->getHeat());
-  textScreen.lock()->setTint((float)fireball.lock()->getIsActive());
+  //Fire and lightning keep their colors, the rest is grey anyway
+  textScreen.lock()->setTint(1.0f);
 }
 
 void PictureText::setStart(float _start)
