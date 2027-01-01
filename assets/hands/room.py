@@ -45,7 +45,7 @@ NAMES = ['acetate', 'lens', 'hinge', 'skin', 'nail', 'ring', 'stone', 'velvet', 
 #          bright shine lines warm.  lines: 1 across an arm or a cable, so that they wind around it, 0 along it
 LOOK = {
     'acetate': (0.05, 0.60, 0, 0.4), 'pad': (0.60, 0.50, 1, 0.2), 'mark': (0.95, 0.60, 0, 0.5), 'hinge': (0.80, 0.90, 0, 0.5), 'lens': (0, 0, 0, 0),
-    'skin': (1.00, 0.10, 1, 0.8), 'nail': (1.10, 0.45, 1, 0.8), 'ring': (0.80, 0.95, 1, 0.35), 'stone': (1.25, 0.90, 0, 0.1),
+    'skin': (1.00, 0.10, 1, 0.8), 'nail': (1.25, 0.45, 0, 0.6), 'ring': (0.80, 0.95, 1, 0.35), 'stone': (1.25, 0.90, 0, 0.1),
     'velvet': (0.42, 0.00, 0, 0.35), 'hem': (0.36, 0.05, 0, 0.35), 'cuff': (0.62, 0.00, 1, 0.3),
     'plate': (0.66, 0.90, 0, 0.6), 'edge': (0.95, 0.90, 0, 0.7), 'leather': (0.50, 0.10, 0, 0.9), 'cable': (0.46, 0.35, 1, 0.5),
     'copper': (1.05, 0.90, 1, 1.0), 'rubber': (0.34, 0.25, 1, 0.4), 'board': (0.42, 0.45, 0, 0.3), 'glow': (1.3, 0, 0, 1.0), 'bolt': (0.95, 0.90, 0, 0.6)}
@@ -53,11 +53,11 @@ LOOK = {
 
 # The magus is a kind old man: his skin is full mid-tones. How much of its wrinkles the light sees, how dark their lines are,
 # and how much of its spots there is
-SOFT = {'wrinkles': 1.25, 'creases': 0.45, 'spots': 0.35}
+SOFT = {'wrinkles': 1.25, 'creases': 0.45, 'spots': 0.35, 'strokes': 0.92}
 MAGUS = ('skin', 'nail', 'ring', 'stone', 'velvet', 'hem', 'cuff')
 # The flame stands beside him and would leave the back of his hand in the dark. So he gets less of it, and a soft warm light
 # from the front left: from where, how far it reaches around, how much of it, and how much of the flame is left
-FRONT = (-0.50, 0.35, 0.79), 0.30, 0.16, 0.50
+FRONT = (-0.50, 0.35, 0.79), 0.30, 0.18, 0.50
 
 
 def say(*words):
@@ -455,7 +455,97 @@ def kindly(room, normal, shade):
     turned = toward * to + np.sqrt(1 - toward ** 2) * beside
     turned[..., 2] = np.maximum(turned[..., 2], 0.25)
     turned = unit(turned)
+    # Seen from its side, skin keeps its own normal: the shader needs it there to know how close the lines get
+    own = smooth(0.60, 0.34, normal[..., 2])[..., None]
+    turned = unit(turned * (1 - own) + normal * own)
     return turned, np.clip((wanted * far / np.maximum(wrap(turned), 1e-3) - 0.10) / 0.90, 0, 1)
+
+
+# What an engraver knows about his hand, and the soft skin of the model only hints at. In the hand's own centimetres, as in
+# magus.py: x towards the fingertips, y towards the thumb, z out of its back. Where that is on the model, and then for every
+# finger where its three bones start, where it ends, which way the back of each bone faces, and how thick it is
+HAND = np.array([(0.811, 0.169, -0.561), (-0.269, 0.958, -0.100), (0.520, 0.232, 0.822)]), np.array((-24.971, -0.631, 0.396)) / 1.35
+BONES = {
+    'thumb': ([(1.75, 2.05, -0.75), (4.676, 3.299, -4.209), (6.844, 4.015, -6.928), (8.476, 4.622, -8.926)], [(0.146, 0.885, 0.443), (0.190, 0.901, 0.389), (0.171, 0.895, 0.412)], 1.12),
+    'index': ([(9.2, 2.62, 0.1), (11.643, 2.714, -3.797), (10.661, 2.648, -6.311), (9.351, 2.519, -7.883)], [(0.846, 0.033, 0.531), (0.931, 0.022, -0.364), (0.768, 0.002, -0.640)], 1.14),
+    'middle': ([(9.45, 0.32, 0.3), (13.495, 0.303, -2.639), (14.638, 0.321, -5.467), (14.966, 0.298, -7.542)], [(0.588, -0.002, 0.809), (0.927, 0.001, 0.375), (0.988, -0.002, 0.156)], 1.16),
+    'ring': ([(8.95, -1.86, 0.12), (12.891, -1.922, -2.44), (14.253, -1.899, -5.0), (14.819, -1.829, -6.970)], [(0.545, -0.009, 0.839), (0.883, -0.005, 0.470), (0.961, 0.002, 0.276)], 1.10),
+    'little': ([(8.1, -3.78, -0.35), (11.355, -3.886, -2.307), (12.495, -3.857, -4.13), (13.157, -3.733, -5.852)], [(0.515, -0.017, 0.857), (0.848, -0.012, 0.530), (0.933, 0.001, 0.359)], 0.99)}
+VEINS = [[(8.1, 1.35), (7.2, 1.55), (6.3, 1.25), (5.2, 1.65), (4.0, 1.95), (2.9, 1.80)], [(7.8, -0.75), (6.9, -1.10), (6.1, -0.85), (5.2, -1.20), (4.2, -1.30)]]
+SPOTS = [(5.9, 0.30, 0.17), (5.45, 0.02, 0.09), (4.3, 0.75, 0.13), (6.6, -2.10, 0.12), (3.5, -0.35, 0.10), (7.5, 2.35, 0.10)]
+
+
+def anatomy(place, seen):
+    """For every pixel of his skin: which finger it is on (0 is the back, -1 nothing), how much lighter or darker, and how
+    strong a stroke is there"""
+    which, tone, stroke = np.full(seen.shape, -1), np.ones(seen.shape), np.zeros(seen.shape)
+    p = (fromRoom(place[seen]) - HAND[1]) @ HAND[0]
+    best, finger, how = np.full(len(p), 1e9), np.zeros(len(p), int), np.zeros(len(p))
+    light, lines = np.ones(len(p)), np.zeros(len(p))
+    bell = lambda d, size: np.exp(-(d / size) ** 2)
+    for number, (ends, backs, thick) in enumerate(BONES.values(), 1):
+        ends, backs = np.array(ends), np.array(backs)
+        for i in range(3):
+            d = ends[i + 1] - ends[i]
+            t = np.clip((p - ends[i]) @ d / (d @ d), 0, 1)
+            away = np.linalg.norm(p - ends[i] - t[:, None] * d, axis=1)
+            closer = away < best
+            best = np.where(closer, away, best)
+            finger = np.where(closer, number if i else np.where(t > (0.50 if number == 1 else 0.36), number, 0), finger)
+            # Round: the side away from the light is a soft half-tone
+            across = (p - ends[i] - t[:, None] * d) @ np.cross(backs[i], unit(d)) / thick
+            how = np.where(closer, across, how)
+    for number, (ends, backs, thick) in enumerate(BONES.values(), 1):
+        ends, backs = np.array(ends), np.array(backs)
+        on = finger == number
+        for i in (1, 2):
+            u, w = unit(unit(ends[i] - ends[i - 1]) + unit(ends[i + 1] - ends[i])), unit(backs[i - 1] + backs[i])
+            q = (p - ends[i]) / thick
+            x, y, z = q @ u, q @ np.cross(w, u), q @ w
+            wide = np.arctan2(y, z)
+            # Ovals, one in the other, each drawn as two bows that get thin towards their ends. At the last joint only bows
+            main = i == 1 and number > 1
+            rows = ((0.19, 0.62, 1.0), (0.45, 1.00, 1.0), (0.74, 0.95, 0.65)) if main else ((0.15, 0.75, 0.9),) if number > 1 else ((0.17, 0.70, 1.0), (0.45, 0.85, 0.75))
+            for k, (far, reach, strong) in enumerate(rows):
+                for side in (-1, 1):
+                    lean = 0.10 * math.sin(7.1 * number + 3.7 * k + side)
+                    a = (wide - lean) / reach
+                    bow = side * far * np.sqrt(np.clip(1 - 0.72 * a * a, 0.05, 1)) + 0.018 * np.sin(wide * 5 + 2.0 * k + number)
+                    thin = np.clip(1 - a * a, 0, 1) ** 0.7
+                    mark = bell(x - bow, 0.022 + 0.030 * thin) * np.where(np.abs(a) < 1, thin, 0) * strong * (1.0 if i == 1 else 0.7)
+                    lines = np.maximum(lines, np.where(on & (z > 0), mark, 0))
+            if main:
+                light += np.where(on, 0.12 * bell(np.hypot(x, wide * 0.8), 0.5) - 0.16 * bell(np.abs(x) - 1.05, 0.32), 0)
+    # A finger's far side, away from the light
+    light *= 1 - np.where(finger > 0, 0.42 * smooth(0.10, 1.0, -how), 0)
+    # The back: lightest at the knuckles of index and middle, and a soft half-tone towards the little finger's side and the wrist
+    back = 1 - smooth(8.5, 11.0, p[:, 0])
+    edge = smooth(0.8, -4.6, p[:, 1] + 0.12 * (p[:, 0] - 6))
+    wrist = smooth(6.5, 0.5, p[:, 0])
+    light *= 1 + back * (0.16 - 0.50 * edge - 0.42 * wrist * (1 - 0.5 * edge))
+    # Soft knuckles: a little light on each, a little shade between them and behind them
+    heads = [np.array(BONES[name][0][0]) for name in ('index', 'middle', 'ring', 'little')]
+    top = smooth(-0.3, 0.3, p[:, 2] + 0.9)
+    for head in heads:
+        d = p - head
+        light += top * 0.26 * bell(np.hypot(d[:, 0] - 0.1, d[:, 1]), 0.62)
+        light -= top * 0.17 * bell(d[:, 0] + 1.15 + 0.35 * d[:, 1] ** 2, 0.50) * bell(d[:, 1], 0.95)
+    for one, two in zip(heads[:-1], heads[1:]):
+        d = p - (one + two) / 2
+        light -= top * 0.30 * bell(d[:, 0] - 0.25, 1.0) * bell(d[:, 1], 0.30)
+    # Two veins, as a hint: a light side and a shady one
+    for line in VEINS:
+        line = np.array(line)
+        t = np.linspace(line[0, 0], line[-1, 0], 60)
+        y = blur(np.interp(-t, -line[:, 0], line[:, 1])[:, None], 3)[:, 0]
+        off = p[:, 1] - np.interp(-p[:, 0], -t, y)
+        fade = smooth(line[-1, 0], line[-1, 0] + 1, p[:, 0]) * smooth(line[0, 0], line[0, 0] - 0.8, p[:, 0]) * (finger == 0)
+        light += fade * (0.09 * bell(off - 0.12, 0.14) - 0.20 * bell(off + 0.15, 0.14))
+    for x, y, size in SPOTS:
+        d = np.hypot(p[:, 0] - x, (p[:, 1] - y) * 1.25) * (1 + 0.15 * np.sin(3 * np.arctan2(p[:, 1] - y, p[:, 0] - x) + x))
+        light -= 0.24 * smooth(size * 1.35, size * 0.6, d) * (finger == 0)
+    which[seen], tone[seen], stroke[seen] = finger, np.clip(light, 0.42, 1.40), lines
+    return which, tone, stroke
 
 
 def layers():
@@ -514,6 +604,8 @@ def layers():
     shine += thread * 0.75
     warm = np.maximum(warm, thread * np.clip(1.1 - 2.2 * (color[..., 2] / np.maximum(color[..., 0], 0.05) - 0.4), 0.15, 1))
     open_ = np.clip(open_ * 1.12, 0, 1)
+    finger, tone, stroke = anatomy(place, is_('skin'))
+    bright *= tone
     # Where little of the sky gets in it is darker, but on his skin never dark
     bright = bright * np.where(is_('skin', 'nail'), 0.62 + 0.38 * open_, 0.22 + 0.78 * open_ ** 1.2)
 
@@ -530,9 +622,13 @@ def layers():
             slope = np.nan_to_num(z - np.roll(z, (-dy, -dx), (0, 1)), nan=0.0)
             before = np.where(is_('skin', 'nail'), before - 1.5 * np.clip(slope, 0, 0.03), before)
             dark = np.maximum(dark, weight * smooth(0.004, 0.012, before))
+            # Where one finger lies before another there is a clear edge, however close they are
+            next_ = np.roll(finger, (dy, dx), (0, 1))
+            dark = np.maximum(dark, 0.80 * weight * ((finger > 0) & (next_ > 0) & (finger != next_) & (other > z)))
             if step == 1:
                 changed = (np.roll(number, (dy, dx), (0, 1)) != number) & (seen > 0) & ~np.isnan(other)
                 dark = np.maximum(dark, 0.5 * changed * ~is_('copper'))
+                dark = np.maximum(dark, 0.8 * changed * is_('nail'))
     # Where the surface turns quickly, and to which side
     tilt = blur(detail * seen[..., None], 1.1 * size) / np.maximum(blur(seen, 1.1 * size), 1e-3)[..., None]
     turn = (np.roll(tilt[..., 0], -1, 1) - np.roll(tilt[..., 0], 1, 1)) - (np.roll(tilt[..., 1], -1, 0) - np.roll(tilt[..., 1], 1, 0))
@@ -540,6 +636,9 @@ def layers():
     inside = np.minimum(seen, smooth(0.6, 1.0, blur(seen, 1.5 * size)))
     turn *= inside * (1 - smooth(0.2, 0.6, dark))
     dark = np.maximum(dark, 0.85 * smooth(0.055, 0.20, -turn) * np.where(is_('skin', 'nail'), SOFT['creases'], np.where(is_('velvet'), 1.0, 0.9)))
+    # Skin that is seen from its side gets a contour: lines can't keep their distance there
+    side = blur(np.where(is_('skin'), normal[..., 2], 1), 1.0 * size)
+    dark = np.maximum.reduce([dark, SOFT['strokes'] * stroke, np.where(is_('skin'), 0.75 * smooth(0.34, 0.12, side), 0) * np.where(finger == 2, 0.35, 1)])
     worn = smooth(0.08, 0.26, turn) * np.where(is_('plate', 'edge', 'bolt', 'ring', 'hinge', 'board'), 0.75, np.where(is_('leather', 'cable', 'rubber', 'hem', 'velvet', 'acetate'), 0.35, 0.0))
     stitch = np.where(is_('leather'), smooth(0.10, 0.24, light - blur(light, 5 * size)), 0)
     clear_ = np.maximum.reduce([worn, 0.95 * smooth(0.25, 0.75, thread), stitch, 0.9 * is_('glow'), 0.55 * is_('copper')])
@@ -557,9 +656,14 @@ def layers():
     softer, lighter = kindly(room, unit(calm(detail, 3.0)), calm(shade[..., None], 3.0)[..., 0])
     detail, shade = np.where(his[..., None], softer, detail), np.where(his, lighter, shade)
 
+    # The zigzag of the depth never quite gets to its ends once it is packed, and there every line would have a nick
+    folds = np.where(his, 1, 0)
+    # And from one finger to the next it jumps faster than half the size can say. The lines run more calmly if it doesn't
+    z = np.where(his, calm(np.nan_to_num(z)[..., None], 4.5)[..., 0], z)
+
     big = {'lines': lines, 'cover': cover}
     half = {}
-    for name, data in dict(normal=detail[..., :2], shade=shade, z=np.nan_to_num(z), bright=np.clip(bright / 1.5, 0, 1), shine=np.clip(shine, 0, 1), across=across, warm=np.clip(warm, 0, 1)).items():
+    for name, data in dict(normal=detail[..., :2], shade=shade, z=np.nan_to_num(z), folds=folds, bright=np.clip(bright / 1.5, 0, 1), shine=np.clip(shine, 0, 1), across=across, warm=np.clip(warm, 0, 1)).items():
         half[name], weight = halve(data, seen)
         half[name] = fill(half[name], (weight > 0).astype(np.float32))
     big['lines'] = fill(lines, (cover > 0.02).astype(np.float32))
@@ -571,6 +675,7 @@ def pictures(big, half):
     deep = np.clip((half['z'] - FAR) / (NEAR - FAR), 0, 1)
     fold = deep * FOLDS
     zigzag = 1 - np.abs(2 * (fold - np.floor(fold)) - 1)
+    zigzag = np.where(half['folds'] > 0.5, np.clip((zigzag - 0.09) / 0.82, 0, 1), zigzag)
     rgb = lambda *c: np.clip(np.stack(c, 2) * 255 + 0.5, 0, 255).astype(np.uint8)
     n = half['normal'] * 0.5 + 0.5
     return {'lines': np.clip(np.dstack([big['lines']] * 3 + [big['cover']]) * 255 + 0.5, 0, 255).astype(np.uint8),
