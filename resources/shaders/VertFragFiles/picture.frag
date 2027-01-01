@@ -126,44 +126,130 @@ void add(inout vec2 r, float d, float id){ if (d < r.x) r = vec2(d, id); }
 
 // Heights are measured from the floor, z from the far wall towards the viewer.
 
-vec2 mapGallery(vec3 p){
-  vec2 r = vec2(1e3, 0.0);
-  // the visitor: a wooden lay figure, hands behind its back
-  vec3 q = p - vec3(-1.22, 0.0, 1.30);
-  if (length(q - vec3(0.0, 0.85, 0.0)) < 1.25){
-    q.xz = rot(-0.42)*q.xz;
-    float b = sdEll(q - vec3(0.0, 1.565, 0.01), vec3(0.092, 0.125, 0.105));
-    b = min(b, sdCaps(q, vec3(0,1.36,0), vec3(0,1.45,0), 0.042));
+// The library: stairs, books and readers, but not everybody agrees on which way is down. Everything in it is in a group of its
+// own with its own gravity, and only one group at a time is worked out, turned the right way up. So they can all share one
+// flight of stairs and one wooden figure. First the flights, then plain boxes, which are landings and bookcases, then the
+// figures, the ladder, the lectern, the books on the floor, and the desk
+const float RUN = 0.135, RISE = 0.120;
+const int FLIGHTS = 4, BOXES = 10, READERS = 13, GROUPS = 17;
+const vec3 GC[GROUPS - FLIGHTS] = vec3[GROUPS - FLIGHTS](
+  vec3(-1.57,0.45,0.79), vec3(1.72,1.53,0.295), vec3(-1.55,2.60,0.32), vec3(1.70,2.45,0.70), vec3(0.25,2.58,0.14), vec3(1.72,1.34,1.98),
+  vec3(-1.43,0.99,1.30), vec3(-1.01,2.50,0.32), vec3(1.19,2.03,0.70), vec3(-1.81,1.12,2.06), vec3(0.72,0.36,1.98), vec3(1.08,0.112,1.98), vec3(1.645,2.08,1.55));
+const vec3 GH[GROUPS - FLIGHTS] = vec3[GROUPS - FLIGHTS](
+  vec3(0.43,0.03,0.79), vec3(0.28,0.03,0.30), vec3(0.03,0.31,0.25), vec3(0.31,0.03,0.25), vec3(0.50,0.32,0.12), vec3(0.28,0.33,0.12),
+  vec3(0.27,0.53,0.27), vec3(0.53,0.32,0.20), vec3(0.32,0.53,0.20), vec3(0.19,1.13,0.19), vec3(0.24,0.37,0.21), vec3(0.15,0.12,0.16), vec3(0.37,0.31,0.21));
+int gGroup = 0;                       // the group map() looked at last
+int gOnly = -1;                       // a ray goes through one group after the other, and then only that one counts
+bool gRails = false;                  // the balustrades are in map() for the shadow sheet only, see rails()
+
+bool gFront = false;                  // only what can stand in front of the picture: the first flight
+
+// The figure on a landing throws its shadow on it. -1 for none, the other things only have shadows on the walls
+int over(int k){ return k == 4 ? 10 : (k == 6 ? 11 : (k == 7 ? 12 : -1)); }
+vec3 upOf(int k){ return k == 2 || k == 6 || k == 11 ? vec3(1,0,0) : (k == 3 || k == 7 || k == 8 || k == 12 ? vec3(0,-1,0) : (k == 9 || k == 16 ? vec3(-1,0,0) : vec3(0,1,0))); }
+
+// A place on a flight: along it, up, and across it. n: how many steps, and wide: half its width
+vec3 onFlight(vec3 p, int k, out float n, out float wide){
+  n = 4.0; wide = 0.25;
+  if (k == 0){ wide = 0.28; return vec3(-0.60 - p.x, p.y, p.z - 1.28); }
+  if (k == 1){ n = 13.0; return vec3(2.35 - p.z, p.y, p.x - 1.72); }
+  if (k == 2) return vec3(p.y - 1.75, p.x + 2.0, p.z - 0.32);
+  return vec3(p.x - 0.85, 2.90 - p.y, p.z - 0.70);
+}
+
+// As thick everywhere, so there are steps on its underside too
+vec2 flight(vec3 q, float n, float wide, bool open){
+  float i = clamp(floor((q.x*RUN + q.y*RISE)/(RUN*RUN + RISE*RISE)), 0.0, n - 1.0), d = 1e3;
+  float more = q.x*RUN + q.y*RISE - (i + 0.5)*(RUN*RUN + RISE*RISE) > 0.0 ? 1.0 : -1.0;              // the nearest step, and the one next to it
+  for (int k = 0; k < 2; k++){
+    float j = clamp(i + float(k)*more, 0.0, n - 1.0);
+    d = min(d, sdBox(q - vec3((j + 0.5)*RUN, (j + 1.0)*RISE - 0.085, 0.0), vec3(0.5*RUN + 0.004, 0.085, wide)));
+  }
+  vec2 r = vec2(d, 70.0); if (!gRails) return r;
+  float z = (open ? -q.z : abs(q.z)) - wide + 0.022; i = clamp(floor(q.x/RUN), 0.0, n - 1.0);
+  add(r, max(length(vec2(q.x - (i + 0.5)*RUN, z)) - 0.0085, abs(q.y - (i + 1.0)*RISE - 0.15) - 0.16), 71.0);
+  float l = length(vec2(RUN, RISE)); vec2 way = vec2(RUN, RISE)/l, o = q.xy - vec2(0.5*RUN, RISE + 0.315);
+  add(r, length(vec3(o - way*clamp(dot(o, way), 0.0, (n - 1.0)*l), z)) - 0.019, 71.0);
+  return r;
+}
+
+// A wooden lay figure that reads. Its feet are at 0, it looks along z, and with a stride it walks
+vec2 figure(vec3 q, float stride){
+  float way = sdCaps(q, vec3(0.0,0.35,0.08), vec3(0.0,1.35,0.08), 0.46); if (way > 0.20 && !gRails) return vec2(way, 1.0);
+  float side = q.x < 0.0 ? -1.0 : 1.0; vec3 a = vec3(abs(q.x), q.yz), l = a;
+  l.z -= side*stride*max(0.88 - q.y, 0.0); l.y -= stride*0.30*max(-side, 0.0)*step(q.y, 0.7)*max(0.6 - q.y, 0.0);
+  float b = 0.775 - q.y, g = q.y - 0.93;                          // at least as far away as what isn't worked out
+  if (q.y > 0.68){
+    b = sdEll(q - vec3(0.0, 1.560, 0.035), vec3(0.092, 0.125, 0.105));
+    b = min(b, sdCaps(q, vec3(0,1.36,0), vec3(0,1.45,0.01), 0.042));
     float t = sdEll(q - vec3(0.0, 1.20, 0.0), vec3(0.185, 0.195, 0.115));
-    t = smin(t, sdEll(q - vec3(0.0, 0.915, 0.0), vec3(0.150, 0.125, 0.115)), 0.05);
-    b = min(b, t);
-    vec3 a = vec3(abs(q.x), q.yz);
+    b = min(b, smin(t, sdEll(q - vec3(0.0, 0.915, 0.0), vec3(0.150, 0.125, 0.115)), 0.05));
     b = min(b, length(a - vec3(0.215, 1.315, 0.0)) - 0.062);
-    b = min(b, sdCone(a, vec3(0.225,1.30,0.0), vec3(0.275,1.045,0.07), 0.052, 0.038));
-    b = min(b, sdCone(a, vec3(0.275,1.04,0.07), vec3(0.055,0.90,0.175), 0.040, 0.030));
-    b = min(b, length(a - vec3(0.275, 1.04, 0.07)) - 0.046);
-    b = min(b, sdCone(a, vec3(0.085,0.84,0.0), vec3(0.092,0.47,-0.01), 0.078, 0.052));
-    b = min(b, length(a - vec3(0.092, 0.465, -0.01)) - 0.056);
-    b = min(b, sdCone(a, vec3(0.092,0.46,-0.01), vec3(0.096,0.08,0.01), 0.053, 0.034));
-    b = min(b, sdEll(a - vec3(0.100, 0.035, -0.045), vec3(0.048, 0.036, 0.115)));
-    add(r, b, 1.0);
-  } else add(r, length(q - vec3(0.0, 0.85, 0.0)) - 1.05, 1.0);
-  // columns along both walls
-  vec3 c = vec3(RX - abs(p.x), p.y, p.z);
-  float cz = c.z - 0.12; cz -= 1.18*clamp(floor(cz/1.18 + 0.5), 0.0, 3.0);
-  float col = sdCyl(vec2(c.x - 0.02, cz), p.y - 1.45, 0.105, 1.45);
-  col = min(col, sdBox(vec3(c.x, p.y - 0.10, cz), vec3(0.17, 0.10, 0.155)));
-  col = min(col, sdBox(vec3(c.x, p.y - 2.52, cz), vec3(0.18, 0.055, 0.165)));
-  col = min(col, sdTorus(vec2(c.x - 0.02, cz), p.y - 0.235, 0.112, 0.035));
-  add(r, col, 2.0);
-  // beams
-  float bz = p.z - 0.12; bz -= 1.18*clamp(floor(bz/1.18 + 0.5), 0.0, 3.0);
-  add(r, sdBox(vec3(p.x, p.y - 2.82, bz), vec3(RX, 0.12, 0.10)), 3.0);
-  // bench
-  vec3 e = p - vec3(1.12, 0.0, 1.05); e.xz = rot(0.06)*e.xz;
-  float bn = sdRBox(e - vec3(0,0.43,0), vec3(0.20, 0.035, 0.56), 0.012);
-  bn = min(bn, sdBox(vec3(abs(e.x) - 0.15, e.y - 0.20, abs(e.z) - 0.46), vec3(0.024, 0.20, 0.024)));
-  add(r, bn, 4.0);
+    b = min(b, sdCone(a, vec3(0.225,1.30,0.0), vec3(0.270,1.055,0.08), 0.052, 0.038));
+    b = min(b, length(a - vec3(0.270, 1.05, 0.08)) - 0.046);
+    b = min(b, sdCone(a, vec3(0.270,1.05,0.08), vec3(0.120,1.08,0.300), 0.040, 0.030));
+  }
+  if (q.y < 1.05){
+    g = sdCone(l, vec3(0.085,0.84,0.0), vec3(0.092,0.47,-0.01), 0.078, 0.052);
+    g = min(g, length(l - vec3(0.092, 0.465, -0.01)) - 0.056);
+    g = min(g, sdCone(l, vec3(0.092,0.46,-0.01), vec3(0.096,0.08,-0.01), 0.053, 0.034));
+    g = min(g, sdEll(l - vec3(0.100, 0.035, 0.045), vec3(0.048, 0.036, 0.115)));
+  }
+  vec2 r = vec2(min(b, g*(1.0 - 0.35*stride)), 1.0);
+  if (q.y < 0.68) return r;
+  // an open book in its hands
+  vec3 k = vec3(a.x, a.y - 1.115, a.z - 0.330); k.yz = rot(0.75)*k.yz; k.xy = rot(-0.22)*k.xy;
+  add(r, sdBox(k - vec3(0.105, 0.0, 0.0), vec3(0.105, 0.012, 0.135)), 74.0);
+  return r;
+}
+
+float openBook(vec3 q, float s){ q.x = abs(q.x); q.xy = rot(-0.16)*q.xy; return sdBox(q - vec3(0.5*s, 0.012, 0.0), vec3(0.5*s, 0.014, 0.66*s)); }
+
+// The box around a group. A flight is a slanted slab in its own box
+float groupAway(vec3 p, int i){
+  if (i >= FLIGHTS) return sdBox(p - GC[i - FLIGHTS], GH[i - FLIGHTS]);
+  float n, wide, more = gRails ? 0.35 : 0.0; vec3 q = onFlight(p, i, n, wide);
+  vec3 lo = vec3(-0.005, RISE - 0.175, -wide), hi = vec3(n*RUN + 0.005, n*RISE + 0.005 + more, wide);
+  return max(sdBox(q - 0.5*(lo + hi), 0.5*(hi - lo)), abs((q.y*RUN - q.x*RISE)/0.18062 + 0.0185 - 0.5*more) - 0.112 - 0.5*more);
+}
+
+vec2 mapGallery(vec3 p){
+  int k = gOnly; vec2 r = vec2(1e3, 70.0);
+  if (k < 0){
+    float best = 1e3, rest = 1e3; k = 0;
+    for (int i = 0; i < GROUPS; i++){ float d = groupAway(p, i); if (d < best){ rest = best; best = d; k = i; } else rest = min(rest, d); }
+    gGroup = k; if (best > 0.25) return vec2(best, 70.0);
+    r.x = max(rest, 0.0) + 0.02;                                             // nothing comes closer to the side of its box than that
+  }
+  gGroup = k;
+  if (k < FLIGHTS){ float n, wide; vec3 q = onFlight(p, k, n, wide); add(r, flight(q, n, wide, k == 2).x, 70.0); }
+  else if (k < BOXES) add(r, sdBox(p - GC[k - FLIGHTS], GH[k - FLIGHTS]), k < 8 ? 70.0 : 72.0);
+  else if (k < READERS){
+    vec3 q; if (k == 10){ q = p - vec3(-1.47, 0.48, 1.26); q.xz = rot(0.75)*q.xz; }
+    else q = k == 11 ? vec3(p.z - 0.32, p.x + 1.52, p.y - 2.50) : vec3(p.z - 0.70, 2.54 - p.y, p.x - 1.19);
+    vec2 f = figure(q/0.60, k == 10 ? 0.0 : 0.32); add(r, f.x*0.60, f.y);
+  } else if (k == 13){
+    vec3 q = p - vec3(-1.66, 0.0, 2.06); q.xy = rot(-0.125)*q.xy; q.z = abs(q.z);           // a ladder
+    float y = q.y - 0.18*clamp(floor(q.y/0.18 + 0.5), 1.0, 12.0);
+    add(r, min(sdBox(vec3(q.x, q.y - 1.12, q.z - 0.165), vec3(0.022, 1.12, 0.014)), max(length(vec2(q.x, y)) - 0.012, q.z - 0.165)), 73.0);
+  } else if (k == 14){
+    vec3 q = p - vec3(0.72, 0.0, 1.98); q.xz = rot(-0.30)*q.xz;                // a lectern
+    float s = min(sdCyl(q.xz, q.y - 0.26, 0.022, 0.26), sdCyl(q.xz, q.y - 0.020, 0.115, 0.020));
+    s = min(s, length(q - vec3(0.0, 0.30, 0.0)) - 0.042);
+    vec3 b = q - vec3(0.0, 0.56, 0.0); b.yz = rot(-0.55)*b.yz;
+    add(r, min(s, sdBox(b, vec3(0.20, 0.012, 0.145))), 73.0); add(r, openBook(b - vec3(0.0, 0.012, 0.0), 0.165), 74.0);
+  } else if (k == 15){
+    vec3 h = p - vec3(1.08, 0.0, 1.98); float y = clamp(floor(h.y/0.045), 0.0, 4.0); h.xz = rot(0.9*sin(y*2.3))*h.xz; h.x -= 0.012*sin(y*5.0);
+    add(r, sdBox(vec3(h.x, h.y - (y + 0.5)*0.045, h.z), vec3(0.085, 0.0205, 0.115))*0.9, 72.5);
+  } else {
+    vec3 q = p - vec3(1.56, 2.08, 1.55);                                       // a desk and a lamp
+    add(r, min(sdBox(q, vec3(0.016, 0.30, 0.20)), sdBox(vec3(q.x - 0.22, abs(q.y) - 0.265, q.z), vec3(0.22, 0.014, 0.17))), 73.0);
+    add(r, openBook(vec3(q.y + 0.08, -q.x - 0.012, q.z), 0.10), 74.0);
+    vec2 s = vec2(length(q.yz - vec2(0.19, -0.06)), -q.x);
+    add(r, min(max(s.x - 0.010, abs(s.y - 0.13) - 0.13), max(s.x - 0.055, abs(s.y - 0.02) - 0.012)), 71.0);
+    add(r, max(abs(s.x - 0.105 + (s.y - 0.20)*0.55)*0.87 - 0.006, abs(s.y - 0.245) - 0.055), 75.0);
+    add(r, length(s - vec2(0.0, 0.245)) - 0.030, 26.0);
+  }
   return r;
 }
 
@@ -519,16 +605,16 @@ vec2 map(vec3 P){
   return mapJourney(p);
 }
 
-// Boxes around the furniture, six for every room
+// Boxes around the furniture, six for every room. The library has its own, see GC
 const vec3 BC[ROOMS*6] = vec3[ROOMS*6](
-  vec3(-1.22,0.86,1.30), vec3(1.12,0.24,1.05), vec3(-1.90,1.45,1.90), vec3(1.90,1.45,1.90), vec3(0.0,2.82,1.90), vec3(0.0,9.0,0.0),
+  vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
   vec3(-0.78,0.57,1.49), vec3(1.35,1.08,1.72), vec3(-1.78,0.65,1.26), vec3(0.70,0.26,0.32), vec3(-0.12,2.37,1.90), vec3(-0.33,0.25,1.88),
   vec3(-1.20,1.00,1.22), vec3(1.38,0.66,1.02), vec3(1.88,1.95,1.00), vec3(0.10,2.62,1.05), vec3(1.735,1.87,0.07), vec3(0.0,9.0,0.0),
   vec3(-1.28,0.68,1.28), vec3(1.27,0.60,1.18), vec3(-0.66,2.30,1.05), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
   vec3(-1.32,1.33,1.05), vec3(1.32,1.33,1.05), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.78,0.50,1.98), vec3(-1.62,2.215,0.55),
   vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,0.06,2.12), vec3(-0.99,0.93,1.89), vec3(0.99,0.86,1.68));
 const vec3 BH[ROOMS*6] = vec3[ROOMS*6](
-  vec3(0.42,0.92,0.42), vec3(0.32,0.30,0.66), vec3(0.18,1.50,1.95), vec3(0.18,1.50,1.95), vec3(2.05,0.18,1.95), vec3(0.01),
+  vec3(0.01), vec3(0.01), vec3(0.01), vec3(0.01), vec3(0.01), vec3(0.01),
   vec3(0.60,0.59,0.61), vec3(0.65,1.09,0.45), vec3(0.26,0.69,0.62), vec3(0.42,0.33,0.24), vec3(0.48,0.57,0.08), vec3(0.42,0.27,0.42),
   vec3(0.46,1.06,0.46), vec3(0.50,0.74,0.97), vec3(0.18,0.44,0.44), vec3(0.36,0.38,0.36), vec3(0.20,0.78,0.10), vec3(0.01),
   vec3(0.56,0.70,0.50), vec3(0.56,0.62,0.56), vec3(0.54,0.44,0.20), vec3(0.01), vec3(0.01), vec3(0.01),
@@ -600,7 +686,53 @@ float lineAt(float d, float g, float w){ return bar(d/max(g, 1e-7), w*0.5*uPxr);
 
 // ---------------------------------------------------------------- rays
 
+// Where a ray goes in and out of a group of the library. o, d: as in map(), and inv: 1/d
+vec3 over1(vec3 d){ return 1.0/(d + vec3(lessThan(abs(d), vec3(1e-6)))*1e-5); }
+vec2 inBox(vec3 o, vec3 inv, vec3 c, vec3 h){ vec3 m = (c - o)*inv, k = abs(inv)*h; return vec2(max(max(m.x - k.x, m.y - k.y), m.z - k.z), min(min(m.x + k.x, m.y + k.y), m.z + k.z)); }
+vec2 through(vec3 o, vec3 d, vec3 inv, int i, float more){
+  if (i >= FLIGHTS) return inBox(o, inv, GC[i - FLIGHTS], GH[i - FLIGHTS] + 0.006 + more);
+  float n, wide, high = gRails ? 0.35 : 0.0; vec3 q = onFlight(o, i, n, wide), e = onFlight(o + d, i, n, wide) - q;
+  vec3 lo = vec3(-0.01, RISE - 0.18, -wide - 0.006) - more, hi = vec3(n*RUN + 0.01, n*RISE + 0.01 + high, wide + 0.006) + more;
+  vec2 way = inBox(q, over1(e), 0.5*(lo + hi), 0.5*(hi - lo));
+  float s = e.y*RUN - e.x*RISE, m = -(q.y*RUN - q.x*RISE + 0.18062*(0.0185 - 0.5*high)); s = 1.0/(abs(s) < 1e-6 ? 1e-6 : s); m *= s; s = abs(s)*0.18062*(0.114 + 0.5*high + more);
+  return vec2(max(way.x, m - s), min(way.y, m + s));
+}
+
+float marchGallery(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
+  edge = 1e9; vec3 o = vec3(ro.x, ro.y - Y0, -ro.z), d3 = vec3(rd.xy, -rd.z), inv = over1(d3);
+  float k = W/D*gPx, found = -1.0, near = 1e9, t = 0.0, end = -1.0, prev, low = 1e9, at = 0.0;      // near: how far away the nearest outline is
+  int j = -1, hit = -1, many = gFront ? 1 : GROUPS;
+  for (int i = 0; i < 110; i++){
+    if (t > end){                                                // on to the next group
+      if (low < edge){ edge = low; near = at; } low = prev = 1e9;
+      while (t >= end && ++j < many){ vec2 way = through(o, d3, inv, j, 0.0); t = max(t0, way.x); end = min(t1, way.y); }
+      if (j >= many) break; gOnly = j;
+    }
+    float d = mapGallery(o + d3*t).x, ratio = d/(k*t);
+    if (d < 0.0006*t || ratio < 0.12){ found = t1 = t; hit = j; low = 1e9; end = -1.0; continue; }
+    if (d > prev){ if (low < edge){ edge = low; near = at; } low = 1e9; } else if (ratio < low){ low = ratio; at = t; }
+    prev = d; t += d/L*0.96;
+  }
+  if (found > 0.0 && near > found) edge = 1e9;
+  gOnly = hit; return found;
+}
+
+// A thing only gets the shadow of who stands on it. The walls get all of them
+float shadowGallery(vec3 p, vec3 l, float maxd){
+  float s = 1.0; int keep = gOnly, from = 0, to = GROUPS; if (keep >= 0){ from = over(keep); to = from + 1; if (from < 0) return 1.0; }
+  vec3 o = vec3(p.x, p.y - Y0, -p.z), d3 = vec3(l.xy, -l.z), inv = over1(d3);
+  for (int j = from; j < to; j++){
+    vec2 way = through(o, d3, inv, j, 0.05); float t = max(0.03, way.x), end = min(maxd, way.y); if (end <= t || s < 0.01) continue; gOnly = j;
+    for (int i = 0; i < 26; i++){
+      float d = mapGallery(o + d3*t).x; s = min(s, 9.0*d/t); t += clamp(d, 0.02, 0.35);
+      if (s < 0.01 || t > end) break;
+    }
+  }
+  gOnly = keep; return clamp(s, 0.0, 1.0);
+}
+
 float march(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
+  if (gRoom == LIBRARY) return marchGallery(ro, rd, L, t0, t1, edge);
   edge = 1e9;
   if (!span(ro, rd, t0, t1)) return -1.0;
   float t = t0, prev = 1e9, low = 1e9;
@@ -619,6 +751,7 @@ float march(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
 }
 
 float shadow(vec3 p, vec3 l, float maxd){
+  if (gRoom == LIBRARY) return shadowGallery(p, l, maxd);
   float t = 0.03, s = 1.0;
   for (int i = 0; i < 26; i++){
     float d = map(p + l*t).x;
@@ -627,6 +760,40 @@ float shadow(vec3 p, vec3 l, float maxd){
     if (s < 0.01 || t > maxd) break;
   }
   return clamp(s, 0.0, 1.0);
+}
+
+// The balustrades. Each one is a row of round rods in one plane, so where a ray meets that plane is all it takes: no walking
+// along the ray, and however small they get, they turn to grey and don't flicker. ink, and how much of the pixel they cover
+vec2 rails(vec3 ro, vec3 rd, float tmax){
+  vec2 all_ = vec2(0.0); float front = 1e9;
+  vec3 o = vec3(ro.x, ro.y - Y0, -ro.z), d3 = vec3(rd.xy, -rd.z);
+  float l = length(vec2(RUN, RISE)); vec2 way = vec2(RUN, RISE)/l;
+  for (int k = 0; k < (gFront ? 1 : FLIGHTS); k++){
+    float n, wide; vec3 a = onFlight(o, k, n, wide), e = onFlight(o + d3, k, n, wide) - a; if (abs(e.z) < 1e-5) continue;
+    vec3 fore = sqrt(vec3(e.x*e.x, pow(dot(e.xy, vec2(-way.y, way.x)), 2.0), e.y*e.y) + e.z*e.z)/abs(e.z);      // how much wider a rod looks on the plane
+    for (int s = 0; s < 2; s++){
+      if (k == 2 && s == 1) continue;                            // open on the side of the viewer
+      float t = ((s == 0 ? -1.0 : 1.0)*(wide - 0.022) - a.z)/e.z; if (t < 1.9 || t > tmax) continue;
+      vec2 q = a.xy + e.xy*t; float g = W/D*gPx*t;
+      if (q.x < -0.1 || q.x > n*RUN + 0.1 || abs((q.y*RUN - q.x*RISE)/0.18062 - 0.21) > 0.15) continue;
+      float i = clamp(floor(q.x/RUN), 0.0, n - 1.0), u = (q.x - (i + 0.5)*RUN)/fore.x, y = q.y - (i + 1.0)*RISE, r = 0.0085;
+      vec2 c = vec2(0.0);                                        // ink and cover of this one
+      if (y > 0.0 && y < 0.325 && abs(u) < 0.5*RUN/fore.x + g){
+        float flat_ = smoothstep(0.35, 0.8, g*fore.x/RUN), b = mix(clamp(0.5 - (abs(u) - r)/g, 0.0, 1.0)*min(1.0, 2.0*r/g + 0.5), min(2.0*r*fore.x/RUN, 1.0), flat_);
+        c = vec2(mix(0.80, max(lineAt(r - abs(u), g, 1.0), 0.85*smoothstep(-0.2, 0.8, u/r)), smoothstep(1.5, 3.0, 2.0*r/g/uPxr*1.0)), b);
+      }
+      float e1 = q.x*2.0 > n*RUN ? n - 1.0 : 0.0; vec2 m = vec2((q.x - (e1 + 0.5)*RUN)/fore.x, q.y - (e1 + 1.0)*RISE);      // the posts at the ends
+      float h = m.y < 0.0 ? 1.0 : (m.y < 0.36 ? abs(m.x) - 0.019 : 1.0), ball = length(vec2(m.x, m.y - 0.385)) - 0.032; h = min(h, ball);
+      vec2 v = q - vec2(0.5*RUN, RISE + 0.315); float along = dot(v, way), w = dot(v, vec2(-way.y, way.x))/fore.y;       // the rail
+      float bar_ = max(abs(w) - 0.019, max(-along, along - (n - 1.0)*l));
+      float d = min(h, bar_), cover = clamp(0.5 - d/g, 0.0, 1.0), x = h < bar_ ? m.x/0.022 : -w/0.019;
+      if (cover > 0.0){ float ink = max(lineAt(abs(d), g, 1.5), hatch(h < bar_ ? m.y : along, g, 0.72*smoothstep(-0.25, 1.0, x))); c = vec2(mix(c.x, ink, cover), max(c.y, cover)); }
+      if (c.y <= 0.0) continue;
+      float sum = all_.y + c.y - all_.y*c.y;
+      all_.x = (t < front ? c.x*c.y + all_.x*all_.y*(1.0 - c.y) : all_.x*all_.y + c.x*c.y*(1.0 - all_.y))/max(sum, 1e-4); all_.y = sum; front = min(front, t);
+    }
+  }
+  return all_;
 }
 
 // ---------------------------------------------------------------- the ball of fire
@@ -697,7 +864,7 @@ float ballLit(vec3 P, vec3 n, out vec3 l){
     if (I < 0.006) return 0.0;
   }
   gNear = I; if (gBare) return I;
-  gSolid = true; I *= ballShadow(P + n*0.015, l, L); gSolid = false; return I;
+  gSolid = true; int keep = gOnly; gOnly = -1; I *= ballShadow(P + n*0.015, l, L); gOnly = keep; gSolid = false; return I;
 }
 // Brightness on the way to white, so that the shapes stay even next to the ball
 float bright(float x){ float y = x < 0.62 ? x : 0.60 + 0.31*(1.0 - exp(-(x - 0.60)/0.31)); return mix(x, y, clamp(uBallLight*4.0, 0.0, 1.0)); }
@@ -709,7 +876,7 @@ float glint(vec3 P, vec3 dir){        // the ball in something shiny
 }
 
 vec3 lightPos(){
-  if (gRoom == LIBRARY) return vec3(0.55, Y0 + 2.62, -2.35);
+  if (gRoom == LIBRARY) return vec3(0.30, Y0 + 2.45, -3.30);
   if (gRoom == GYM) return vec3(0.35, Y0 + 2.75, -2.75);
   if (gRoom == WORKSHOP) return vec3(0.10, Y0 + 2.36, -1.05);
   if (gRoom == CONTROL) return vec3(0.0, Y0 + 2.62, -1.75);
@@ -734,7 +901,7 @@ vec3 onSurface(int k, vec2 u, out vec3 n){
 }
 
 vec2 shade(vec3 P, vec3 n){           // shadows on a surface: light, contact
-  vec3 l = lightPos() - P; float dl = length(l);
+  gRails = true; vec3 l = lightPos() - P; float dl = length(l);
   return vec2(shadow(P + n*0.015, l/dl, min(dl - 0.10, 3.0)), clamp(0.30 + 0.70*map(P + n*0.09).x/0.09, 0.0, 1.0));
 }
 
@@ -771,6 +938,43 @@ float phoneInk(vec3 q, vec2 b, float g, out float line){
   float r = length(max(abs(f) - 0.040, 0.0)) - 0.026;
   a = max(a, clamp(0.5 - r/g, 0.0, 1.0)*(mod(id.x + id.y, 2.0) == 0.0 ? 1.0 : 0.38));
   return max(a, notch)*inS;
+}
+
+// Books on shelves. q: across and up from the lowest board, rd: the ray in the same way and into the wall, g: a pixel there
+float shelves(vec2 q, vec3 rd, float g, out float extra, out float upright){
+  const float H = 0.225, B = 0.022, V = 0.74, U = 0.028, T = 0.043, DEEP = 0.055;
+  vec2 c = q/vec2(V, H), id = floor(c), f = fract(c)*vec2(V, H); extra = 0.0; upright = 0.0; float px = g*max(uPxr, 1.0);
+  float rows = 1.0 - smoothstep(0.045, 0.110, px), each = 1.0 - smoothstep(0.0095, 0.021, px);
+  if (f.y < B || f.x < U){ extra = max(lineAt(f.y < B ? min(f.y, B - f.y) : 1.0, g, 1.1), lineAt(f.x < U ? min(f.x, U - f.x) : 1.0, g, 1.1))*each*0.8; return mix(0.52, 1.10, rows); }
+  if (uTone > 0.5) return f.y < 0.055 || f.x < 0.055 ? 0.95 : 0.26;                  // as text only the boards count
+  vec2 e = f + rd.xy/max(rd.z, 0.12)*DEEP; float alb;
+  if (e.y < B) alb = 0.80; else if (e.y > H) alb = 0.10; else if (e.x < U || e.x > V) alb = 0.30;
+  else {
+    float u = (e.x - U)/T, s = id.x*17.0 + id.y*41.0, i = floor(u), a = hash1(i + s), b = 0.0; if (u < i + 0.62*a){ i -= 1.0; b = a; a = hash1(i + s); } else b = hash1(i + 1.0 + s);
+    float lo = i + 0.62*a, hi = i + 1.0 + 0.62*b, h = fract(a*31.7), h2 = fract(a*173.3), high = B + (H - B)*(0.66 + 0.26*h2);
+    float mean = e.y < B + (H - B)*0.80 ? 0.62 : 0.14;
+    if (e.y > high || h < 0.04){ alb = 0.13; }
+    else {
+      float m = (u - lo)/(hi - lo), y = (e.y - B)/(high - B); upright = h2;
+      alb = (h < 0.30 ? 0.24 : (h < 0.62 ? 0.62 : 1.10))*(1.0 - 0.55*pow(abs(2.0*m - 1.0), 3.0));
+      if (h2 > 0.66 && abs(y - 0.74) < 0.085) alb = h < 0.62 ? 1.10 : 0.30;       // a label
+      if (h2 < 0.50 && (abs(y - 0.16) < 0.022 || abs(y - 0.86) < 0.022)) alb = h < 0.62 ? 1.10 : 0.25;
+      extra = max(lineAt(min(u - lo, hi - u)*T, g, 1.0), lineAt(high - e.y, g, 1.0))*each;
+    }
+    alb = mix(mean, alb, each)*(1.0 - 0.55*smoothstep(0.55, 1.0, (e.y - B)/(H - B)));
+  }
+  return mix(0.52, alb, rows);
+}
+
+// A doorway with a round arch and stairs behind it. q: across and up from its threshold
+float doorway(vec2 q, float g, float alb, inout float extra){
+  const float HW = 0.185, UP = 0.70;
+  if (q.y < 0.0) return alb;
+  float d = q.y < UP ? abs(q.x) - HW : length(q - vec2(0.0, UP)) - HW; if (d > 0.075) return alb;
+  extra = max(lineAt(abs(d), g, 1.6), lineAt(abs(d - 0.074), g, 1.4));
+  if (d > 0.0){ float a = q.y < UP ? q.y/0.115 : atan(q.y - UP, abs(q.x))*3.0; extra = max(extra, lineAt(min(fract(a), 1.0 - fract(a))*0.115, g, 1.0)*0.8); return 1.75; }
+  float s = q.y/0.062, i = floor(s), k = 0.060*i; if (i > 8.0) return 0.05;      // steps that go up into the dark
+  return fract(s) > 0.70 ? max(1.10 - k*1.9, 0.12) : max(0.36 - k*0.7, 0.06);
 }
 
 // Walls, floor and ceiling. Returns the tone and picks the direction of the lines.
@@ -812,6 +1016,10 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
     }
     if (gRoom == CONTROL){ float f = max(abs(p.x) - 0.42, abs(p.z - 1.75) - 0.10); alb = f < 0.0 ? 9.0 : 0.38; extra = lineAt(abs(f), max(gx, gz), 1.4); }
     if (gRoom == WORKSHOP){ float z = p.z/0.55; float f = abs(fract(z) - 0.5)*0.55; alb = f < 0.055 ? 0.30 : 0.80; }
+    if (gRoom == LIBRARY){                         // the floor of those who walk up there
+      vec2 u = vec2(p.x + 0.25, p.z)/0.50, id = floor(u); alb = mod(id.x + id.y, 2.0) < 0.5 ? 1.55 : 0.50; if (uTone > 0.5) alb = 0.42;      // as text the stairs need a quiet background
+      alb = doorway(vec2(p.z - 0.32, p.x + 1.52), max(gx, gz), alb, extra);
+    }
     if (gRoom == GYM){ float z = abs(fract(p.x/1.3 + 0.5) - 0.5)*1.3; alb = (z < 0.10 && p.z > 0.35) ? 1.6 : 0.52; }
   } else {                                         // walls
     bool far = n.z < -0.5;
@@ -819,25 +1027,15 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
     if (far && gRoom == LIBRARY){ a1 = vec3(1,0,0); a2 = vec3(0.60,0.80,0); }
     float hx = far ? p.x : p.z, gh = far ? gx : gz;
     if (gRoom == LIBRARY){
-      extra = lineAt(abs(p.y - 0.16), gy, 1.6);
-      if (!far){                                   // small prints between the columns
-        float z = p.z - 0.71; z -= 1.18*clamp(floor(z/1.18 + 0.5), 0.0, 2.0);
-        vec2 q = vec2(z, p.y - 1.50); float g = max(gz, gy);
-        vec2 b = vec2(0.255, 0.335);
-        float id = floor((p.z - 0.12)/1.18) + (P.x > 0.0 ? 7.0 : 0.0);
-        float fr = max(abs(q.x) - b.x, abs(q.y) - b.y);
-        if (fr < 0.0) alb = 0.10;
-        if (fr < -0.032) alb = 1.7;
-        if (fr < -0.075){
-          float k = mod(id, 6.0), l = length(q);
-          if (k < 0.5) alb = l < 0.135 ? (dot(q, vec2(-0.6,0.8)) > 0.02 ? 1.5 : 0.30) : (q.y < -0.09 ? 0.45 : 1.7);
-          else if (k < 1.5){ vec2 e = abs(q)/vec2(0.18,0.26); float m = max(e.x, e.y); alb = fract(-log(max(m, 0.02))*1.55) < 0.42 ? 0.12 : 1.7; }
-          else if (k < 2.5){ vec2 u = q/0.090; u += 0.17*sin(u.yx*PI*2.0); alb = mod(floor(u.x) + floor(u.y), 2.0) < 0.5 ? 0.14 : 1.7; }
-          else if (k < 3.5){ float st = floor((q.x + 0.18)/0.060)*0.066 - 0.20; alb = q.y < st ? (q.y > st - 0.016 ? 1.7 : 0.34) : 1.7; }
-          else if (k < 4.5){ float a = atan(q.y, q.x); alb = fract(-log(max(l, 0.01))*0.72 + a/(2.0*PI)) < 0.46 ? 0.12 : 1.7; }
-          else { float r = l/0.150; alb = r < 1.0 ? (r < 0.36 ? 0.10 : (r < 0.86 ? 0.75 : 0.10)) : 1.7; }
-        }
-        extra = max(extra, lineAt(abs(fr), g, 1.4));
+      vec3 rd = vec3(r.xy, -r.z); float up;
+      if (far){
+        vec2 u = vec2(p.x/0.36, p.y/0.18); u.x += 0.5*mod(floor(u.y), 2.0); vec2 f = min(fract(u), 1.0 - fract(u))*vec2(0.36, 0.18);
+        extra = max(lineAt(f.x, gx, 0.8), lineAt(f.y, gy, 0.8))*0.6; alb = 0.98;
+        alb = doorway(p.x < 0.0 ? vec2(p.x + 1.73, p.y - 0.48) : vec2(p.x - 1.72, p.y - 1.56), max(gx, gy), alb, extra);
+      } else if (P.x < 0.0){
+        alb = shelves(vec2(p.z, p.y - 0.02), vec3(rd.z, rd.y, -rd.x), max(gz, gy), extra, up); a1 = up > 0.5 ? vec3(0,0,1) : vec3(0,1,0);
+      } else {                                     // the floor of the reading desk
+        vec2 u = vec2(p.y - 0.10, p.z)/0.50, id = floor(u); alb = mod(id.x + id.y, 2.0) < 0.5 ? 1.10 : 0.34; if (uTone > 0.5) alb = 0.30;
       }
     } else if (gRoom == GYM){
       a1 = vec3(0,1,0);
@@ -1410,8 +1608,8 @@ void fire(vec2 w, float px, float front, float solid, inout vec3 col, inout floa
   if (uBurst >= 0.0) bursting(q, g, tb, front, solid, col, tone); else if (uBallSize > 0.0) flying(q, g, tb, front, solid, col, tone);
 }
 
-// Shade the inside of gRoom at picture point w
-Px look(vec2 w, bool objectsOnly, out bool hit){
+// What there is at picture point w in gRoom, without the balustrades of the library
+Px lookAt(vec2 w, bool objectsOnly, out bool hit){
   Px o; o.ink = 0.0; o.tone = 0.0; hit = false; gGround = PAPER; gLine = INK; gT = 1e3;
   if (BALL) findBall();
   vec3 C = vec3(uCam, -D);
@@ -1429,7 +1627,7 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     hit = true; gT = t;
     P = C + r*t;
     gThing = gRoom == GYM && all(lessThan(abs(vec3(P.x, P.y - Y0, -P.z) - uThing), uThingHalf)) ? 1.0 : 0.0;
-    float id = map(P).y;
+    float id = map(P).y; int group = gGroup;
     if (gRoom == CONTROL && id > 59.8 && id < 61.2){ if (!monitor(C, r, id > 60.5, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
     n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
     if (BALL && gBallAt < 9) gLit = ballLit(P, n, gTo);
@@ -1438,11 +1636,12 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     vec3 ld = normalize(lightPos() - P);
     float sh = shadow(P + n*0.012, ld, 2.2);
     float ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
+    if (gRoom == LIBRARY && over(gOnly) > 0){ int keep = gOnly; gOnly = over(keep); ao = min(ao, clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0)); gOnly = keep; }
     float I = lit(P, n, sh)*ao; if (gRoom == CONTROL) I += spill(P, n)*ao;
     float alb = 1.0;
     a1 = abs(n.y) > 0.80 ? vec3(0,0,1) : vec3(0,1,0); a2 = abs(n.y) > 0.80 ? vec3(1,0,0) : normalize(vec3(n.z, 0.35, -n.x) + 1e-4);
     float spec = pow(max(dot(reflect(r/L, n), ld), 0.0), 24.0);
-    if (id < 1.5){ a1 = normalize(vec3(0.12,1.0,0.10)); alb = 1.02; }
+    if (id < 1.5){ a1 = normalize(vec3(0.12,1.0,0.10)); alb = uTone > 0.5 && gRoom == LIBRARY ? 1.9 : 1.02; }
     else if (id < 2.5){ a1 = abs(n.y) > 0.7 ? vec3(0,0,1) : vec3(0,1,0); alb = 1.0; }
     else if (id < 3.5) alb = 0.80;
     else if (id < 4.5) alb = 0.62;
@@ -1459,6 +1658,23 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
     else if (id < 24.5){ alb = 0.66; a1 = normalize(vec3(0,1,1)); a2 = normalize(vec3(0,1,-1)); }
     else if (id < 25.5){ alb = 0.36; I = max(I, n.y < -0.05 ? 2.6 : 0.0); }
     else if (id < 26.5) I = 9.0;
+    else if (id > 69.5){                           // the library
+      vec3 p = vec3(P.x, P.y - Y0, -P.z), up = upOf(group), m = vec3(n.xy, -n.z);
+      float g = max(max(rate(vec3(1,0,0), n, r, t), rate(vec3(0,1,0), n, r, t)), rate(vec3(0,0,1), n, r, t)), high = dot(m, up);
+      a1 = abs(n.y) > 0.7 ? vec3(0,0,1) : vec3(0,1,0); a2 = abs(n.y) > 0.7 ? vec3(1,0,0) : normalize(vec3(n.z, 0.8, -n.x));
+      if (id < 70.5 && uTone > 0.5){ alb = high > 0.7 ? 1.6 : 0.42; I = high > 0.7 ? max(I, 0.55) : I; }
+      else if (id < 70.5) alb = high > 0.7 ? 1.15 : (high < -0.7 ? 0.80 : (abs(m.z) > 0.7 && group != 0 && group != 1 && group != 4 && group != 5 ? 0.62 : 0.86));
+      else if (id < 71.5){ alb = 0.62; I += spec*0.8; a1 = normalize(vec3(0.3,1.0,0.0)); }
+      else if (id < 72.2){                         // a bookcase: across, up from its lowest board, and out of it
+        vec3 q = group == 8 ? vec3(p.x + 0.25, 2.88 - p.y, p.z) : vec3(p.y - 1.01, 1.98 - p.x, p.z), rd = vec3(r.xy, -r.z); alb = 0.62;
+        if (m.z > 0.7){ float w; alb = shelves(q.xy, group == 8 ? vec3(rd.x, -rd.y, -rd.z) : vec3(rd.y, -rd.x, -rd.z), g, extra, w); a1 = (w > 0.5) == (group == 8) ? vec3(1,0,0) : vec3(0,1,0); }
+      }
+      else if (id < 73.0){ alb = 0.35 + 0.75*hash1(floor(p.y/0.045)*3.1 + 2.0); if (abs(n.y) < 0.7) extra = lineAt(min(fract(p.y/0.045), 1.0 - fract(p.y/0.045))*0.045, g, 1.2); }
+      else if (id < 73.5) alb = 0.60;
+      else if (id < 74.5){ alb = 1.35; a1 = vec3(1,0,0); }
+      else { alb = 0.95; I = max(I, 0.75); }
+      if (group == 9 || (group == 16 && id < 74.5)) I += 0.075/(0.05 + dot(p - vec3(1.30, 2.27, 1.49), p - vec3(1.30, 2.27, 1.49)));    // the lamp
+    }
     else if (id > 50.0){
       vec3 p = vec3(P.x, P.y - Y0, -P.z);
       if (id < 51.5){ alb = 0.98; a1 = normalize(vec3(0.5,1.0,0.2)); vec2 u = vec2(p.x + p.z, p.y)/0.075; u.x += 0.5*mod(floor(u.y), 2.0); vec2 f = fract(u) - vec2(0.5, 0.9); extra = lineAt(abs(length(f) - 0.62)*0.075, rate(vec3(0,1,0), n, r, t), 0.9)*step(f.y, 0.0)*0.8; }
@@ -1572,6 +1788,14 @@ Px look(vec2 w, bool objectsOnly, out bool hit){
   return o;
 }
 
+// Shade the inside of gRoom at picture point w
+Px look(vec2 w, bool objectsOnly, out bool hit){
+  gFront = objectsOnly; Px o = lookAt(w, objectsOnly, hit); if (gRoom != LIBRARY) return o;
+  vec3 C = vec3(uCam, -D); vec2 b = rails(C, (vec3(w*W, 0.0) - C)/D, min(gT, D));
+  if (b.y > 0.0){ o.ink = mix(o.ink, b.x, b.y); o.tone = mix(o.tone, 0.72, b.y*0.9); hit = hit || (objectsOnly && b.y > 0.35); }
+  return o;
+}
+
 // How far outside the hole in the paper, in CSS pixels, and how wide the torn edge is there
 float beyondHole(vec2 p, out float torn){
   vec2 h = p - uHole.xy; float a = atan(h.y, h.x); vec2 c = vec2(cos(a), sin(a));
@@ -1663,7 +1887,7 @@ void main(){
     gRoom = int(outer + 0.5);
     float keep = gPx; gPx *= S;
     vec2 wo = w*S;
-    if (gRoom == GYM ? wo.x < -0.32 || wo.x > 0.28 || wo.y < -0.19 || wo.y > 0.19 || (wo.x < -0.05 && wo.y < -0.01) : gRoom == JOURNEY || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
+    if (gRoom == LIBRARY ? wo.x < -0.19 && wo.y < -0.10 : gRoom == GYM ? wo.x < -0.32 || wo.x > 0.28 || wo.y < -0.19 || wo.y > 0.19 || (wo.x < -0.05 && wo.y < -0.01) : gRoom == JOURNEY || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
     float solid = solidAt(lv);
     if (gRoom == JOURNEY){ wj = wo; glass = solid; hpx = gPx; }
     if (hit){

@@ -50,6 +50,12 @@ private:
   //Standing up and turned around y, as rot(_angle) in the shader does it, in slices
   void addPanel(int _room, glm::vec3 _center, glm::vec3 _half, float _angle, int _slices);
 
+  //The library's stairs and wooden figures, whichever way is up for them. Without a rail on the far end of the axis
+  //across if it's open
+  void addFlight(int _room, glm::vec3 _start, glm::vec3 _along, glm::vec3 _up, int _steps, float _halfWidth, bool _isOpen);
+
+  void addReader(int _room, glm::vec3 _feet, glm::vec3 _up, glm::vec3 _ahead);
+
   void addWalls();
 
   void addGallery(int _room);

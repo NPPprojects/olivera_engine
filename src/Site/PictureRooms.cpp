@@ -148,6 +148,37 @@ void PictureRooms::addPanel(int _room, glm::vec3 _center, glm::vec3 _half, float
   }
 }
 
+void PictureRooms::addFlight(int _room, glm::vec3 _start, glm::vec3 _along, glm::vec3 _up, int _steps, float _halfWidth, bool _isOpen)
+{
+  const float RUN = 0.135f;
+  const float RISE = 0.120f;
+  glm::vec3 across = glm::vec3(1.0f) - glm::abs(_along) - glm::abs(_up);
+  for (int i = 0; i < _steps; i++)
+  {
+    glm::vec3 step = _start + _along * (RUN * (i + 0.5f)) + _up * (RISE * (i + 1));
+    addBox(_room, step - _up * 0.085f, glm::abs(_along) * RUN * 0.5f + glm::abs(_up) * 0.085f + across * _halfWidth);
+
+    //The rails
+    glm::vec3 rail = glm::abs(_along) * RUN * 0.5f + glm::abs(_up) * 0.05f + across * 0.019f;
+    addBox(_room, step + _up * 0.315f - across * (_halfWidth - 0.022f), rail);
+    if (!_isOpen)
+    {
+      addBox(_room, step + _up * 0.315f + across * (_halfWidth - 0.022f), rail);
+    }
+  }
+}
+
+void PictureRooms::addReader(int _room, glm::vec3 _feet, glm::vec3 _up, glm::vec3 _ahead)
+{
+  glm::vec3 up = glm::abs(_up);
+  glm::vec3 ahead = glm::abs(_ahead);
+  glm::vec3 across = glm::vec3(1.0f) - up - ahead;
+  addBox(_room, _feet + _up * 0.936f + _ahead * 0.021f, across * 0.057f + up * 0.078f + ahead * 0.063f);
+  addBox(_room, _feet + _up * 0.672f + _ahead * 0.024f, across * 0.174f + up * 0.150f + ahead * 0.066f);
+  addBox(_room, _feet + _up * 0.660f + _ahead * 0.200f, across * 0.120f + up * 0.042f + ahead * 0.060f);
+  addBox(_room, _feet + _up * 0.252f, across * 0.084f + up * 0.252f + ahead * 0.100f);
+}
+
 void PictureRooms::addWalls()
 {
   std::vector<glm::vec3> low = { glm::vec3(-4.0f, -2.0f, -2.0f), glm::vec3(-4.0f, 2.9f, -2.0f), glm::vec3(-4.0f, -2.0f, -2.0f), glm::vec3(2.0f, -2.0f, -2.0f) };
@@ -182,25 +213,55 @@ void PictureRooms::addWalls()
 
 void PictureRooms::addGallery(int _room)
 {
-  //The visitor
-  addBox(_room, glm::vec3(-1.22f, 1.565f, 1.31f), glm::vec3(0.095f, 0.13f, 0.10f));
-  addPanel(_room, glm::vec3(-1.22f, 1.12f, 1.31f), glm::vec3(0.29f, 0.25f, 0.11f), -0.42f, 4);
-  addPanel(_room, glm::vec3(-1.22f, 0.42f, 1.30f), glm::vec3(0.14f, 0.42f, 0.055f), -0.42f, 3);
+  //Everything has its own way up, as in mapGallery of the shader. A ball only knows one, and lands on whatever it finds
+  const glm::vec3 X = glm::vec3(1.0f, 0.0f, 0.0f);
+  const glm::vec3 Y = glm::vec3(0.0f, 1.0f, 0.0f);
+  const glm::vec3 Z = glm::vec3(0.0f, 0.0f, 1.0f);
 
-  //Columns and beams
-  for (int i = 0; i < 3; i++)
+  //On the left: a few steps up to the visitor
+  addFlight(_room, glm::vec3(-0.60f, 0.0f, 1.28f), -X, Y, 4, 0.28f, false);
+  addBox(_room, glm::vec3(-1.57f, 0.45f, 0.79f), glm::vec3(0.43f, 0.03f, 0.79f));
+  addBox(_room, glm::vec3(-1.47f, 1.416f, 1.276f), glm::vec3(0.060f, 0.078f, 0.060f));
+  addPanel(_room, glm::vec3(-1.47f, 1.152f, 1.26f), glm::vec3(0.174f, 0.150f, 0.066f), 0.75f, 4);
+  addPanel(_room, glm::vec3(-1.331f, 1.14f, 1.409f), glm::vec3(0.120f, 0.042f, 0.060f), 0.75f, 3);
+  addPanel(_room, glm::vec3(-1.47f, 0.732f, 1.26f), glm::vec3(0.084f, 0.252f, 0.035f), 0.75f, 3);
+
+  //The ladder
+  for (int i = 0; i < 7; i++)
   {
-    float z = 0.12f + 1.18f * i;
-    addPair(_room, glm::vec3(0.0f, 1.45f, z), 1.98f, glm::vec3(0.10f, 1.45f, 0.10f));
-    addPair(_room, glm::vec3(0.0f, 0.10f, z), 2.0f, glm::vec3(0.17f, 0.10f, 0.155f));
-    addPair(_room, glm::vec3(0.0f, 2.52f, z), 2.0f, glm::vec3(0.18f, 0.055f, 0.165f));
-    addBox(_room, glm::vec3(0.0f, 2.82f, z), glm::vec3(2.0f, 0.12f, 0.10f));
+    float y = 0.16f + 0.32f * i;
+    addBox(_room, glm::vec3(-1.66f - 0.1257f * y, y, 1.895f), glm::vec3(0.042f, 0.16f, 0.014f));
+    addBox(_room, glm::vec3(-1.66f - 0.1257f * y, y, 2.225f), glm::vec3(0.042f, 0.16f, 0.014f));
   }
 
-  //Bench
-  addBox(_room, glm::vec3(1.12f, 0.43f, 1.05f), glm::vec3(0.23f, 0.035f, 0.57f));
-  addPair(_room, glm::vec3(1.09f, 0.20f, 0.59f), 0.15f, glm::vec3(0.026f, 0.20f, 0.026f));
-  addPair(_room, glm::vec3(1.15f, 0.20f, 1.51f), 0.15f, glm::vec3(0.026f, 0.20f, 0.026f));
+  //On the right: the long flight to the doorway
+  addFlight(_room, glm::vec3(1.72f, 0.0f, 2.35f), -Z, Y, 13, 0.25f, false);
+  addBox(_room, glm::vec3(1.72f, 1.53f, 0.295f), glm::vec3(0.28f, 0.03f, 0.30f));
+
+  //For those who stand on the left wall
+  addFlight(_room, glm::vec3(-2.0f, 1.75f, 0.32f), Y, X, 4, 0.25f, true);
+  addBox(_room, glm::vec3(-1.55f, 2.60f, 0.32f), glm::vec3(0.03f, 0.31f, 0.25f));
+  addReader(_room, glm::vec3(-1.52f, 2.50f, 0.32f), X, Y);
+
+  //On the ceiling
+  addFlight(_room, glm::vec3(0.85f, 2.90f, 0.70f), X, -Y, 4, 0.25f, false);
+  addBox(_room, glm::vec3(1.70f, 2.45f, 0.70f), glm::vec3(0.31f, 0.03f, 0.25f));
+  addBox(_room, glm::vec3(0.25f, 2.58f, 0.14f), glm::vec3(0.50f, 0.32f, 0.12f));
+  addReader(_room, glm::vec3(1.19f, 2.54f, 0.70f), -Y, X);
+
+  //On the right wall: a bookcase, and a desk with a book and a lamp
+  addBox(_room, glm::vec3(1.72f, 1.34f, 1.98f), glm::vec3(0.28f, 0.33f, 0.12f));
+  addBox(_room, glm::vec3(1.56f, 2.08f, 1.55f), glm::vec3(0.016f, 0.30f, 0.20f));
+  addBox(_room, glm::vec3(1.78f, 1.815f, 1.55f), glm::vec3(0.22f, 0.014f, 0.17f));
+  addBox(_room, glm::vec3(1.78f, 2.345f, 1.55f), glm::vec3(0.22f, 0.014f, 0.17f));
+  addBox(_room, glm::vec3(1.43f, 2.27f, 1.49f), glm::vec3(0.13f, 0.010f, 0.010f));
+  addBox(_room, glm::vec3(1.315f, 2.27f, 1.49f), glm::vec3(0.055f, 0.075f, 0.075f));
+
+  //The lectern, and books on the floor
+  addBox(_room, glm::vec3(0.72f, 0.26f, 1.98f), glm::vec3(0.022f, 0.26f, 0.022f));
+  addBox(_room, glm::vec3(0.72f, 0.02f, 1.98f), glm::vec3(0.10f, 0.02f, 0.10f));
+  addPanel(_room, glm::vec3(0.72f, 0.57f, 1.98f), glm::vec3(0.20f, 0.085f, 0.125f), -0.30f, 3);
+  addBox(_room, glm::vec3(1.08f, 0.1125f, 1.98f), glm::vec3(0.10f, 0.1125f, 0.11f));
 }
 
 void PictureRooms::addGym(int _room)
