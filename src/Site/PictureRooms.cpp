@@ -236,26 +236,28 @@ void PictureRooms::addGallery(int _room)
 
   //On the right: the long flight to the doorway
   addFlight(_room, glm::vec3(1.72f, 0.0f, 2.35f), -Z, Y, 13, 0.25f, false);
-  addBox(_room, glm::vec3(1.72f, 1.53f, 0.295f), glm::vec3(0.28f, 0.03f, 0.30f));
+  addBox(_room, glm::vec3(1.60f, 1.53f, 0.295f), glm::vec3(0.40f, 0.03f, 0.30f));
+
+  //Somebody else walks on the other side of it
+  addReader(_room, glm::vec3(1.36f, 1.50f, 0.36f), -Y, X);
 
   //For those who stand on the left wall
   addFlight(_room, glm::vec3(-2.0f, 1.75f, 0.32f), Y, X, 4, 0.25f, true);
   addBox(_room, glm::vec3(-1.55f, 2.60f, 0.32f), glm::vec3(0.03f, 0.31f, 0.25f));
-  addReader(_room, glm::vec3(-1.52f, 2.50f, 0.32f), X, Y);
+  addReader(_room, glm::vec3(-1.52f, 2.50f, 0.38f), X, Y);
 
   //On the ceiling
-  addFlight(_room, glm::vec3(0.85f, 2.90f, 0.70f), X, -Y, 4, 0.25f, false);
-  addBox(_room, glm::vec3(1.70f, 2.45f, 0.70f), glm::vec3(0.31f, 0.03f, 0.25f));
+  addFlight(_room, glm::vec3(0.85f, 2.90f, 0.70f), X, -Y, 4, 0.25f, true);
+  addBox(_room, glm::vec3(1.555f, 2.45f, 0.70f), glm::vec3(0.165f, 0.03f, 0.25f));
   addBox(_room, glm::vec3(0.25f, 2.58f, 0.14f), glm::vec3(0.50f, 0.32f, 0.12f));
-  addReader(_room, glm::vec3(1.19f, 2.54f, 0.70f), -Y, X);
 
   //On the right wall: a bookcase, and a desk with a book and a lamp
-  addBox(_room, glm::vec3(1.72f, 1.34f, 1.98f), glm::vec3(0.28f, 0.33f, 0.12f));
-  addBox(_room, glm::vec3(1.56f, 2.08f, 1.55f), glm::vec3(0.016f, 0.30f, 0.20f));
-  addBox(_room, glm::vec3(1.78f, 1.815f, 1.55f), glm::vec3(0.22f, 0.014f, 0.17f));
-  addBox(_room, glm::vec3(1.78f, 2.345f, 1.55f), glm::vec3(0.22f, 0.014f, 0.17f));
-  addBox(_room, glm::vec3(1.43f, 2.27f, 1.49f), glm::vec3(0.13f, 0.010f, 0.010f));
-  addBox(_room, glm::vec3(1.315f, 2.27f, 1.49f), glm::vec3(0.055f, 0.075f, 0.075f));
+  addBox(_room, glm::vec3(1.73f, 2.355f, 1.17f), glm::vec3(0.27f, 0.307f, 0.12f));
+  addBox(_room, glm::vec3(1.56f, 1.60f, 1.75f), glm::vec3(0.016f, 0.30f, 0.20f));
+  addBox(_room, glm::vec3(1.78f, 1.335f, 1.75f), glm::vec3(0.22f, 0.014f, 0.17f));
+  addBox(_room, glm::vec3(1.78f, 1.865f, 1.75f), glm::vec3(0.22f, 0.014f, 0.17f));
+  addBox(_room, glm::vec3(1.43f, 1.79f, 1.69f), glm::vec3(0.13f, 0.010f, 0.010f));
+  addBox(_room, glm::vec3(1.315f, 1.79f, 1.69f), glm::vec3(0.055f, 0.075f, 0.075f));
 
   //The lectern, and books on the floor
   addBox(_room, glm::vec3(0.72f, 0.26f, 1.98f), glm::vec3(0.022f, 0.26f, 0.022f));

@@ -45,10 +45,19 @@ NAMES = ['acetate', 'lens', 'hinge', 'skin', 'nail', 'ring', 'stone', 'velvet', 
 #          bright shine lines warm.  lines: 1 across an arm or a cable, so that they wind around it, 0 along it
 LOOK = {
     'acetate': (0.05, 0.60, 0, 0.4), 'pad': (0.60, 0.50, 1, 0.2), 'mark': (0.95, 0.60, 0, 0.5), 'hinge': (0.80, 0.90, 0, 0.5), 'lens': (0, 0, 0, 0),
-    'skin': (1.00, 0.10, 1, 0.8), 'nail': (1.10, 0.45, 1, 0.8), 'ring': (0.85, 0.95, 1, 1.0), 'stone': (0.45, 1.00, 0, 0.0),
-    'velvet': (0.42, 0.00, 0, 0.35), 'hem': (0.36, 0.05, 0, 0.35), 'cuff': (1.10, 0.00, 1, 0.6),
+    'skin': (1.00, 0.10, 1, 0.8), 'nail': (1.10, 0.45, 1, 0.8), 'ring': (0.80, 0.95, 1, 0.35), 'stone': (1.25, 0.90, 0, 0.1),
+    'velvet': (0.42, 0.00, 0, 0.35), 'hem': (0.36, 0.05, 0, 0.35), 'cuff': (0.62, 0.00, 1, 0.3),
     'plate': (0.66, 0.90, 0, 0.6), 'edge': (0.95, 0.90, 0, 0.7), 'leather': (0.50, 0.10, 0, 0.9), 'cable': (0.46, 0.35, 1, 0.5),
     'copper': (1.05, 0.90, 1, 1.0), 'rubber': (0.34, 0.25, 1, 0.4), 'board': (0.42, 0.45, 0, 0.3), 'glow': (1.3, 0, 0, 1.0), 'bolt': (0.95, 0.90, 0, 0.6)}
+
+
+# The magus is a kind old man: his skin is full mid-tones. How much of its wrinkles the light sees, how dark their lines are,
+# and how much of its spots there is
+SOFT = {'wrinkles': 1.25, 'creases': 0.45, 'spots': 0.35}
+MAGUS = ('skin', 'nail', 'ring', 'stone', 'velvet', 'hem', 'cuff')
+# The flame stands beside him and would leave the back of his hand in the dark. So he gets less of it, and a soft warm light
+# from the front left: from where, how far it reaches around, how much of it, and how much of the flame is left
+FRONT = (-0.50, 0.35, 0.79), 0.30, 0.16, 0.50
 
 
 def say(*words):
@@ -431,6 +440,24 @@ def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6)
 
 
+def kindly(room, normal, shade):
+    """The normal and the shadow with which handsAt() in picture.frag, that only knows the flame, lights him like that"""
+    way, around, front, flame = FRONT
+    to = np.array(FLAME) - room
+    far = 1 + 0.62 * (to ** 2).sum(-1)
+    to = unit(to)
+    wrap = lambda n: np.clip(((n * to).sum(-1) + 0.18) / 1.18, 0, 1)
+    wanted = flame * wrap(normal) * (0.10 + 0.90 * shade) / far
+    wanted = wanted + front * np.clip((normal @ unit(np.array(way)) + around) / (1 + around), 0, 1)
+    # Turned towards the flame or away from it until it gets as much, but never away from you
+    toward = np.clip(wanted * far * 1.18 - 0.18, -0.18, 0.95)[..., None]
+    beside = unit(normal - (normal * to).sum(-1, keepdims=True) * to)
+    turned = toward * to + np.sqrt(1 - toward ** 2) * beside
+    turned[..., 2] = np.maximum(turned[..., 2], 0.25)
+    turned = unit(turned)
+    return turned, np.clip((wanted * far / np.maximum(wrap(turned), 1e-3) - 0.10) / 0.90, 0, 1)
+
+
 def layers():
     """Everything the shader needs, at full size for the drawing and half for the rest"""
     few, many = (4, 16) if DRAFT else (12, 48)
@@ -463,13 +490,14 @@ def layers():
     against = (detail * normal).sum(-1, keepdims=True)
     detail = np.where(against < 0, detail - 2 * against * normal, detail)
     # A little more of the wrinkles than there is: lines have to show them
-    strong = np.where(is_('skin'), 1.9, 1.35)[..., None]
+    strong = np.where(is_('skin'), SOFT['wrinkles'], 1.35)[..., None]
     detail = unit(normal + (detail - normal) * strong)
 
     shade = np.clip(lit[..., 0] / np.maximum(bare[..., 0], 1e-4), 0, 1)
     shade = np.where(bare[..., 0] < 2e-3, 0.5, shade)
     light = color @ np.array([0.299, 0.587, 0.114])
-    thread = np.where(is_('hem', 'velvet'), surface[..., 1], 0)
+    # Silk thread is written as 0.55 metal
+    thread = np.where(is_('hem', 'velvet'), np.clip(surface[..., 1] / 0.55, 0, 1), 0)
 
     bright, shine, across, warm = (np.zeros_like(seen) for _ in range(4))
     for name, look in LOOK.items():
@@ -480,13 +508,14 @@ def layers():
     # The painting on the metal, the leather and the skin, only as lighter and darker
     even = blur(np.where(seen > 0, light, 0), 24) / np.maximum(blur(seen, 24), 1e-3)
     relief = np.clip(light / np.maximum(even, 0.02), 0.45, 1.7)
-    bright *= np.where(is_('plate', 'edge', 'leather', 'board'), relief ** 0.8, np.where(is_('skin', 'nail'), relief ** 0.5, 1))
+    bright *= np.where(is_('plate', 'edge', 'leather', 'board'), relief ** 0.8, np.where(is_('skin', 'nail'), relief ** SOFT['spots'], np.where(is_('cuff'), relief ** 1.3, 1)))
     bright = np.where(is_('cable', 'rubber'), bright * np.clip(0.75 + 1.6 * light, 0.7, 1.7), bright)
     bright += thread * 0.62
     shine += thread * 0.75
     warm = np.maximum(warm, thread * np.clip(1.1 - 2.2 * (color[..., 2] / np.maximum(color[..., 0], 0.05) - 0.4), 0.15, 1))
     open_ = np.clip(open_ * 1.12, 0, 1)
-    bright = bright * (0.22 + 0.78 * open_ ** 1.2)
+    # Where little of the sky gets in it is darker, but on his skin never dark
+    bright = bright * np.where(is_('skin', 'nail'), 0.62 + 0.38 * open_, 0.22 + 0.78 * open_ ** 1.2)
 
     # The drawing. Dark: behind an edge, in folds and between parts. Light: thread, stitches, wire, and worn corners
     z = np.where(seen > 0, place[..., 2], np.nan)
@@ -497,6 +526,9 @@ def layers():
         for dx, dy in ((step, 0), (-step, 0), (0, step), (0, -step), (step, step), (-step, -step), (step, -step), (-step, step)):
             other = np.roll(z, (dy, dx), (0, 1))
             before = np.nan_to_num(other - z, nan=0.0)
+            # A finger that turns away from you is steep, which is no edge: there it goes on as steeply on the other side
+            slope = np.nan_to_num(z - np.roll(z, (-dy, -dx), (0, 1)), nan=0.0)
+            before = np.where(is_('skin', 'nail'), before - 1.5 * np.clip(slope, 0, 0.03), before)
             dark = np.maximum(dark, weight * smooth(0.004, 0.012, before))
             if step == 1:
                 changed = (np.roll(number, (dy, dx), (0, 1)) != number) & (seen > 0) & ~np.isnan(other)
@@ -507,7 +539,7 @@ def layers():
     turn /= 2 * size
     inside = np.minimum(seen, smooth(0.6, 1.0, blur(seen, 1.5 * size)))
     turn *= inside * (1 - smooth(0.2, 0.6, dark))
-    dark = np.maximum(dark, 0.85 * smooth(0.055, 0.20, -turn) * np.where(is_('skin', 'nail', 'velvet'), 1.0, 0.9))
+    dark = np.maximum(dark, 0.85 * smooth(0.055, 0.20, -turn) * np.where(is_('skin', 'nail'), SOFT['creases'], np.where(is_('velvet'), 1.0, 0.9)))
     worn = smooth(0.08, 0.26, turn) * np.where(is_('plate', 'edge', 'bolt', 'ring', 'hinge', 'board'), 0.75, np.where(is_('leather', 'cable', 'rubber', 'hem', 'velvet', 'acetate'), 0.35, 0.0))
     stitch = np.where(is_('leather'), smooth(0.10, 0.24, light - blur(light, 5 * size)), 0)
     clear_ = np.maximum.reduce([worn, 0.95 * smooth(0.25, 0.75, thread), stitch, 0.9 * is_('glow'), 0.55 * is_('copper')])
@@ -518,6 +550,12 @@ def layers():
     clear_ = np.maximum(clear_ * np.where(black > 0, 0.6, 1), 0.95 * rim)
     clear_ *= 1 - 0.8 * dark
     lines = np.clip(0.5 + 0.5 * blur(clear_, 0.5 * size) - 0.5 * blur(dark, 0.5 * size), 0, 1)
+
+    his = is_(*MAGUS)
+    # How far apart the lines are goes by the normal too, and every little wrinkle would put a nick in them
+    calm = lambda a, radius: blur(np.where(his[..., None], a, 0), radius * size) / np.maximum(blur(his.astype(float), radius * size), 1e-3)[..., None]
+    softer, lighter = kindly(room, unit(calm(detail, 3.0)), calm(shade[..., None], 3.0)[..., 0])
+    detail, shade = np.where(his[..., None], softer, detail), np.where(his, lighter, shade)
 
     big = {'lines': lines, 'cover': cover}
     half = {}

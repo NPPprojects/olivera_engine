@@ -126,27 +126,136 @@ void add(inout vec2 r, float d, float id){ if (d < r.x) r = vec2(d, id); }
 
 // Heights are measured from the floor, z from the far wall towards the viewer.
 
-// The library: stairs, books and readers, but not everybody agrees on which way is down. Everything in it is in a group of its
-// own with its own gravity, and only one group at a time is worked out, turned the right way up. So they can all share one
-// flight of stairs and one wooden figure. First the flights, then plain boxes, which are landings and bookcases, then the
-// figures, the ladder, the lectern, the books on the floor, and the desk
+// The library: stairs, books and readers, but not everybody agrees on which way is down. Everything in it is made of blocks,
+// balls and bones, and stands in tables, so that one small loop can go through all of it: with a function for every thing in it
+// this program takes twice as long for every room, even where you see none of them. A part has a box around it (MID, HALF), a
+// frame of its own (ORIGIN, and its x and y, ACROSS and UP) and a few shapes, from HALF.w on. MID.w says what it belongs to:
+// 0 to 3 are flights of stairs, 4 and 5 landings, 8 and 9 bookcases, 10 to 12 readers, 13 the ladder, 14 the lectern, 15 a
+// pile of books and 16 a desk. A shape is a block (middle, half its size), a ball (100, middle, radii), a bone (200, both ends and
+// how thick they are) or a cone (300), and the rest of KIND is what it is made of. The balustrades at the end are only for the
+// shadow sheet, see rails()
 const float RUN = 0.135, RISE = 0.120;
-const int FLIGHTS = 4, BOXES = 10, READERS = 13, GROUPS = 17;
-const vec3 GC[GROUPS - FLIGHTS] = vec3[GROUPS - FLIGHTS](
-  vec3(-1.57,0.45,0.79), vec3(1.72,1.53,0.295), vec3(-1.55,2.60,0.32), vec3(1.70,2.45,0.70), vec3(0.25,2.58,0.14), vec3(1.72,1.34,1.98),
-  vec3(-1.43,0.99,1.30), vec3(-1.01,2.50,0.32), vec3(1.19,2.03,0.70), vec3(-1.81,1.12,2.06), vec3(0.72,0.36,1.98), vec3(1.08,0.112,1.98), vec3(1.645,2.08,1.55));
-const vec3 GH[GROUPS - FLIGHTS] = vec3[GROUPS - FLIGHTS](
-  vec3(0.43,0.03,0.79), vec3(0.28,0.03,0.30), vec3(0.03,0.31,0.25), vec3(0.31,0.03,0.25), vec3(0.50,0.32,0.12), vec3(0.28,0.33,0.12),
-  vec3(0.27,0.53,0.27), vec3(0.53,0.32,0.20), vec3(0.32,0.53,0.20), vec3(0.19,1.13,0.19), vec3(0.24,0.37,0.21), vec3(0.15,0.12,0.16), vec3(0.37,0.31,0.21));
-int gGroup = 0;                       // the group map() looked at last
-int gOnly = -1;                       // a ray goes through one group after the other, and then only that one counts
-bool gRails = false;                  // the balustrades are in map() for the shadow sheet only, see rails()
-
+const int SEEN = 37, PARTS = 43;
+const vec4 MID[43] = vec4[43](
+  vec4(-0.87,0.215,1.28,0.0), vec4(-1.57,0.45,0.79,4.0), vec4(1.6,1.53,0.295,5.0), vec4(1.72,1.295,0.865,1.0), vec4(1.72,0.875,1.337,1.0), vec4(1.72,0.515,1.742,1.0),
+  vec4(1.72,0.155,2.147,1.0), vec4(-1.785,2.33,0.32,2.0), vec4(1.285,2.685,0.7,3.0), vec4(0.25,2.58,0.14,8.0), vec4(1.73,2.355,1.17,9.0), vec4(1.372,1.188,0.36,12.0),
+  vec4(1.425,0.693,0.36,12.0), vec4(1.549,0.8209,0.4215,12.0), vec4(1.549,0.8209,0.2985,12.0), vec4(-1.208,2.514,0.38,11.0), vec4(-0.713,2.564,0.38,11.0), vec4(-0.8409,2.689,0.4415,11.0),
+  vec4(-0.8409,2.689,0.3185,11.0), vec4(-1.46,0.792,1.293,10.0), vec4(-1.439,1.287,1.297,10.0), vec4(-1.296,1.159,1.356,10.0), vec4(-1.386,1.159,1.44,10.0), vec4(-1.8,1.111,2.06,13.0),
+  vec4(0.72,0.262,1.98,14.0), vec4(0.72,0.56,1.98,14.0), vec4(0.7903,0.5915,2.022,14.0), vec4(0.6383,0.5915,1.975,14.0), vec4(1.08,0.0225,1.98,15.0), vec4(1.071,0.0675,1.987,15.0),
+  vec4(1.076,0.1125,1.975,15.0), vec4(1.087,0.1575,1.976,15.0), vec4(1.091,0.2025,1.978,15.0), vec4(1.772,1.6,1.75,16.0), vec4(1.39,1.79,1.69,16.0), vec4(1.528,1.567,1.75,16.0),
+  vec4(1.528,1.473,1.75,16.0), vec4(-0.87,0.4627,1.538,0.0), vec4(-0.87,0.4627,1.022,0.0), vec4(1.948,1.003,1.472,1.0), vec4(1.492,1.003,1.472,1.0), vec4(-1.537,2.02,0.092,2.0),
+  vec4(1.12,2.437,0.472,3.0));
+const vec4 HALF[43] = vec4[43](
+  vec4(0.27,0.265,0.28,0.0), vec4(0.43,0.03,0.79,4.0), vec4(0.4,0.03,0.3,5.0), vec4(0.25,0.265,0.27,6.0), vec4(0.25,0.205,0.2025,10.0), vec4(0.25,0.205,0.2025,13.0),
+  vec4(0.25,0.205,0.2025,16.0), vec4(0.265,0.58,0.25,19.0), vec4(0.435,0.265,0.25,24.0), vec4(0.5,0.32,0.12,29.0), vec4(0.27,0.307,0.12,30.0), vec4(0.159,0.312,0.099,31.0),
+  vec4(0.1335,0.204,0.1884,38.0), vec4(0.07343,0.07041,0.06305,47.0), vec4(0.07343,0.07041,0.06305,48.0), vec4(0.312,0.2295,0.099,49.0), vec4(0.204,0.1335,0.1884,56.0), vec4(0.07041,0.07343,0.06305,65.0),
+  vec4(0.07041,0.07343,0.06305,66.0), vec4(0.09552,0.312,0.116,67.0), vec4(0.1625,0.204,0.162,74.0), vec4(0.08341,0.07041,0.09456,83.0), vec4(0.09389,0.07041,0.08299,84.0), vec4(0.1615,1.114,0.179,85.0),
+  vec4(0.12,0.28,0.12,99.0), vec4(0.2294,0.08602,0.1832,102.0), vec4(0.1075,0.07996,0.1257,103.0), vec4(0.1073,0.07996,0.1138,104.0), vec4(0.085,0.0205,0.115,105.0), vec4(0.1381,0.0205,0.1429,106.0),
+  vec4(0.1429,0.0205,0.1383,107.0), vec4(0.1309,0.0205,0.142,108.0), vec4(0.1062,0.0205,0.1296,109.0), vec4(0.228,0.3,0.2,110.0), vec4(0.18,0.1105,0.1105,113.0), vec4(0.02179,0.05159,0.066,116.0),
+  vec4(0.02179,0.05159,0.066,117.0), vec4(0.2215,0.3513,0.019,118.0), vec4(0.2215,0.3513,0.019,123.0), vec4(0.019,0.8912,0.829,128.0), vec4(0.019,0.8912,0.829,142.0), vec4(0.3513,0.2215,0.019,156.0),
+  vec4(0.2215,0.3513,0.019,161.0));
+const vec3 ORIGIN[43] = vec3[43](
+  vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0),
+  vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(1.36,1.5,0.36),
+  vec3(1.36,1.5,0.36), vec3(1.558,0.831,0.36), vec3(1.558,0.831,0.36), vec3(-1.52,2.5,0.38), vec3(-1.52,2.5,0.38), vec3(-0.851,2.698,0.38),
+  vec3(-0.851,2.698,0.38), vec3(-1.47,0.48,1.26), vec3(-1.47,0.48,1.26), vec3(-1.335,1.149,1.405), vec3(-1.335,1.149,1.405), vec3(-1.66,0.0,2.06),
+  vec3(0.72,0.0,1.98), vec3(0.72,0.56,1.98), vec3(0.7181,0.5702,1.986), vec3(0.7181,0.5702,1.986), vec3(1.08,0.0,1.98), vec3(1.08,0.0,1.98),
+  vec3(1.08,0.0,1.98), vec3(1.08,0.0,1.98), vec3(1.08,0.0,1.98), vec3(1.56,1.6,1.75), vec3(1.56,1.79,1.69), vec3(1.548,1.52,1.75),
+  vec3(1.548,1.52,1.75), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0), vec3(0.0,0.0,0.0),
+  vec3(0.0,0.0,0.0));
+const vec3 ACROSS[43] = vec3[43](
+  vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0),
+  vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(0.0,0.0,1.0),
+  vec3(0.0,0.0,1.0), vec3(-0.1487,-0.1597,0.9759), vec3(0.1487,0.1597,0.9759), vec3(0.0,0.0,1.0), vec3(0.0,0.0,1.0), vec3(0.1597,-0.1487,0.9759),
+  vec3(-0.1597,0.1487,0.9759), vec3(0.7317,0.0,-0.6816), vec3(0.7317,0.0,-0.6816), vec3(0.6127,0.1597,-0.7741), vec3(0.8155,-0.1597,-0.5564), vec3(0.9922,0.1247,0.0),
+  vec3(0.9553,0.0,0.2955), vec3(0.9553,0.0,0.2955), vec3(0.9185,0.1358,0.3713), vec3(0.9677,-0.1358,0.2122), vec3(1.0,0.0,0.0), vec3(0.7831,0.0,-0.6219),
+  vec3(0.626,0.0,0.7798), vec3(0.8675,0.0,-0.4974), vec3(0.9799,0.0,-0.1993), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(-0.1593,0.9872,0.0),
+  vec3(0.1593,0.9872,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0),
+  vec3(1.0,0.0,0.0));
+const vec3 UP[43] = vec3[43](
+  vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0),
+  vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,-1.0,0.0),
+  vec3(0.0,-1.0,0.0), vec3(-0.6652,-0.714,-0.2182), vec3(-0.6652,-0.714,0.2182), vec3(1.0,0.0,0.0), vec3(1.0,0.0,0.0), vec3(0.714,-0.6652,-0.2182),
+  vec3(0.714,-0.6652,0.2182), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(-0.6131,0.714,-0.338), vec3(-0.2938,0.714,-0.6355), vec3(-0.1247,0.9922,0.0),
+  vec3(0.0,1.0,0.0), vec3(-0.1545,0.8525,0.4993), vec3(-0.3047,0.8416,0.4459), vec3(-0.00029,0.8416,0.5401), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0),
+  vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(-0.9872,-0.1593,0.0),
+  vec3(-0.9872,0.1593,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0), vec3(0.0,1.0,0.0),
+  vec3(0.0,1.0,0.0));
+const float KIND[166] = float[166](
+  70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0,
+  70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 70.0, 72.0, 72.0, 101.0,
+  201.0, 201.0, 101.0, 201.0, 201.0, 101.0, 201.0, 201.0, 101.0, 201.0, 201.0, 101.0, 101.0, 201.0, 101.0, 74.0,
+  74.0, 101.0, 201.0, 201.0, 101.0, 201.0, 201.0, 101.0, 201.0, 201.0, 101.0, 201.0, 201.0, 101.0, 101.0, 201.0,
+  101.0, 74.0, 74.0, 101.0, 201.0, 201.0, 101.0, 201.0, 201.0, 101.0, 201.0, 201.0, 101.0, 201.0, 201.0, 101.0,
+  101.0, 201.0, 101.0, 74.0, 74.0, 73.0, 73.0, 273.0, 273.0, 273.0, 273.0, 273.0, 273.0, 273.0, 273.0, 273.0,
+  273.0, 273.0, 273.0, 173.0, 273.0, 173.0, 73.0, 74.0, 74.0, 72.5, 72.5, 72.5, 72.5, 72.5, 73.0, 73.0,
+  73.0, 271.0, 171.0, 375.0, 74.0, 74.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0,
+  271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0,
+  271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0, 271.0,
+  271.0, 271.0, 271.0, 271.0, 271.0, 271.0);
+const vec4 ONE[166] = vec4[166](
+  vec4(-0.6675,0.035,1.28,0.0), vec4(-0.8025,0.155,1.28,0.0), vec4(-0.9375,0.275,1.28,0.0), vec4(-1.073,0.395,1.28,0.0), vec4(-1.57,0.45,0.79,0.0), vec4(1.6,1.53,0.295,0.0),
+  vec4(1.72,1.115,1.067,0.0), vec4(1.72,1.235,0.9325,0.0), vec4(1.72,1.355,0.7975,0.0), vec4(1.72,1.475,0.6625,0.0), vec4(1.72,0.755,1.472,0.0), vec4(1.72,0.875,1.337,0.0),
+  vec4(1.72,0.995,1.202,0.0), vec4(1.72,0.395,1.877,0.0), vec4(1.72,0.515,1.742,0.0), vec4(1.72,0.635,1.607,0.0), vec4(1.72,0.035,2.283,0.0), vec4(1.72,0.155,2.147,0.0),
+  vec4(1.72,0.275,2.013,0.0), vec4(-1.965,1.817,0.32,0.0), vec4(-1.845,1.952,0.32,0.0), vec4(-1.725,2.087,0.32,0.0), vec4(-1.605,2.223,0.32,0.0), vec4(-1.55,2.6,0.32,0.0),
+  vec4(0.9175,2.865,0.7,0.0), vec4(1.052,2.745,0.7,0.0), vec4(1.188,2.625,0.7,0.0), vec4(1.323,2.505,0.7,0.0), vec4(1.555,2.45,0.7,0.0), vec4(0.25,2.58,0.14,0.0),
+  vec4(1.73,2.355,1.17,0.0), vec4(-0.054,0.0222,0.102,0.0), vec4(-0.054,0.285,0.072,0.0336), vec4(-0.051,0.504,0.006,0.048), vec4(0.054,0.0282,-0.078,0.0), vec4(0.054,0.279,-0.033,0.0336),
+  vec4(0.051,0.504,-0.006,0.048), vec4(0.0,0.549,0.0,0.0), vec4(0.162,0.63,0.048,0.0264), vec4(0.135,0.78,0.0,0.0312), vec4(0.129,0.789,0.0,0.0), vec4(-0.162,0.63,0.048,0.0264),
+  vec4(-0.135,0.78,0.0,0.0312), vec4(-0.129,0.789,0.0,0.0), vec4(0.0,0.936,0.027,0.0), vec4(0.0,0.816,0.0,0.0252), vec4(0.0,0.72,0.0,0.0), vec4(0.063,0.0,0.0,0.0),
+  vec4(-0.063,0.0,0.0,0.0), vec4(-0.054,0.0222,0.174,0.0), vec4(-0.054,0.285,0.111,0.0336), vec4(-0.051,0.498,0.012,0.048), vec4(0.054,0.0462,-0.147,0.0), vec4(0.054,0.273,-0.051,0.0336),
+  vec4(0.051,0.498,-0.012,0.048), vec4(0.0,0.549,0.0,0.0), vec4(0.162,0.63,0.048,0.0264), vec4(0.135,0.78,0.0,0.0312), vec4(0.129,0.789,0.0,0.0), vec4(-0.162,0.63,0.048,0.0264),
+  vec4(-0.135,0.78,0.0,0.0312), vec4(-0.129,0.789,0.0,0.0), vec4(0.0,0.936,0.027,0.0), vec4(0.0,0.816,0.0,0.0252), vec4(0.0,0.72,0.0,0.0), vec4(0.063,0.0,0.0,0.0),
+  vec4(-0.063,0.0,0.0,0.0), vec4(-0.081,0.0222,0.054,0.0), vec4(-0.0672,0.279,0.051,0.0336), vec4(-0.051,0.504,0.0,0.048), vec4(0.054,0.0222,0.021,0.0), vec4(0.0552,0.276,0.003,0.0336),
+  vec4(0.051,0.504,0.0,0.048), vec4(0.0,0.549,0.0,0.0), vec4(0.162,0.63,0.048,0.0264), vec4(0.135,0.78,0.0,0.0312), vec4(0.129,0.789,0.0,0.0), vec4(-0.162,0.63,0.048,0.0264),
+  vec4(-0.135,0.78,0.0,0.0312), vec4(-0.129,0.789,0.0,0.0), vec4(0.0,0.936,0.027,0.0), vec4(0.0,0.816,0.0,0.0252), vec4(0.0,0.72,0.0,0.0), vec4(0.063,0.0,0.0,0.0),
+  vec4(-0.063,0.0,0.0,0.0), vec4(0.0,1.12,0.165,0.0), vec4(0.0,1.12,-0.165,0.0), vec4(0.0,0.18,-0.165,0.012), vec4(0.0,0.36,-0.165,0.012), vec4(0.0,0.54,-0.165,0.012),
+  vec4(0.0,0.72,-0.165,0.012), vec4(0.0,0.9,-0.165,0.012), vec4(0.0,1.08,-0.165,0.012), vec4(0.0,1.26,-0.165,0.012), vec4(0.0,1.44,-0.165,0.012), vec4(0.0,1.62,-0.165,0.012),
+  vec4(0.0,1.8,-0.165,0.012), vec4(0.0,1.98,-0.165,0.012), vec4(0.0,2.16,-0.165,0.012), vec4(0.0,0.3,0.0,0.0), vec4(0.0,0.03,0.0,0.022), vec4(0.0,0.012,0.0,0.0),
+  vec4(0.0,0.0,0.0,0.0), vec4(0.0825,0.012,0.0,0.0), vec4(-0.0825,0.012,0.0,0.0), vec4(0.0,0.0225,0.0,0.0), vec4(-0.01151,0.0675,0.0,0.0), vec4(-0.00653,0.1125,0.0,0.0),
+  vec4(0.0078,0.1575,0.0,0.0), vec4(0.01096,0.2025,0.0,0.0), vec4(0.0,0.0,0.0,0.0), vec4(0.22,0.265,0.0,0.0), vec4(0.22,-0.265,0.0,0.0), vec4(0.0,0.0,0.0,0.01),
+  vec4(-0.018,0.0,0.0,0.0), vec4(-0.19,0.0,0.0,0.1105), vec4(0.05,0.012,0.0,0.0), vec4(-0.05,0.012,0.0,0.0), vec4(-0.6675,0.435,1.538,0.019), vec4(-0.6675,0.12,1.538,0.0085),
+  vec4(-0.8025,0.24,1.538,0.0085), vec4(-0.9375,0.36,1.538,0.0085), vec4(-1.073,0.48,1.538,0.0085), vec4(-0.6675,0.435,1.022,0.019), vec4(-0.6675,0.12,1.022,0.0085), vec4(-0.8025,0.24,1.022,0.0085),
+  vec4(-0.9375,0.36,1.022,0.0085), vec4(-1.073,0.48,1.022,0.0085), vec4(1.948,0.435,2.283,0.019), vec4(1.948,0.12,2.283,0.0085), vec4(1.948,0.24,2.147,0.0085), vec4(1.948,0.36,2.013,0.0085),
+  vec4(1.948,0.48,1.877,0.0085), vec4(1.948,0.6,1.742,0.0085), vec4(1.948,0.72,1.607,0.0085), vec4(1.948,0.84,1.472,0.0085), vec4(1.948,0.96,1.337,0.0085), vec4(1.948,1.08,1.202,0.0085),
+  vec4(1.948,1.2,1.067,0.0085), vec4(1.948,1.32,0.9325,0.0085), vec4(1.948,1.44,0.7975,0.0085), vec4(1.948,1.56,0.6625,0.0085), vec4(1.492,0.435,2.283,0.019), vec4(1.492,0.12,2.283,0.0085),
+  vec4(1.492,0.24,2.147,0.0085), vec4(1.492,0.36,2.013,0.0085), vec4(1.492,0.48,1.877,0.0085), vec4(1.492,0.6,1.742,0.0085), vec4(1.492,0.72,1.607,0.0085), vec4(1.492,0.84,1.472,0.0085),
+  vec4(1.492,0.96,1.337,0.0085), vec4(1.492,1.08,1.202,0.0085), vec4(1.492,1.2,1.067,0.0085), vec4(1.492,1.32,0.9325,0.0085), vec4(1.492,1.44,0.7975,0.0085), vec4(1.492,1.56,0.6625,0.0085),
+  vec4(-1.565,1.817,0.092,0.019), vec4(-1.88,1.817,0.092,0.0085), vec4(-1.76,1.952,0.092,0.0085), vec4(-1.64,2.087,0.092,0.0085), vec4(-1.52,2.223,0.092,0.0085), vec4(0.9175,2.465,0.472,0.019),
+  vec4(0.9175,2.78,0.472,0.0085), vec4(1.052,2.66,0.472,0.0085), vec4(1.188,2.54,0.472,0.0085), vec4(1.323,2.42,0.472,0.0085));
+const vec4 TWO[166] = vec4[166](
+  vec4(0.0675,0.085,0.28,0.0), vec4(0.0675,0.085,0.28,0.0), vec4(0.0675,0.085,0.28,0.0), vec4(0.0675,0.085,0.28,0.0), vec4(0.43,0.03,0.79,0.0), vec4(0.4,0.03,0.3,0.0),
+  vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0),
+  vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0), vec4(0.25,0.085,0.0675,0.0),
+  vec4(0.25,0.085,0.0675,0.0), vec4(0.085,0.0675,0.25,0.0), vec4(0.085,0.0675,0.25,0.0), vec4(0.085,0.0675,0.25,0.0), vec4(0.085,0.0675,0.25,0.0), vec4(0.03,0.31,0.25,0.0),
+  vec4(0.0675,0.085,0.25,0.0), vec4(0.0675,0.085,0.25,0.0), vec4(0.0675,0.085,0.25,0.0), vec4(0.0675,0.085,0.25,0.0), vec4(0.165,0.03,0.25,0.0), vec4(0.5,0.32,0.12,0.0),
+  vec4(0.27,0.307,0.12,0.0), vec4(0.03,0.0222,0.069,0.0), vec4(-0.054,0.045,0.069,0.0216), vec4(-0.054,0.285,0.072,0.0336), vec4(0.03,0.0222,0.069,0.0), vec4(0.054,0.051,-0.111,0.0216),
+  vec4(0.054,0.279,-0.033,0.0336), vec4(0.09,0.075,0.069,0.0), vec4(0.072,0.648,0.18,0.018), vec4(0.162,0.633,0.048,0.024), vec4(0.0372,0.0372,0.0372,0.0), vec4(-0.072,0.648,0.18,0.018),
+  vec4(-0.162,0.633,0.048,0.024), vec4(0.0372,0.0372,0.0372,0.0), vec4(0.0552,0.075,0.063,0.0), vec4(0.0,0.87,0.006,0.0252), vec4(0.111,0.117,0.069,0.0), vec4(0.063,0.0072,0.081,0.0),
+  vec4(0.063,0.0072,0.081,0.0), vec4(0.03,0.0222,0.069,0.0), vec4(-0.054,0.045,0.141,0.0216), vec4(-0.054,0.285,0.111,0.0336), vec4(0.03,0.0222,0.069,0.0), vec4(0.054,0.069,-0.18,0.0216),
+  vec4(0.054,0.273,-0.051,0.0336), vec4(0.09,0.075,0.069,0.0), vec4(0.072,0.648,0.18,0.018), vec4(0.162,0.633,0.048,0.024), vec4(0.0372,0.0372,0.0372,0.0), vec4(-0.072,0.648,0.18,0.018),
+  vec4(-0.162,0.633,0.048,0.024), vec4(0.0372,0.0372,0.0372,0.0), vec4(0.0552,0.075,0.063,0.0), vec4(0.0,0.87,0.006,0.0252), vec4(0.111,0.117,0.069,0.0), vec4(0.063,0.0072,0.081,0.0),
+  vec4(0.063,0.0072,0.081,0.0), vec4(0.03,0.0222,0.069,0.0), vec4(-0.081,0.045,0.021,0.0216), vec4(-0.0672,0.279,0.051,0.0336), vec4(0.03,0.0222,0.069,0.0), vec4(0.054,0.045,-0.012,0.0216),
+  vec4(0.0552,0.276,0.003,0.0336), vec4(0.09,0.075,0.069,0.0), vec4(0.072,0.648,0.18,0.018), vec4(0.162,0.633,0.048,0.024), vec4(0.0372,0.0372,0.0372,0.0), vec4(-0.072,0.648,0.18,0.018),
+  vec4(-0.162,0.633,0.048,0.024), vec4(0.0372,0.0372,0.0372,0.0), vec4(0.0552,0.075,0.063,0.0), vec4(0.0,0.87,0.006,0.0252), vec4(0.111,0.117,0.069,0.0), vec4(0.063,0.0072,0.081,0.0),
+  vec4(0.063,0.0072,0.081,0.0), vec4(0.022,1.12,0.014,0.0), vec4(0.022,1.12,0.014,0.0), vec4(0.0,0.18,0.165,0.012), vec4(0.0,0.36,0.165,0.012), vec4(0.0,0.54,0.165,0.012),
+  vec4(0.0,0.72,0.165,0.012), vec4(0.0,0.9,0.165,0.012), vec4(0.0,1.08,0.165,0.012), vec4(0.0,1.26,0.165,0.012), vec4(0.0,1.44,0.165,0.012), vec4(0.0,1.62,0.165,0.012),
+  vec4(0.0,1.8,0.165,0.012), vec4(0.0,1.98,0.165,0.012), vec4(0.0,2.16,0.165,0.012), vec4(0.042,0.042,0.042,0.0), vec4(0.0,0.52,0.0,0.022), vec4(0.12,0.03,0.12,0.0),
+  vec4(0.2,0.012,0.145,0.0), vec4(0.0825,0.014,0.109,0.0), vec4(0.0825,0.014,0.109,0.0), vec4(0.085,0.0205,0.115,0.0), vec4(0.085,0.0205,0.115,0.0), vec4(0.085,0.0205,0.115,0.0),
+  vec4(0.085,0.0205,0.115,0.0), vec4(0.085,0.0205,0.115,0.0), vec4(0.016,0.3,0.2,0.0), vec4(0.22,0.014,0.17,0.0), vec4(0.22,0.014,0.17,0.0), vec4(-0.25,0.0,0.0,0.01),
+  vec4(0.014,0.055,0.055,0.0), vec4(-0.3,0.0,0.0,0.05), vec4(0.05,0.014,0.066,0.0), vec4(0.05,0.014,0.066,0.0), vec4(-1.073,0.795,1.538,0.019), vec4(-0.6675,0.43,1.538,0.0085),
+  vec4(-0.8025,0.55,1.538,0.0085), vec4(-0.9375,0.67,1.538,0.0085), vec4(-1.073,0.79,1.538,0.0085), vec4(-1.073,0.795,1.022,0.019), vec4(-0.6675,0.43,1.022,0.0085), vec4(-0.8025,0.55,1.022,0.0085),
+  vec4(-0.9375,0.67,1.022,0.0085), vec4(-1.073,0.79,1.022,0.0085), vec4(1.948,1.875,0.6625,0.019), vec4(1.948,0.43,2.283,0.0085), vec4(1.948,0.55,2.147,0.0085), vec4(1.948,0.67,2.013,0.0085),
+  vec4(1.948,0.79,1.877,0.0085), vec4(1.948,0.91,1.742,0.0085), vec4(1.948,1.03,1.607,0.0085), vec4(1.948,1.15,1.472,0.0085), vec4(1.948,1.27,1.337,0.0085), vec4(1.948,1.39,1.202,0.0085),
+  vec4(1.948,1.51,1.067,0.0085), vec4(1.948,1.63,0.9325,0.0085), vec4(1.948,1.75,0.7975,0.0085), vec4(1.948,1.87,0.6625,0.0085), vec4(1.492,1.875,0.6625,0.019), vec4(1.492,0.43,2.283,0.0085),
+  vec4(1.492,0.55,2.147,0.0085), vec4(1.492,0.67,2.013,0.0085), vec4(1.492,0.79,1.877,0.0085), vec4(1.492,0.91,1.742,0.0085), vec4(1.492,1.03,1.607,0.0085), vec4(1.492,1.15,1.472,0.0085),
+  vec4(1.492,1.27,1.337,0.0085), vec4(1.492,1.39,1.202,0.0085), vec4(1.492,1.51,1.067,0.0085), vec4(1.492,1.63,0.9325,0.0085), vec4(1.492,1.75,0.7975,0.0085), vec4(1.492,1.87,0.6625,0.0085),
+  vec4(-1.205,2.223,0.092,0.019), vec4(-1.57,1.817,0.092,0.0085), vec4(-1.45,1.952,0.092,0.0085), vec4(-1.33,2.087,0.092,0.0085), vec4(-1.21,2.223,0.092,0.0085), vec4(1.323,2.105,0.472,0.019),
+  vec4(0.9175,2.47,0.472,0.0085), vec4(1.052,2.35,0.472,0.0085), vec4(1.188,2.23,0.472,0.0085), vec4(1.323,2.11,0.472,0.0085));
+int gGroup = 0;                       // what the last thing belonged to
+bool gRails = false;                  // the shadow sheet gets the balustrades too
 bool gFront = false;                  // only what can stand in front of the picture: the first flight
 
-// The figure on a landing throws its shadow on it. -1 for none, the other things only have shadows on the walls
-int over(int k){ return k == 4 ? 10 : (k == 6 ? 11 : (k == 7 ? 12 : -1)); }
-vec3 upOf(int k){ return k == 2 || k == 6 || k == 11 ? vec3(1,0,0) : (k == 3 || k == 7 || k == 8 || k == 12 ? vec3(0,-1,0) : (k == 9 || k == 16 ? vec3(-1,0,0) : vec3(0,1,0))); }
+vec3 upOf(int k){ return k == 2 || k == 11 ? vec3(1,0,0) : (k == 3 || k == 8 || k == 12 ? vec3(0,-1,0) : (k == 9 || k == 16 ? vec3(-1,0,0) : vec3(0,1,0))); }
 
 // A place on a flight: along it, up, and across it. n: how many steps, and wide: half its width
 vec3 onFlight(vec3 p, int k, out float n, out float wide){
@@ -157,98 +266,18 @@ vec3 onFlight(vec3 p, int k, out float n, out float wide){
   return vec3(p.x - 0.85, 2.90 - p.y, p.z - 0.70);
 }
 
-// As thick everywhere, so there are steps on its underside too
-vec2 flight(vec3 q, float n, float wide, bool open){
-  float i = clamp(floor((q.x*RUN + q.y*RISE)/(RUN*RUN + RISE*RISE)), 0.0, n - 1.0), d = 1e3;
-  float more = q.x*RUN + q.y*RISE - (i + 0.5)*(RUN*RUN + RISE*RISE) > 0.0 ? 1.0 : -1.0;              // the nearest step, and the one next to it
-  for (int k = 0; k < 2; k++){
-    float j = clamp(i + float(k)*more, 0.0, n - 1.0);
-    d = min(d, sdBox(q - vec3((j + 0.5)*RUN, (j + 1.0)*RISE - 0.085, 0.0), vec3(0.5*RUN + 0.004, 0.085, wide)));
-  }
-  vec2 r = vec2(d, 70.0); if (!gRails) return r;
-  float z = (open ? -q.z : abs(q.z)) - wide + 0.022; i = clamp(floor(q.x/RUN), 0.0, n - 1.0);
-  add(r, max(length(vec2(q.x - (i + 0.5)*RUN, z)) - 0.0085, abs(q.y - (i + 1.0)*RISE - 0.15) - 0.16), 71.0);
-  float l = length(vec2(RUN, RISE)); vec2 way = vec2(RUN, RISE)/l, o = q.xy - vec2(0.5*RUN, RISE + 0.315);
-  add(r, length(vec3(o - way*clamp(dot(o, way), 0.0, (n - 1.0)*l), z)) - 0.019, 71.0);
-  return r;
-}
-
-// A wooden lay figure that reads. Its feet are at 0, it looks along z, and with a stride it walks
-vec2 figure(vec3 q, float stride){
-  float way = sdCaps(q, vec3(0.0,0.35,0.08), vec3(0.0,1.35,0.08), 0.46); if (way > 0.20 && !gRails) return vec2(way, 1.0);
-  float side = q.x < 0.0 ? -1.0 : 1.0; vec3 a = vec3(abs(q.x), q.yz), l = a;
-  l.z -= side*stride*max(0.88 - q.y, 0.0); l.y -= stride*0.30*max(-side, 0.0)*step(q.y, 0.7)*max(0.6 - q.y, 0.0);
-  float b = 0.775 - q.y, g = q.y - 0.93;                          // at least as far away as what isn't worked out
-  if (q.y > 0.68){
-    b = sdEll(q - vec3(0.0, 1.560, 0.035), vec3(0.092, 0.125, 0.105));
-    b = min(b, sdCaps(q, vec3(0,1.36,0), vec3(0,1.45,0.01), 0.042));
-    float t = sdEll(q - vec3(0.0, 1.20, 0.0), vec3(0.185, 0.195, 0.115));
-    b = min(b, smin(t, sdEll(q - vec3(0.0, 0.915, 0.0), vec3(0.150, 0.125, 0.115)), 0.05));
-    b = min(b, length(a - vec3(0.215, 1.315, 0.0)) - 0.062);
-    b = min(b, sdCone(a, vec3(0.225,1.30,0.0), vec3(0.270,1.055,0.08), 0.052, 0.038));
-    b = min(b, length(a - vec3(0.270, 1.05, 0.08)) - 0.046);
-    b = min(b, sdCone(a, vec3(0.270,1.05,0.08), vec3(0.120,1.08,0.300), 0.040, 0.030));
-  }
-  if (q.y < 1.05){
-    g = sdCone(l, vec3(0.085,0.84,0.0), vec3(0.092,0.47,-0.01), 0.078, 0.052);
-    g = min(g, length(l - vec3(0.092, 0.465, -0.01)) - 0.056);
-    g = min(g, sdCone(l, vec3(0.092,0.46,-0.01), vec3(0.096,0.08,-0.01), 0.053, 0.034));
-    g = min(g, sdEll(l - vec3(0.100, 0.035, 0.045), vec3(0.048, 0.036, 0.115)));
-  }
-  vec2 r = vec2(min(b, g*(1.0 - 0.35*stride)), 1.0);
-  if (q.y < 0.68) return r;
-  // an open book in its hands
-  vec3 k = vec3(a.x, a.y - 1.115, a.z - 0.330); k.yz = rot(0.75)*k.yz; k.xy = rot(-0.22)*k.xy;
-  add(r, sdBox(k - vec3(0.105, 0.0, 0.0), vec3(0.105, 0.012, 0.135)), 74.0);
-  return r;
-}
-
-float openBook(vec3 q, float s){ q.x = abs(q.x); q.xy = rot(-0.16)*q.xy; return sdBox(q - vec3(0.5*s, 0.012, 0.0), vec3(0.5*s, 0.014, 0.66*s)); }
-
-// The box around a group. A flight is a slanted slab in its own box
-float groupAway(vec3 p, int i){
-  if (i >= FLIGHTS) return sdBox(p - GC[i - FLIGHTS], GH[i - FLIGHTS]);
-  float n, wide, more = gRails ? 0.35 : 0.0; vec3 q = onFlight(p, i, n, wide);
-  vec3 lo = vec3(-0.005, RISE - 0.175, -wide), hi = vec3(n*RUN + 0.005, n*RISE + 0.005 + more, wide);
-  return max(sdBox(q - 0.5*(lo + hi), 0.5*(hi - lo)), abs((q.y*RUN - q.x*RISE)/0.18062 + 0.0185 - 0.5*more) - 0.112 - 0.5*more);
-}
-
+// As a distance, for the shadows. What you see of it is worked out in marchGallery()
 vec2 mapGallery(vec3 p){
-  int k = gOnly; vec2 r = vec2(1e3, 70.0);
-  if (k < 0){
-    float best = 1e3, rest = 1e3; k = 0;
-    for (int i = 0; i < GROUPS; i++){ float d = groupAway(p, i); if (d < best){ rest = best; best = d; k = i; } else rest = min(rest, d); }
-    gGroup = k; if (best > 0.25) return vec2(best, 70.0);
-    r.x = max(rest, 0.0) + 0.02;                                             // nothing comes closer to the side of its box than that
-  }
-  gGroup = k;
-  if (k < FLIGHTS){ float n, wide; vec3 q = onFlight(p, k, n, wide); add(r, flight(q, n, wide, k == 2).x, 70.0); }
-  else if (k < BOXES) add(r, sdBox(p - GC[k - FLIGHTS], GH[k - FLIGHTS]), k < 8 ? 70.0 : 72.0);
-  else if (k < READERS){
-    vec3 q; if (k == 10){ q = p - vec3(-1.47, 0.48, 1.26); q.xz = rot(0.75)*q.xz; }
-    else q = k == 11 ? vec3(p.z - 0.32, p.x + 1.52, p.y - 2.50) : vec3(p.z - 0.70, 2.54 - p.y, p.x - 1.19);
-    vec2 f = figure(q/0.60, k == 10 ? 0.0 : 0.32); add(r, f.x*0.60, f.y);
-  } else if (k == 13){
-    vec3 q = p - vec3(-1.66, 0.0, 2.06); q.xy = rot(-0.125)*q.xy; q.z = abs(q.z);           // a ladder
-    float y = q.y - 0.18*clamp(floor(q.y/0.18 + 0.5), 1.0, 12.0);
-    add(r, min(sdBox(vec3(q.x, q.y - 1.12, q.z - 0.165), vec3(0.022, 1.12, 0.014)), max(length(vec2(q.x, y)) - 0.012, q.z - 0.165)), 73.0);
-  } else if (k == 14){
-    vec3 q = p - vec3(0.72, 0.0, 1.98); q.xz = rot(-0.30)*q.xz;                // a lectern
-    float s = min(sdCyl(q.xz, q.y - 0.26, 0.022, 0.26), sdCyl(q.xz, q.y - 0.020, 0.115, 0.020));
-    s = min(s, length(q - vec3(0.0, 0.30, 0.0)) - 0.042);
-    vec3 b = q - vec3(0.0, 0.56, 0.0); b.yz = rot(-0.55)*b.yz;
-    add(r, min(s, sdBox(b, vec3(0.20, 0.012, 0.145))), 73.0); add(r, openBook(b - vec3(0.0, 0.012, 0.0), 0.165), 74.0);
-  } else if (k == 15){
-    vec3 h = p - vec3(1.08, 0.0, 1.98); float y = clamp(floor(h.y/0.045), 0.0, 4.0); h.xz = rot(0.9*sin(y*2.3))*h.xz; h.x -= 0.012*sin(y*5.0);
-    add(r, sdBox(vec3(h.x, h.y - (y + 0.5)*0.045, h.z), vec3(0.085, 0.0205, 0.115))*0.9, 72.5);
-  } else {
-    vec3 q = p - vec3(1.56, 2.08, 1.55);                                       // a desk and a lamp
-    add(r, min(sdBox(q, vec3(0.016, 0.30, 0.20)), sdBox(vec3(q.x - 0.22, abs(q.y) - 0.265, q.z), vec3(0.22, 0.014, 0.17))), 73.0);
-    add(r, openBook(vec3(q.y + 0.08, -q.x - 0.012, q.z), 0.10), 74.0);
-    vec2 s = vec2(length(q.yz - vec2(0.19, -0.06)), -q.x);
-    add(r, min(max(s.x - 0.010, abs(s.y - 0.13) - 0.13), max(s.x - 0.055, abs(s.y - 0.02) - 0.012)), 71.0);
-    add(r, max(abs(s.x - 0.105 + (s.y - 0.20)*0.55)*0.87 - 0.006, abs(s.y - 0.245) - 0.055), 75.0);
-    add(r, length(s - vec2(0.0, 0.245)) - 0.030, 26.0);
+  vec2 r = vec2(1e3, 70.0); int parts = gRails ? PARTS : SEEN;
+  for (int i = 0; i < parts; i++){
+    float d = sdBox(p - MID[i].xyz, HALF[i].xyz); if (d >= r.x) continue;
+    if (d > 0.12){ r = vec2(d, 70.0); continue; }
+    vec3 x = ACROSS[i], y = UP[i], q = p - ORIGIN[i]; q = vec3(dot(q, x), dot(q, y), dot(q, cross(x, y)));
+    int to = i + 1 < PARTS ? int(HALF[i + 1].w) : KIND.length();
+    for (int j = int(HALF[i].w); j < to; j++){
+      vec4 a = ONE[j], b = TWO[j]; float k = KIND[j];
+      add(r, k < 100.0 ? sdBox(q - a.xyz, b.xyz) : (k < 200.0 ? sdEll(q - a.xyz, b.xyz) : sdCone(q, a.xyz, b.xyz, a.w, b.w)), mod(k, 100.0));
+    }
   }
   return r;
 }
@@ -597,7 +626,6 @@ vec2 mapJourney(vec3 p){              // two hands that hold a pair of glasses, 
 
 vec2 map(vec3 P){
   vec3 p = vec3(P.x, P.y - Y0, -P.z);
-  if (gRoom == LIBRARY) return mapGallery(p);
   if (gRoom == GYM) return mapGym(p);
   if (gRoom == WORKSHOP) return mapWorkshop(p);
   if (gRoom == WORK) return mapWork(p);
@@ -605,21 +633,23 @@ vec2 map(vec3 P){
   return mapJourney(p);
 }
 
-// Boxes around the furniture, six for every room. The library has its own, see GC
+// Boxes around the furniture, six for every room
 const vec3 BC[ROOMS*6] = vec3[ROOMS*6](
-  vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
+  vec3(-1.3,1.088,1.119), vec3(1.6,0.922,1.173), vec3(-1.28,2.33,0.32), vec3(0.735,2.518,0.485), vec3(1.605,1.981,1.5), vec3(0.8547,0.3267,1.98),
   vec3(-0.78,0.57,1.49), vec3(1.35,1.08,1.72), vec3(-1.78,0.65,1.26), vec3(0.70,0.26,0.32), vec3(-0.12,2.37,1.90), vec3(-0.33,0.25,1.88),
   vec3(-1.20,1.00,1.22), vec3(1.38,0.66,1.02), vec3(1.88,1.95,1.00), vec3(0.10,2.62,1.05), vec3(1.735,1.87,0.07), vec3(0.0,9.0,0.0),
   vec3(-1.28,0.68,1.28), vec3(1.27,0.60,1.18), vec3(-0.66,2.30,1.05), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
   vec3(-1.32,1.33,1.05), vec3(1.32,1.33,1.05), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.78,0.50,1.98), vec3(-1.62,2.215,0.55),
   vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,0.06,2.12), vec3(-0.99,0.93,1.89), vec3(0.99,0.86,1.68));
 const vec3 BH[ROOMS*6] = vec3[ROOMS*6](
-  vec3(0.01), vec3(0.01), vec3(0.01), vec3(0.01), vec3(0.01), vec3(0.01),
+  vec3(0.7,1.138,1.119), vec3(0.4,0.972,1.177), vec3(0.7705,0.58,0.25), vec3(0.985,0.432,0.465), vec3(0.395,0.681,0.45), vec3(0.3641,0.3448,0.1832),
   vec3(0.60,0.59,0.61), vec3(0.65,1.09,0.45), vec3(0.26,0.69,0.62), vec3(0.42,0.33,0.24), vec3(0.48,0.57,0.08), vec3(0.42,0.27,0.42),
   vec3(0.46,1.06,0.46), vec3(0.50,0.74,0.97), vec3(0.18,0.44,0.44), vec3(0.36,0.38,0.36), vec3(0.20,0.78,0.10), vec3(0.01),
   vec3(0.56,0.70,0.50), vec3(0.56,0.62,0.56), vec3(0.54,0.44,0.20), vec3(0.01), vec3(0.01), vec3(0.01),
   vec3(0.72,0.60,0.30), vec3(0.72,0.60,0.30), vec3(0.54,0.46,1.04), vec3(0.54,0.46,1.06), vec3(0.42,0.52,0.42), vec3(0.40,0.27,0.60),
   vec3(0.68,0.34,0.62), vec3(0.78,0.44,0.40), vec3(0.78,0.44,0.40), vec3(0.20,0.07,0.14), vec3(1.03,1.26,0.86), vec3(1.03,0.90,0.65));
+
+vec2 mapAll(vec3 P){ return gRoom == LIBRARY ? mapGallery(vec3(P.x, P.y - Y0, -P.z)) : map(P); }   // map() leaves the library out, see marchGallery()
 
 // The stretch of a ray worth walking along, or nothing
 bool span(vec3 ro, vec3 rd, inout float t0, inout float t1){
@@ -686,49 +716,56 @@ float lineAt(float d, float g, float w){ return bar(d/max(g, 1e-7), w*0.5*uPxr);
 
 // ---------------------------------------------------------------- rays
 
-// Where a ray goes in and out of a group of the library. o, d: as in map(), and inv: 1/d
+// Where a ray meets these shapes takes no walking along it. The nearest so far: how far, which way it faces and what it is, and
+// the closest the ray came to what it missed: how far off for its distance, and where that was
+float gReadT, gMiss, gMissT, gKind; vec3 gReadN;
 vec3 over1(vec3 d){ return 1.0/(d + vec3(lessThan(abs(d), vec3(1e-6)))*1e-5); }
-vec2 inBox(vec3 o, vec3 inv, vec3 c, vec3 h){ vec3 m = (c - o)*inv, k = abs(inv)*h; return vec2(max(max(m.x - k.x, m.y - k.y), m.z - k.z), min(min(m.x + k.x, m.y + k.y), m.z + k.z)); }
-vec2 through(vec3 o, vec3 d, vec3 inv, int i, float more){
-  if (i >= FLIGHTS) return inBox(o, inv, GC[i - FLIGHTS], GH[i - FLIGHTS] + 0.006 + more);
-  float n, wide, high = gRails ? 0.35 : 0.0; vec3 q = onFlight(o, i, n, wide), e = onFlight(o + d, i, n, wide) - q;
-  vec3 lo = vec3(-0.01, RISE - 0.18, -wide - 0.006) - more, hi = vec3(n*RUN + 0.01, n*RISE + 0.01 + high, wide + 0.006) + more;
-  vec2 way = inBox(q, over1(e), 0.5*(lo + hi), 0.5*(hi - lo));
-  float s = e.y*RUN - e.x*RISE, m = -(q.y*RUN - q.x*RISE + 0.18062*(0.0185 - 0.5*high)); s = 1.0/(abs(s) < 1e-6 ? 1e-6 : s); m *= s; s = abs(s)*0.18062*(0.114 + 0.5*high + more);
-  return vec2(max(way.x, m - s), min(way.y, m + s));
-}
 
 float marchGallery(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
-  edge = 1e9; vec3 o = vec3(ro.x, ro.y - Y0, -ro.z), d3 = vec3(rd.xy, -rd.z), inv = over1(d3);
-  float k = W/D*gPx, found = -1.0, near = 1e9, t = 0.0, end = -1.0, prev, low = 1e9, at = 0.0;      // near: how far away the nearest outline is
-  int j = -1, hit = -1, many = gFront ? 1 : GROUPS;
-  for (int i = 0; i < 110; i++){
-    if (t > end){                                                // on to the next group
-      if (low < edge){ edge = low; near = at; } low = prev = 1e9;
-      while (t >= end && ++j < many){ vec2 way = through(o, d3, inv, j, 0.0); t = max(t0, way.x); end = min(t1, way.y); }
-      if (j >= many) break; gOnly = j;
+  vec3 O = vec3(ro.x, ro.y - Y0, -ro.z), D3 = vec3(rd.xy, -rd.z), inv = over1(D3), N = vec3(0.0); float px = W/D*gPx, wide = 3.0*px*D, kind = 70.0;
+  float best = t1, low = 1e9, near = 0.0; int hit = -1;
+  for (int i = gFront ? 0 : SEEN - 1; i >= 0; i--){              // from the front to the back, more or less
+    vec3 m = (MID[i].xyz - O)*inv, k = abs(inv)*(HALF[i].xyz + wide), lo = m - k, hi = m + k;
+    if (max(max(lo.x, lo.y), max(lo.z, t0)) > min(min(hi.x, hi.y), min(hi.z, best))) continue;
+    vec3 x = ACROSS[i], y = UP[i], z = cross(x, y), o = O - ORIGIN[i], d = vec3(dot(D3, x), dot(D3, y), dot(D3, z)), n = vec3(0.0); o = vec3(dot(o, x), dot(o, y), dot(o, z));
+    vec3 v1 = over1(d); float dd = dot(d, d); bool is = false; int to = int(HALF[i + 1].w);
+    for (int j = int(HALF[i].w); j < to; j++){
+      vec4 a = ONE[j], b = TWO[j]; float what = KIND[j], t = 1e9, e = 1e9; vec3 f = vec3(0.0);           // e: by how much it is missed
+      if (what < 100.0){
+        m = (a.xyz - o)*v1; k = abs(v1); lo = m - k*b.xyz; hi = m + k*b.xyz; t = max(max(lo.x, lo.y), lo.z); float leave = min(min(hi.x, hi.y), hi.z);
+        f = vec3(equal(lo, vec3(t))); if (t > leave) e = (t - leave)/length(vec2(dot(k, f), dot(k, vec3(equal(hi, vec3(leave)))))); else { e = -1.0; f *= -sign(d); }
+      } else if (what < 200.0){
+        vec3 p = (o - a.xyz)/b.xyz, q = d/b.xyz; float qq = dot(q, q); t = -dot(p, q)/qq; m = p + q*t; float mm = dot(m, m);
+        if (mm >= 1.0) e = (sqrt(mm) - 1.0)*min(b.x, b.y); else { e = -1.0; t -= sqrt((1.0 - mm)/qq); f = (p + q*t)/b.xyz; }
+      } else {
+        vec3 v = b.xyz - a.xyz, w = o - a.xyz; float vv = dot(v, v), vd = dot(v, d), vw = dot(v, w), dw = dot(d, w), det = max(vv*dd - vd*vd, 1e-9);
+        float h = clamp((vw*dd - vd*dw)/det, 0.0, 1.0), r = mix(a.w, b.w, h); t = (vd*h - dw)/dd; m = w + d*t - v*h; e = length(m) - r;
+        if (e < 0.0){
+          bool mid = h > 0.0 && h < 1.0; t -= sqrt((r*r - dot(m, m))*(mid ? vv/det : 1.0/dd));
+          float on = (vw + vd*t)/vv; h = clamp(on, 0.0, 1.0);
+          if (what > 300.0 && (!mid || on != h)){                // a lampshade has no round ends
+            t = (h*vv - vw)/vd; m = w + d*t - v*h; if (dot(m, m) > (h > 0.5 ? b.w*b.w : a.w*a.w)) e = 1e9; f = v*(h > 0.5 ? 1.0 : -1.0);
+          } else if (mid && on != h){
+            m = w - v*h; float q = dot(m, d)/dd; r = mix(a.w, b.w, h); t = -q - sqrt(max(q*q - (dot(m, m) - r*r)/dd, 0.0));
+          }
+          if (what < 300.0 || (mid && on == h)) f = w + d*t - v*h;
+        }
+      }
+      if (t <= 0.0 || t >= best) continue;
+      if (e >= 0.0){ if (e < low*t){ low = e/t; near = t; } }
+      else { best = t; n = f; is = true; kind = mod(what, 100.0); hit = i; }
     }
-    float d = mapGallery(o + d3*t).x, ratio = d/(k*t);
-    if (d < 0.0006*t || ratio < 0.12){ found = t1 = t; hit = j; low = 1e9; end = -1.0; continue; }
-    if (d > prev){ if (low < edge){ edge = low; near = at; } low = 1e9; } else if (ratio < low){ low = ratio; at = t; }
-    prev = d; t += d/L*0.96;
+    if (is) N = x*n.x + y*n.y + z*n.z;
   }
-  if (found > 0.0 && near > found) edge = 1e9;
-  gOnly = hit; return found;
+  edge = near < best - 0.03 ? low/px : 1e9; gGroup = hit < 0 ? 0 : int(MID[hit].w); gKind = kind;
+  if (hit < 0) return -1.0; gReadN = normalize(vec3(N.xy, -N.z)); return best;
 }
 
-// A thing only gets the shadow of who stands on it. The walls get all of them
-float shadowGallery(vec3 p, vec3 l, float maxd){
-  float s = 1.0; int keep = gOnly, from = 0, to = GROUPS; if (keep >= 0){ from = over(keep); to = from + 1; if (from < 0) return 1.0; }
-  vec3 o = vec3(p.x, p.y - Y0, -p.z), d3 = vec3(l.xy, -l.z), inv = over1(d3);
-  for (int j = from; j < to; j++){
-    vec2 way = through(o, d3, inv, j, 0.05); float t = max(0.03, way.x), end = min(maxd, way.y); if (end <= t || s < 0.01) continue; gOnly = j;
-    for (int i = 0; i < 26; i++){
-      float d = mapGallery(o + d3*t).x; s = min(s, 9.0*d/t); t += clamp(d, 0.02, 0.35);
-      if (s < 0.01 || t > end) break;
-    }
-  }
-  gOnly = keep; return clamp(s, 0.0, 1.0);
+// The shadow of a reader on the landing, about as thick as the reader. All other shadows are on the sheet
+float shadowGallery(vec3 P, vec3 l){
+  if (gGroup != 4 && gGroup != 2) return 1.0;
+  vec3 p = vec3(P.x, P.y - Y0, -P.z) - (gGroup == 4 ? vec3(-1.47, 0.48, 1.26) : vec3(-1.52, 2.50, 0.38)), v = gGroup == 4 ? vec3(0.0, 0.80, 0.0) : vec3(0.80, 0.0, 0.0); l.z = -l.z;
+  float vl = dot(v, l), h = clamp((dot(v, p) - vl*dot(l, p))/(0.64 - vl*vl), 0.0, 1.0), t = max(vl*h - dot(l, p), 0.02); return clamp(5.0*(length(p + l*t - v*h) - 0.09)/t, 0.15, 1.0);
 }
 
 float march(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
@@ -751,10 +788,20 @@ float march(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
 }
 
 float shadow(vec3 p, vec3 l, float maxd){
-  if (gRoom == LIBRARY) return shadowGallery(p, l, maxd);
   float t = 0.03, s = 1.0;
   for (int i = 0; i < 26; i++){
     float d = map(p + l*t).x;
+    s = min(s, 9.0*d/t);
+    t += clamp(d, 0.02, 0.35);
+    if (s < 0.01 || t > maxd) break;
+  }
+  return clamp(s, 0.0, 1.0);
+}
+
+float shadowAll(vec3 p, vec3 l, float maxd){    // for the sheet
+  float t = 0.03, s = 1.0;
+  for (int i = 0; i < (gRoom == LIBRARY ? 64 : 26); i++){
+    float d = mapAll(p + l*t).x;
     s = min(s, 9.0*d/t);
     t += clamp(d, 0.02, 0.35);
     if (s < 0.01 || t > maxd) break;
@@ -768,15 +815,16 @@ vec2 rails(vec3 ro, vec3 rd, float tmax){
   vec2 all_ = vec2(0.0); float front = 1e9;
   vec3 o = vec3(ro.x, ro.y - Y0, -ro.z), d3 = vec3(rd.xy, -rd.z);
   float l = length(vec2(RUN, RISE)); vec2 way = vec2(RUN, RISE)/l;
-  for (int k = 0; k < (gFront ? 1 : FLIGHTS); k++){
-    float n, wide; vec3 a = onFlight(o, k, n, wide), e = onFlight(o + d3, k, n, wide) - a; if (abs(e.z) < 1e-5) continue;
+  vec3 inv = over1(d3);
+  for (int i = SEEN; i < (gFront ? SEEN + 2 : PARTS); i++){
+    vec3 m0 = (MID[i].xyz - o)*inv, k0 = abs(inv)*(HALF[i].xyz + 0.09), lo = m0 - k0, hi = m0 + k0; if (max(max(lo.x, lo.y), lo.z) > min(min(hi.x, hi.y), min(hi.z, tmax))) continue;
+    int k = int(MID[i].w); float n, wide; vec3 a = onFlight(o, k, n, wide), e = onFlight(o + d3, k, n, wide) - a; if (abs(e.z) < 1e-5) continue;
     vec3 fore = sqrt(vec3(e.x*e.x, pow(dot(e.xy, vec2(-way.y, way.x)), 2.0), e.y*e.y) + e.z*e.z)/abs(e.z);      // how much wider a rod looks on the plane
-    for (int s = 0; s < 2; s++){
-      if (k == 2 && s == 1) continue;                            // open on the side of the viewer
-      float t = ((s == 0 ? -1.0 : 1.0)*(wide - 0.022) - a.z)/e.z; if (t < 1.9 || t > tmax) continue;
+    {
+      float t = ((k < 2 && (i - SEEN) % 2 == 0 ? 1.0 : -1.0)*(wide - 0.022) - a.z)/e.z; if (t < 1.9 || t > tmax) continue;
       vec2 q = a.xy + e.xy*t; float g = W/D*gPx*t;
-      if (q.x < -0.1 || q.x > n*RUN + 0.1 || abs((q.y*RUN - q.x*RISE)/0.18062 - 0.21) > 0.15) continue;
-      float i = clamp(floor(q.x/RUN), 0.0, n - 1.0), u = (q.x - (i + 0.5)*RUN)/fore.x, y = q.y - (i + 1.0)*RISE, r = 0.0085;
+      if (q.x < -0.1 || q.x > n*RUN + 0.1 || abs((q.y*RUN - q.x*RISE)/0.18062 - 0.22) > 0.20) continue;
+      float at = clamp(floor(q.x/RUN), 0.0, n - 1.0), u = (q.x - (at + 0.5)*RUN)/fore.x, y = q.y - (at + 1.0)*RISE, r = 0.0085;
       vec2 c = vec2(0.0);                                        // ink and cover of this one
       if (y > 0.0 && y < 0.325 && abs(u) < 0.5*RUN/fore.x + g){
         float flat_ = smoothstep(0.35, 0.8, g*fore.x/RUN), b = mix(clamp(0.5 - (abs(u) - r)/g, 0.0, 1.0)*min(1.0, 2.0*r/g + 0.5), min(2.0*r*fore.x/RUN, 1.0), flat_);
@@ -840,7 +888,7 @@ float ballShadow(vec3 P, vec3 l, float L){   // as soft as a light of that size 
       for (int j = 0; j < 6; j++) if (way[j].x <= t) end = max(end, way[j].y);
       out_ = false;
     }
-    float h = map(P + l*t).x, near = h, at = t;
+    float h = mapAll(P + l*t).x, near = h, at = t;
     if (went > 0.0 && h > 0.0){                               // it came closest somewhere between this step and the last, not at either
       float y = (h*h + went*went - was*was)/(2.0*went); if (y > 0.0 && y < went && y < h){ near = sqrt(h*h - y*y); at = t - y; }
     }
@@ -864,7 +912,7 @@ float ballLit(vec3 P, vec3 n, out vec3 l){
     if (I < 0.006) return 0.0;
   }
   gNear = I; if (gBare) return I;
-  gSolid = true; int keep = gOnly; gOnly = -1; I *= ballShadow(P + n*0.015, l, L); gOnly = keep; gSolid = false; return I;
+  gSolid = true; I *= ballShadow(P + n*0.015, l, L); gSolid = false; return I;
 }
 // Brightness on the way to white, so that the shapes stay even next to the ball
 float bright(float x){ float y = x < 0.62 ? x : 0.60 + 0.31*(1.0 - exp(-(x - 0.60)/0.31)); return mix(x, y, clamp(uBallLight*4.0, 0.0, 1.0)); }
@@ -902,7 +950,7 @@ vec3 onSurface(int k, vec2 u, out vec3 n){
 
 vec2 shade(vec3 P, vec3 n){           // shadows on a surface: light, contact
   gRails = true; vec3 l = lightPos() - P; float dl = length(l);
-  return vec2(shadow(P + n*0.015, l/dl, min(dl - 0.10, 3.0)), clamp(0.30 + 0.70*map(P + n*0.09).x/0.09, 0.0, 1.0));
+  return vec2(shadowAll(P + n*0.015, l/dl, min(dl - 0.10, 3.0)), clamp(0.30 + 0.70*mapAll(P + n*0.09).x/0.09, 0.0, 1.0));
 }
 
 vec2 shadeAt(vec3 P, vec3 n){         // the same, read back from the sheet
@@ -980,7 +1028,7 @@ float doorway(vec2 q, float g, float alb, inout float extra){
 // Walls, floor and ceiling. Returns the tone and picks the direction of the lines.
 float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out float extra){
   vec3 p = vec3(P.x, P.y - Y0, -P.z);
-  float alb = 0.95; extra = 0.0;
+  float alb = 0.95; extra = 0.0; vec2 door = vec2(9.0);
   float gx = rate(vec3(1,0,0), n, r, t), gy = rate(vec3(0,1,0), n, r, t), gz = rate(vec3(0,0,1), n, r, t);
   if (n.y > 0.5){                                  // floor
     a1 = vec3(0,0,1); a2 = vec3(0.80,0,0.60);
@@ -1018,7 +1066,7 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
     if (gRoom == WORKSHOP){ float z = p.z/0.55; float f = abs(fract(z) - 0.5)*0.55; alb = f < 0.055 ? 0.30 : 0.80; }
     if (gRoom == LIBRARY){                         // the floor of those who walk up there
       vec2 u = vec2(p.x + 0.25, p.z)/0.50, id = floor(u); alb = mod(id.x + id.y, 2.0) < 0.5 ? 1.55 : 0.50; if (uTone > 0.5) alb = 0.42;      // as text the stairs need a quiet background
-      alb = doorway(vec2(p.z - 0.32, p.x + 1.52), max(gx, gz), alb, extra);
+      door = vec2(p.z - 0.32, p.x + 1.52); gy = gz;
     }
     if (gRoom == GYM){ float z = abs(fract(p.x/1.3 + 0.5) - 0.5)*1.3; alb = (z < 0.10 && p.z > 0.35) ? 1.6 : 0.52; }
   } else {                                         // walls
@@ -1030,8 +1078,8 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
       vec3 rd = vec3(r.xy, -r.z); float up;
       if (far){
         vec2 u = vec2(p.x/0.36, p.y/0.18); u.x += 0.5*mod(floor(u.y), 2.0); vec2 f = min(fract(u), 1.0 - fract(u))*vec2(0.36, 0.18);
-        extra = max(lineAt(f.x, gx, 0.8), lineAt(f.y, gy, 0.8))*0.6; alb = 0.98;
-        alb = doorway(p.x < 0.0 ? vec2(p.x + 1.73, p.y - 0.48) : vec2(p.x - 1.72, p.y - 1.56), max(gx, gy), alb, extra);
+        extra = max(lineAt(f.x, gx, 0.8), lineAt(f.y, gy, 0.8))*0.6; alb = p.x > 0.0 && p.y < 1.5 ? 1.45 : 0.98;      // paler behind whoever walks under the landing
+        door = p.x < 0.0 ? vec2(p.x + 1.73, p.y - 0.48) : vec2(p.x - 1.72, p.y - 1.56);
       } else if (P.x < 0.0){
         alb = shelves(vec2(p.z, p.y - 0.02), vec3(rd.z, rd.y, -rd.x), max(gz, gy), extra, up); a1 = up > 0.5 ? vec3(0,0,1) : vec3(0,1,0);
       } else {                                     // the floor of the reading desk
@@ -1084,6 +1132,7 @@ float wallTone(vec3 P, vec3 n, vec3 r, float t, out vec3 a1, out vec3 a2, out fl
       extra = max(extra, clamp(0.5 - (eye - 0.026)/max(gh, gy), 0.0, 1.0));
     }
   }
+  if (door.x < 1.0) alb = doorway(door, max(gx, gy), alb, extra);
   return alb;
 }
 
@@ -1627,16 +1676,15 @@ Px lookAt(vec2 w, bool objectsOnly, out bool hit){
     hit = true; gT = t;
     P = C + r*t;
     gThing = gRoom == GYM && all(lessThan(abs(vec3(P.x, P.y - Y0, -P.z) - uThing), uThingHalf)) ? 1.0 : 0.0;
-    float id = map(P).y; int group = gGroup;
+    float id = gRoom == LIBRARY ? gKind : map(P).y; int group = gGroup;
     if (gRoom == CONTROL && id > 59.8 && id < 61.2){ if (!monitor(C, r, id > 60.5, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
-    n = normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
+    n = gRoom == LIBRARY ? gReadN : normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
     if (BALL && gBallAt < 9) gLit = ballLit(P, n, gTo);
     if (gRoom == JOURNEY) return nightThing(P, n, r, t, id);
     float ndv = max(dot(n, -r/L), 0.0);
     vec3 ld = normalize(lightPos() - P);
-    float sh = shadow(P + n*0.012, ld, 2.2);
-    float ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
-    if (gRoom == LIBRARY && over(gOnly) > 0){ int keep = gOnly; gOnly = over(keep); ao = min(ao, clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0)); gOnly = keep; }
+    float sh = gRoom == LIBRARY ? shadowGallery(P, ld) : shadow(P + n*0.012, ld, 2.2);
+    float ao = gRoom == LIBRARY ? 0.92 : clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
     float I = lit(P, n, sh)*ao; if (gRoom == CONTROL) I += spill(P, n)*ao;
     float alb = 1.0;
     a1 = abs(n.y) > 0.80 ? vec3(0,0,1) : vec3(0,1,0); a2 = abs(n.y) > 0.80 ? vec3(1,0,0) : normalize(vec3(n.z, 0.35, -n.x) + 1e-4);
@@ -1662,18 +1710,19 @@ Px lookAt(vec2 w, bool objectsOnly, out bool hit){
       vec3 p = vec3(P.x, P.y - Y0, -P.z), up = upOf(group), m = vec3(n.xy, -n.z);
       float g = max(max(rate(vec3(1,0,0), n, r, t), rate(vec3(0,1,0), n, r, t)), rate(vec3(0,0,1), n, r, t)), high = dot(m, up);
       a1 = abs(n.y) > 0.7 ? vec3(0,0,1) : vec3(0,1,0); a2 = abs(n.y) > 0.7 ? vec3(1,0,0) : normalize(vec3(n.z, 0.8, -n.x));
-      if (id < 70.5 && uTone > 0.5){ alb = high > 0.7 ? 1.6 : 0.42; I = high > 0.7 ? max(I, 0.55) : I; }
+      if (group < 4 && high < 0.7) I *= 0.55 + 0.50*fract((group == 2 ? p.x + 2.0 : (group == 3 ? 2.90 - p.y : p.y))/RISE);      // darker where a step meets the one below
+      if (id < 70.5 && uTone > 0.5){ alb = 1.0; I = high > 0.7 || (group == 1 && m.z > 0.7 && fract(p.y/RISE) > 0.5) ? 0.95 : 0.12; }
       else if (id < 70.5) alb = high > 0.7 ? 1.15 : (high < -0.7 ? 0.80 : (abs(m.z) > 0.7 && group != 0 && group != 1 && group != 4 && group != 5 ? 0.62 : 0.86));
       else if (id < 71.5){ alb = 0.62; I += spec*0.8; a1 = normalize(vec3(0.3,1.0,0.0)); }
       else if (id < 72.2){                         // a bookcase: across, up from its lowest board, and out of it
-        vec3 q = group == 8 ? vec3(p.x + 0.25, 2.88 - p.y, p.z) : vec3(p.y - 1.01, 1.98 - p.x, p.z), rd = vec3(r.xy, -r.z); alb = 0.62;
-        if (m.z > 0.7){ float w; alb = shelves(q.xy, group == 8 ? vec3(rd.x, -rd.y, -rd.z) : vec3(rd.y, -rd.x, -rd.z), g, extra, w); a1 = (w > 0.5) == (group == 8) ? vec3(1,0,0) : vec3(0,1,0); }
+        vec3 q = group == 8 ? vec3(p.x + 0.25, 2.88 - p.y, p.z) : vec3(p.y - 2.05, 1.995 - p.x, 0.0)*1.25, rd = vec3(r.xy, -r.z); alb = 0.62;
+        if (m.z > 0.7){ float w; alb = shelves(q.xy, group == 8 ? vec3(rd.x, -rd.y, -rd.z) : vec3(rd.y, -rd.x, -rd.z), group == 8 ? g : g*1.25, extra, w); a1 = (w > 0.5) == (group == 8) ? vec3(1,0,0) : vec3(0,1,0); }
       }
       else if (id < 73.0){ alb = 0.35 + 0.75*hash1(floor(p.y/0.045)*3.1 + 2.0); if (abs(n.y) < 0.7) extra = lineAt(min(fract(p.y/0.045), 1.0 - fract(p.y/0.045))*0.045, g, 1.2); }
       else if (id < 73.5) alb = 0.60;
       else if (id < 74.5){ alb = 1.35; a1 = vec3(1,0,0); }
       else { alb = 0.95; I = max(I, 0.75); }
-      if (group == 9 || (group == 16 && id < 74.5)) I += 0.075/(0.05 + dot(p - vec3(1.30, 2.27, 1.49), p - vec3(1.30, 2.27, 1.49)));    // the lamp
+      if (group == 9 || (group == 16 && id < 74.5)) I += 0.075/(0.05 + dot(p - vec3(1.30, 1.79, 1.69), p - vec3(1.30, 1.79, 1.69)));    // the lamp
     }
     else if (id > 50.0){
       vec3 p = vec3(P.x, P.y - Y0, -P.z);
