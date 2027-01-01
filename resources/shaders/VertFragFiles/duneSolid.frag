@@ -337,14 +337,14 @@ Surface surfaceOf(inout vec3 n, inout float open)
         float tone = clouds(p * 0.55);
         float fine = clouds(p * vec3(5.0, 7.0, 5.0));
         float lines = noise(p * vec3(3.2, 12.0, 9.0));
-        n = bump(n, fine * 0.03 + lines * 0.010, 1.0);
+        n = bump(n, fine * 0.03 + lines * 0.010, hasSkin ? 0.5 : 1.0);
         s.color = mix(vec3(0.50, 0.33, 0.25), vec3(0.68, 0.51, 0.41), smoothstep(0.3, 0.7, tone));
         s.color = mix(s.color, vec3(0.36, 0.20, 0.13), smoothstep(0.66, 0.78, noise(p * 1.7 + 20.0)) * 0.45);
         s.color *= 0.82 + 0.3 * fine;
         if(hasSkin)
         {
             s.color = texture(skinColor, TexCoords).rgb;
-            n = normalize(mix(n, painted(skinNormal, n), 1.7));
+            n = normalize(mix(n, painted(skinNormal, n), 1.1));
             open = texture(skinShade, TexCoords).r;
         }
         s.shine = vec3(0.034);
@@ -354,29 +354,30 @@ Surface surfaceOf(inout vec3 n, inout float open)
     }
     else if(material == NAIL)
     {
-        s.color = vec3(0.62, 0.43, 0.34);
+        s.color = vec3(0.70, 0.48, 0.41);
         s.shine = vec3(0.045);
-        s.rough = 0.24;
+        s.rough = 0.32;
         s.soft = vec3(0.35, 0.18, 0.12);
         s.through = vec3(0.5, 1.4, 2.2);
     }
     else if(material == RING)
     {
-        // Old gold, rubbed bright where it sticks out
+        // Old silver, rubbed bright where it sticks out
         float dirt = clouds(p * 6.0);
         n = bump(n, noise(p * 14.0) * 0.008, 1.0);
         s.color = vec3(0.0);
-        s.shine = mix(vec3(0.52, 0.30, 0.10), vec3(0.95, 0.66, 0.28), smoothstep(0.35, 0.62, dirt * 0.6 + seen * 0.35));
-        s.rough = mix(0.46, 0.22, smoothstep(0.4, 0.8, seen));
+        s.shine = mix(vec3(0.22, 0.215, 0.21), vec3(0.62, 0.61, 0.58), smoothstep(0.35, 0.62, dirt * 0.6 + seen * 0.35));
+        s.rough = mix(0.48, 0.28, smoothstep(0.4, 0.8, seen));
     }
     else if(material == STONE)
     {
         float inner = noise(p * 5.0 + viewPos * 0.8);
-        s.color = vec3(0.01, 0.05, 0.12);
-        s.shine = vec3(0.075);
-        s.rough = 0.07;
+        // A pale moonstone, with a little of the sky in it
+        s.color = vec3(0.50, 0.54, 0.58) * (0.85 + 0.3 * inner);
+        s.shine = vec3(0.045);
+        s.rough = 0.12;
         s.coat = 1.0;
-        s.glow = vec3(0.05, 0.22, 0.52) * (0.10 + 0.7 * pow(inner, 4.0));
+        s.glow = vec3(0.03, 0.05, 0.08) * (0.4 + inner);
         s.through = vec3(1.2, 0.5, 0.25);
     }
     else if(material == VELVET || material == HEM)
@@ -388,18 +389,19 @@ Surface surfaceOf(inout vec3 n, inout float open)
         s.color = mix(vec3(0.020, 0.013, 0.055), vec3(0.042, 0.024, 0.092), pile);
         s.shine = vec3(0.02);
         s.rough = 0.9;
-        s.sheen = vec3(0.36, 0.32, 0.74) * (0.55 + 0.35 * pile);
+        s.sheen = vec3(0.34, 0.27, 0.44) * (0.55 + 0.35 * pile);
         s.soft = vec3(0.1);
         if(hasCloth)
         {
             // Gold and silver thread, laid by hand: it shines, and the velvet around it doesn't
             vec3 dye = texture(clothColor, TexCoords).rgb;
+            dye = max(mix(vec3(dot(dye, vec3(0.33))), dye, 1.35), 0.0);
             vec2 shade = texture(clothShade, TexCoords).rg;
             n = painted(clothNormal, n);
             // Black spots in the bake are cloth that touches itself
             open = max(shade.r, clamp(seen * 0.8, 0.3, 0.7));
-            s.color = mix(dye * 0.55, dye * 0.10, shade.g);
-            s.shine = mix(s.shine, dye * dye * 1.25, shade.g);
+            s.color = mix(dye * 0.36, dye * 0.16, shade.g);
+            s.shine = mix(s.shine, dye * dye * 1.9, shade.g);
             s.rough = mix(s.rough, 0.36, shade.g);
             s.sheen *= 1.0 - shade.g;
         }
@@ -410,10 +412,10 @@ Surface surfaceOf(inout vec3 n, inout float open)
         n = bump(n, weave * 0.006, 1.0);
         s.color = vec3(0.50, 0.45, 0.36) * (0.86 + 0.14 * weave);
         s.shine = vec3(0.03);
-        s.rough = 0.82;
-        s.sheen = vec3(0.14, 0.13, 0.12);
+        s.rough = 0.9;
+        s.sheen = vec3(0.12, 0.10, 0.16);
         s.soft = vec3(0.3, 0.26, 0.2);
-        s.through = vec3(1.6, 2.2, 3.4);
+        s.through = vec3(3.0, 3.5, 3.0);
         if(hasCloth)
         {
             s.color = texture(clothColor, TexCoords).rgb * 0.75;
@@ -590,6 +592,26 @@ void main()
         // Black has to stay black next to all that skin and steel
         warm *= mix(1.0, 0.3, held);
     }
+    bool isMagus = material >= SKIN && material <= CUFF;
+    if(isMagus)
+    {
+        // The flame stands below and behind this hand, and light from there makes anything look sinister. Most of its light
+        // comes from the front instead: a fire beside whoever looks at it, as wide as a hearth, so it has no hard edge anywhere
+        warm *= 0.35;
+        vec3 hearth = normalize(vec3(-0.48, 0.58, 0.66));
+        float creep = clamp((dot(n, hearth) + 0.30) / 1.30, 0.0, 1.0);
+        creep *= creep * 0.4 + 0.6;
+        float near = mix(1.0, 0.45, smoothstep(-12.0, -40.0, place.x)) * (0.55 + 0.3 * flameLight);
+        vec3 light = vec3(1.0, 0.69, 0.46) * 2.7 * near;
+        color += s.color * light / PI * creep * mix(0.35, 1.0, open);
+        color += shineOf(s, n, v, hearth, min(s.rough + 0.22, 1.0)) * light * open;
+        color += s.sheen * light * 0.10 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.0) * open;
+        if(s.through.r < 50.0)
+        {
+            // Blood under the skin: where the light ends it turns red, not grey
+            color += s.color * vec3(0.55, 0.16, 0.07) * near * (1.0 - creep) * 0.30;
+        }
+    }
     color += lampOn(s, n, v, toFlame, warm, lit, 0.10 / (0.6 + away)) * mix(0.35, 1.0, open);
     if(s.through.r < 50.0)
     {
@@ -602,7 +624,7 @@ void main()
     // Lightning at the bare wires. It is short, so most of the time there is nothing to work out
     for(int i = 0; i < 6; i++)
     {
-        if(spark[i].w < 0.002)
+        if(isMagus || spark[i].w < 0.002)
         {
             continue;
         }
