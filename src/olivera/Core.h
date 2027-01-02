@@ -156,6 +156,13 @@ namespace olivera
         void prepareShaders();
 
       /******************************************************************
+      @brief What is prepared after this begins with a new frame, for a
+      part that takes most of one by itself
+
+      *******************************************************************/
+        void prepareNewFrame();
+
+      /******************************************************************
       @brief How much time there is from now on, for getHasTime
 
       @param float seconds

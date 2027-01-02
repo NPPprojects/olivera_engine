@@ -210,6 +210,17 @@ namespace olivera
     });
   }
 
+  void Core::prepareNewFrame()
+  {
+    std::shared_ptr<bool> isNew = std::make_shared<bool>(false);
+    prepare([isNew]()
+    {
+      bool isFinished = *isNew;
+      *isNew = true;
+      return isFinished;
+    });
+  }
+
   void Core::giveTime(float _seconds)
   {
     timeBegin = SDL_GetPerformanceCounter();

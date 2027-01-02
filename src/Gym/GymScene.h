@@ -7,6 +7,9 @@ public:
   void sceneSetup();
 
 private:
+  //Once there is a window
+  void addResources();
+
   //Once the model is loaded
   void addEverything();
 

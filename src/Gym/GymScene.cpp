@@ -13,6 +13,21 @@ void GymScene::sceneSetup()
   std::shared_ptr<olivera::Core> engine = olivera::Core::initialise(windowWidth, windowHeight);
   core = engine;
 
+  //The window alone takes half a frame, so everything else waits for the next ones
+  engine->prepare([this]() { addResources(); return true; });
+  engine->prepareNewFrame();
+  engine->prepare([this]() { return core.lock()->getResources()->load<olivera::Model>("gym")->loadStep("../resources/objects/Gym/Gym.obj"); });
+
+  //Some things use their shaders when they are made, so that comes after them
+  engine->prepareShaders();
+  engine->prepare([this]() { addEverything(); return true; });
+  engine->start();
+}
+
+void GymScene::addResources()
+{
+  std::shared_ptr<olivera::Core> engine = core.lock();
+
   /**********************************************************SHADER RESOURCES*************************************************************************/
 
   engine->getResources()->create<olivera::ShaderProgram>(std::string("engravingShader"), std::string("../resources/shaders/engravingShader.txt"));
@@ -30,15 +45,10 @@ void GymScene::sceneSetup()
 
   /**********************************************************MODEL RESOURCES*************************************************************************/
 
-  std::shared_ptr<olivera::Model> model = engine->getResources()->create<olivera::Model>(std::string("gym"), std::string());
-  engine->prepare([model]() { return model->loadStep("../resources/objects/Gym/Gym.obj"); });
+  //It's read afterwards, in a few steps
+  engine->getResources()->create<olivera::Model>(std::string("gym"), std::string());
 
   /**********************************************************MODEL RESOURCES*************************************************************************/
-
-  //Some things use their shaders when they are made, so that comes after them
-  engine->prepareShaders();
-  engine->prepare([this]() { addEverything(); return true; });
-  engine->start();
 }
 
 void GymScene::addEverything()
