@@ -11,6 +11,9 @@ class DuneExposure : public olivera::Component
 public:
   void onInitialise();
 
+  //Whether the chip can draw light brighter than white. Its answer waits for everything it still has to do, so ask late
+  void findFormat();
+
   void onTick();
 
   //Everything drawn from here on is caught

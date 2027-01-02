@@ -12,6 +12,8 @@ class WizardLayout;
 
 class WizardMesh;
 
+class WizardShape;
+
 class WizardSpell;
 
 //The sky, the land and the costume, engraved. Two lights with shadows: the moon, and the magic
@@ -22,6 +24,9 @@ public:
   void onInitialise(std::shared_ptr<WizardCamera> _camera, std::shared_ptr<WizardSpell> _spell);
 
   void onTick();
+
+  //The land, the costume and their meshes, one of them at a time. True after the last
+  bool build();
 
   void onShadowDisplay();
 
@@ -57,6 +62,9 @@ private:
   //The hills and the grass, and everything that gets an outline
   std::shared_ptr<WizardMesh> landMesh;
   std::shared_ptr<WizardMesh> thingsMesh;
+  std::shared_ptr<WizardShape> landShape;
+  std::shared_ptr<WizardShape> thingsShape;
+  int part;
 
   int version;
   bool isMoonMapOld;

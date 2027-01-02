@@ -40,6 +40,10 @@ void DuneExposure::onInitialise()
   //Light brighter than white needs numbers that the smallest chips don't have
   format = GL_RGBA16F;
   createBuffer(picture, 16, 16);
+}
+
+void DuneExposure::findFormat()
+{
   glBindFramebuffer(GL_FRAMEBUFFER, picture.FBO);
   if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
   {

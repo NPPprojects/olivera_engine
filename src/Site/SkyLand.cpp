@@ -15,11 +15,15 @@ void SkyLand::onInitialise(std::shared_ptr<SkyView> _view, std::string _landShad
   lineShader = core.lock()->getResources()->load<olivera::ShaderProgram>(_lineShader);
   seed = 5;
 
-  createHills();
-  createTrees();
-  createVillage();
-  createFence();
-  createBuffers();
+  core.lock()->prepare([this]()
+  {
+    createHills();
+    createTrees();
+    createVillage();
+    createFence();
+    createBuffers();
+    return true;
+  });
 }
 
 float SkyLand::getFarRidge(float _azimuth)

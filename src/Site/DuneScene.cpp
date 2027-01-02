@@ -76,5 +76,6 @@ void DuneScene::sceneSetup()
   hold->setSand(sand);
   hold->setArcs(arcs);
 
+  engine->prepare([exposure]() { exposure->findFormat(); return true; });
   engine->start();
 }

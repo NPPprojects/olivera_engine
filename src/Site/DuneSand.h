@@ -1,5 +1,7 @@
 #include <olivera/olivera.h>
 
+#include "DuneGeometry.h"
+
 #include <vector>
 
 class DuneCamera;
@@ -37,6 +39,9 @@ public:
 private:
   void linkAgain();
 
+  //More grains, as many as there is time for. True after the last
+  bool addGrains();
+
   void buildGrains();
 
   void addGrain(glm::vec3 _home, glm::vec3 _normal, float _tint, float _kind);
@@ -65,6 +70,7 @@ private:
   //Position and velocity are in two buffers, one is read while the other is written
   std::vector<float> moving;
   std::vector<float> fixed;
+  std::vector<DuneGeometry::Grain> homes;
   GLuint VAO[2];
   GLuint VBO[2];
   GLuint fixedVBO;

@@ -20,9 +20,11 @@ void DuneLand::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   landShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneLandShader");
   square = core.lock()->getResources()->load<olivera::VertexArray>("square");
 
-  //Many heights to work out, so a few rows at a time
+  //Many heights to work out, so a few rows in every frame
   core.lock()->prepare([this]() { return addRows(); });
-  core.lock()->prepare([this]() { buildMesh(); buildHeightMap(); return true; });
+  core.lock()->prepare([this]() { buildMesh(); return true; });
+  core.lock()->prepare([this]() { return addHeights(); });
+  core.lock()->prepare([this]() { buildHeightMap(); return true; });
 }
 
 float DuneLand::getRandom(int _x, int _z)
@@ -99,8 +101,7 @@ bool DuneLand::addRows()
   vertices.reserve((COLUMNS + 1) * (ROWS + 1) * 7);
 
   //As wide as the camera sees, with small squares nearby and big ones far away
-  int last = std::min(row + 24, ROWS + 1);
-  for (; row < last; row++)
+  for (; row <= ROWS && core.lock()->getHasTime() == true; row++)
   {
     float along = (float)row / ROWS;
     float away = 3.0f + 18.0f * along + 78.0f * along * along * along;
@@ -164,22 +165,26 @@ void DuneLand::buildMesh()
   std::vector<float>().swap(vertices);
 }
 
-void DuneLand::buildHeightMap()
+bool DuneLand::addHeights()
 {
-  const int SIZE = 256;
-  std::vector<float> heights;
-  heights.reserve(SIZE * SIZE);
-  for (int row = 0; row < SIZE; row++)
+  heights.reserve(MAPWIDTH * MAPWIDTH);
+  while (heights.size() < MAPWIDTH * MAPWIDTH && core.lock()->getHasTime() == true)
   {
-    for (int column = 0; column < SIZE; column++)
+    float z = ((float)(heights.size() / MAPWIDTH) / (MAPWIDTH - 1) * 2.0f - 1.0f) * MAPSIZE;
+    for (int column = 0; column < MAPWIDTH; column++)
     {
-      heights.push_back(getHeight(((float)column / (SIZE - 1) * 2.0f - 1.0f) * MAPSIZE, ((float)row / (SIZE - 1) * 2.0f - 1.0f) * MAPSIZE));
+      heights.push_back(getHeight(((float)column / (MAPWIDTH - 1) * 2.0f - 1.0f) * MAPSIZE, z));
     }
   }
+  return heights.size() == MAPWIDTH * MAPWIDTH;
+}
 
+void DuneLand::buildHeightMap()
+{
   glGenTextures(1, &heightMap);
   glBindTexture(GL_TEXTURE_2D, heightMap);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, SIZE, SIZE, 0, GL_RED, GL_FLOAT, &heights.at(0));
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, MAPWIDTH, MAPWIDTH, 0, GL_RED, GL_FLOAT, &heights.at(0));
+  std::vector<float>().swap(heights);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

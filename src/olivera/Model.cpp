@@ -9,7 +9,7 @@ namespace olivera
   // constructor, expects a filepath to a 3D model.
   Model::Model(std::string const &_path, bool _textureFlip, bool _gamma) : textureFlip(_textureFlip), gammaCorrection(_gamma)
   {
-    if (_path.empty() == false)
+    if (!_path.empty())
     {
       loadModel(_path);
     }
@@ -34,7 +34,7 @@ namespace olivera
   // loads a model with supported ASSIMP extensions from file and stores the resulting meshes in the meshes vector.
   void Model::loadModel(std::string const &_path)
   {
-    while (loadStep(_path) == false)
+    while (!loadStep(_path))
     {
     }
   }
@@ -49,7 +49,7 @@ namespace olivera
       return false;
     }
     const aiScene* scene = importer->GetScene();
-    if (scene != nullptr && hasTangents == false)
+    if (scene != nullptr && !hasTangents)
     {
       hasTangents = true;
       importer->ApplyPostProcessing(aiProcess_CalcTangentSpace);

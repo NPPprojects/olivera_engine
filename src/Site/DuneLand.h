@@ -35,10 +35,13 @@ private:
 
   float getMoonlight(glm::vec3 _position);
 
-  //A few more rows of the land, true after the last
+  //More rows of the land, as many as there is time for. True after the last
   bool addRows();
 
   void buildMesh();
+
+  //The same for the heights around the flame
+  bool addHeights();
 
   void buildHeightMap();
 
@@ -62,6 +65,8 @@ private:
 
   static const int COLUMNS = 300;
   static const int ROWS = 340;
+  static const int MAPWIDTH = 256;
   int row;
   std::vector<float> vertices;
+  std::vector<float> heights;
 };

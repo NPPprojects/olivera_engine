@@ -194,35 +194,46 @@ int DuneGeometry::findMaterial(std::string _name, int _otherwise)
 
 bool DuneGeometry::loadFile(std::string _path, int _material)
 {
+  Reader reader;
+  if (!openFile(_path, _material, reader))
+  {
+    return false;
+  }
+  while (!readLines(reader, 10000))
+  {
+  }
+  return !indices.empty();
+}
+
+bool DuneGeometry::openFile(std::string _path, int _material, Reader &_reader)
+{
   std::ifstream file(_path, std::ios::binary | std::ios::ate);
   if (!file.is_open())
   {
     return false;
   }
-  std::string text((size_t)file.tellg(), ' ');
+  _reader.text.resize((size_t)file.tellg());
   file.seekg(0);
-  file.read(&text[0], text.size());
+  file.read(&_reader.text[0], _reader.text.size());
+  _reader.otherwise = _material;
+  _reader.material = _material;
+  return true;
+}
 
-  std::vector<glm::vec3> positions;
-  std::vector<float> shades;
-  std::vector<glm::vec3> normals;
-  std::vector<glm::vec2> places;
-  //For every place the corners that were made there so far, as a chain
-  struct Known
-  {
-    unsigned long long key;
-    unsigned int vertex;
-    int next;
-  };
-  std::vector<Known> known;
-  std::vector<int> firstKnown;
-  std::vector<unsigned int> face;
-  bool hasNormals = true;
-  int material = _material;
+bool DuneGeometry::readLines(Reader &_reader, int _count)
+{
+  std::vector<glm::vec3> &positions = _reader.positions;
+  std::vector<float> &shades = _reader.shades;
+  std::vector<glm::vec3> &normals = _reader.normals;
+  std::vector<glm::vec2> &places = _reader.places;
+  std::vector<Reader::Known> &known = _reader.known;
+  std::vector<int> &firstKnown = _reader.firstKnown;
+  std::vector<unsigned int> &face = _reader.face;
+  int &material = _reader.material;
 
-  char* at = &text[0];
-  char* end = at + text.size();
-  while (at < end)
+  char* at = &_reader.text[0] + _reader.at;
+  char* end = &_reader.text[0] + _reader.text.size();
+  for (int read = 0; read < _count && at < end; read++)
   {
     char* line = at;
     while (at < end && *at != '\n')
@@ -278,11 +289,11 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
       std::istringstream words(line + 6);
       std::string name;
       words >> name;
-      material = findMaterial(name, _material);
+      material = findMaterial(name, _reader.otherwise);
       known.clear();
       firstKnown.assign(positions.size() + 1, -1);
     }
-    else if ((line[0] == 'o' || line[0] == 'g') && line[1] == ' ' && _material == ACETATE)
+    else if ((line[0] == 'o' || line[0] == 'g') && line[1] == ' ' && _reader.otherwise == ACETATE)
     {
       //Some programs only name the parts. A name that says nothing changes nothing
       int found = findMaterial(line + 2, -1);
@@ -330,7 +341,7 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
         }
         if (corner[2] < 1)
         {
-          hasNormals = false;
+          _reader.hasNormals = false;
         }
 
         unsigned long long key = corner[0] + ((unsigned long long)corner[1] << 21) + ((unsigned long long)corner[2] << 42);
@@ -359,7 +370,7 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
           place = places.at(corner[1] - 1);
         }
         unsigned int vertex = addVertex(positions.at(corner[0] - 1), normal, place, material, shades.at(corner[0] - 1));
-        Known made = { key, vertex, firstKnown[corner[0]] };
+        Reader::Known made = { key, vertex, firstKnown[corner[0]] };
         firstKnown[corner[0]] = known.size();
         known.push_back(made);
         face.push_back(vertex);
@@ -371,11 +382,27 @@ bool DuneGeometry::loadFile(std::string _path, int _material)
     }
   }
 
-  if (!hasNormals)
+  _reader.at = at - &_reader.text[0];
+  if (at < end)
+  {
+    return false;
+  }
+  if (!_reader.hasNormals && !indices.empty())
   {
     addNormals();
   }
-  return !indices.empty();
+  return true;
+}
+
+void DuneGeometry::getBounds(glm::vec3 &_low, glm::vec3 &_high)
+{
+  _low = vertices.at(0).position;
+  _high = _low;
+  for (const Vertex &vertex : vertices)
+  {
+    _low = glm::min(_low, vertex.position);
+    _high = glm::max(_high, vertex.position);
+  }
 }
 
 void DuneGeometry::addNormals()
@@ -390,13 +417,9 @@ void DuneGeometry::addNormals()
   {
     size_t operator()(const Place &_place) const { return _place.x * 73856093ll ^ _place.y * 19349663ll ^ _place.z * 83492791ll; }
   };
-  glm::vec3 low = vertices.at(0).position;
-  glm::vec3 high = low;
-  for (const Vertex &vertex : vertices)
-  {
-    low = glm::min(low, vertex.position);
-    high = glm::max(high, vertex.position);
-  }
+  glm::vec3 low;
+  glm::vec3 high;
+  getBounds(low, high);
   float step = std::max(glm::length(high - low) * 0.000002f, 0.0000001f);
 
   std::unordered_map<Place, std::vector<glm::vec3>, Hash> around;
@@ -442,13 +465,9 @@ void DuneGeometry::addNormals()
 float DuneGeometry::getSymmetry(int _axis)
 {
   //How much of the model is still there after looking at it in a mirror
-  glm::vec3 low = vertices.at(0).position;
-  glm::vec3 high = low;
-  for (const Vertex &vertex : vertices)
-  {
-    low = glm::min(low, vertex.position);
-    high = glm::max(high, vertex.position);
-  }
+  glm::vec3 low;
+  glm::vec3 high;
+  getBounds(low, high);
   const int CELLS = 24;
   std::vector<char> filled(CELLS * CELLS * CELLS, 0);
   for (const Grain &grain : getGrains(30000, 77u))
@@ -471,15 +490,11 @@ float DuneGeometry::getSymmetry(int _axis)
   return (float)both / std::max(any, 1);
 }
 
-void DuneGeometry::fitFrame(std::string _path)
+void DuneGeometry::guessFrame(float &_scale, glm::vec3 &_upwards, glm::vec3 &_front)
 {
-  glm::vec3 low = vertices.at(0).position;
-  glm::vec3 high = low;
-  for (const Vertex &vertex : vertices)
-  {
-    low = glm::min(low, vertex.position);
-    high = glm::max(high, vertex.position);
-  }
+  glm::vec3 low;
+  glm::vec3 high;
+  getBounds(low, high);
   glm::vec3 size = high - low;
 
   //The two halves are alike, so that is across. Of the other two, glasses are lower than they are deep
@@ -546,9 +561,27 @@ void DuneGeometry::fitFrame(std::string _path)
   {
     upwards[up] = -1.0f;
   }
-  float scale = 14.2f / size[across];
 
-  //Somebody who knows better writes it into the file
+  if (_scale <= 0.0f)
+  {
+    _scale = 14.2f / size[across];
+  }
+  if (glm::length(_upwards) < 0.5f)
+  {
+    _upwards = upwards;
+  }
+  if (glm::length(_front) < 0.5f)
+  {
+    _front = front;
+  }
+}
+
+void DuneGeometry::fitFrame(std::string _path)
+{
+  //Somebody who knows how it lies writes it into the file
+  float scale = 0.0f;
+  glm::vec3 upwards = glm::vec3(0.0f);
+  glm::vec3 front = glm::vec3(0.0f);
   std::ifstream file(_path);
   std::string line;
   for (int i = 0; i < 60 && std::getline(file, line); i++)
@@ -595,12 +628,24 @@ void DuneGeometry::fitFrame(std::string _path)
       }
     }
   }
+
+  //To find it out takes a while, so only if something is missing
+  if (scale <= 0.0f || glm::length(upwards) < 0.5f || glm::length(front) < 0.5f)
+  {
+    guessFrame(scale, upwards, front);
+  }
+
   glm::vec3 right = glm::cross(upwards, front);
   if (glm::length(right) < 0.5f)
   {
     std::cout << "The front and the top of the frame can't be the same side" << std::endl;
     return;
   }
+
+  glm::vec3 low;
+  glm::vec3 high;
+  getBounds(low, high);
+  glm::vec3 middle = (low + high) * 0.5f;
 
   //A file made to these sizes stays exactly where it is, because the fingers were fitted to it
   if (right.x > 0.5f && upwards.y > 0.5f && front.z > 0.5f && std::abs(scale - 1.0f) < 0.08f && std::abs(middle.x) < 0.3f && std::abs(high.z) < 1.0f)

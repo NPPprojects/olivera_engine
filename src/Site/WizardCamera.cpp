@@ -24,7 +24,7 @@ void WizardCamera::onStart()
   SDL_SetRelativeMouseMode(SDL_FALSE);
 }
 
-void WizardCamera::onTick()
+void WizardCamera::fit()
 {
   core.lock()->fillWindow();
   float pixelRatio = core.lock()->getPixelRatio();
@@ -37,6 +37,11 @@ void WizardCamera::onTick()
     layout->setSize(width, height);
     version++;
   }
+}
+
+void WizardCamera::onTick()
+{
+  fit();
 
   float deltaTime = std::min(core.lock()->getEnvironment()->getDeltaTime(), 0.05f);
   time += deltaTime;

@@ -46,11 +46,12 @@ void DuneHold::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   hasCloth = false;
   hasMetal = false;
   loadingStep = -1;
+  strip = 0;
   pageHold = getEntity()->getComponent<DuneHold>();
 
   core.lock()->prepareShaders();
   core.lock()->prepare([this]() { linkAgain(); return true; });
-  core.lock()->prepare([this]() { loadFrame(); return true; });
+  core.lock()->prepare([this]() { return loadFrame(); });
   core.lock()->prepare([this]()
   {
     if (hasFrame == true)
@@ -88,17 +89,29 @@ void DuneHold::linkAgain()
   glLinkProgram(bakeShader->getID());
 }
 
-void DuneHold::loadFrame()
+bool DuneHold::loadFrame()
 {
   //The page brings the real Frame along, it is never one of the engine's own files
-  if (geometries.at(0).loadFile("/frame.obj", ACETATE))
+  if (reader == nullptr)
   {
-    hasFrame = true;
+    reader = std::make_shared<DuneGeometry::Reader>();
+    hasFrame = geometries.at(0).openFile("/frame.obj", ACETATE, *reader);
   }
-  else
+  while (hasFrame == true && !geometries.at(0).readLines(*reader, 2000))
   {
+    if (!core.lock()->getHasTime())
+    {
+      return false;
+    }
+  }
+  reader = nullptr;
+
+  if (geometries.at(0).indices.empty())
+  {
+    hasFrame = false;
     geometries.at(0) = DuneStandIn::getFrame();
   }
+  return true;
 }
 
 void DuneHold::setSand(std::shared_ptr<DuneSand> _sand)
@@ -129,16 +142,18 @@ bool DuneHold::getHasHands()
   return isReady[1] && isReady[2];
 }
 
-void DuneHold::loadStep()
+bool DuneHold::loadStep()
 {
   //A little in every frame, so that nothing on the screen stands still meanwhile
   const int BAKES = 9;
   int step = loadingStep;
-  loadingStep++;
   if (step < 9)
   {
-    loadTexture(step);
-    return;
+    if (loadTexture(step) == true)
+    {
+      loadingStep++;
+    }
+    return true;
   }
   step -= 9;
   int number = 1 + step / (BAKES + 3);
@@ -146,48 +161,74 @@ void DuneHold::loadStep()
   if (number > 2)
   {
     loadingStep = -2;
-    return;
+    return false;
   }
   if (step == 0)
   {
-    const std::string PATHS[3] = { "", "../resources/objects/Site/duneMagus.obj", "../resources/objects/Site/duneSmith.obj" };
-    const int MATERIALS[3] = { ACETATE, SKIN, PLATE };
-    if (!geometries.at(number).loadFile(PATHS[number], MATERIALS[number]))
+    if (readHand(number) == true)
     {
-      geometries.at(number) = DuneStandIn::getHand(number * 2 - 3);
-      if (number == 1)
-      {
-        hasSkin = false;
-        hasCloth = false;
-      }
-      else
-      {
-        hasMetal = false;
-      }
+      loadingStep++;
     }
-    if (number == 2)
-    {
-      loadEnds();
-    }
-#ifdef __EMSCRIPTEN__
-    //Files are kept in memory there, and nobody reads them twice
-    std::remove(PATHS[number].c_str());
-#endif
-    return;
+    return true;
   }
+  loadingStep++;
   if (step == 1)
   {
     solids.at(number) = std::make_shared<DuneSolid>(geometries.at(number));
-    return;
+    return true;
   }
   if (step < BAKES + 2)
   {
+    //The graphics chip does this, and one of them is enough for it in a frame
     solids.at(number)->bakeOcclusion(depthShader.lock(), core.lock()->getResources()->load<olivera::ShaderProgram>("duneBakeShader"), 8);
-    return;
+    return false;
   }
   sand.lock()->setHome(number);
   geometries.at(number) = DuneGeometry();
   isReady[number] = true;
+  return true;
+}
+
+bool DuneHold::readHand(int _number)
+{
+  const std::string PATHS[3] = { "", "../resources/objects/Site/duneMagus.obj", "../resources/objects/Site/duneSmith.obj" };
+  const int MATERIALS[3] = { ACETATE, SKIN, PLATE };
+  if (reader == nullptr)
+  {
+    reader = std::make_shared<DuneGeometry::Reader>();
+    if (geometries.at(_number).openFile(PATHS[_number], MATERIALS[_number], *reader) == true)
+    {
+      return false;
+    }
+  }
+  else if (!geometries.at(_number).readLines(*reader, 2000))
+  {
+    return false;
+  }
+  reader = nullptr;
+
+  if (geometries.at(_number).indices.empty())
+  {
+    geometries.at(_number) = DuneStandIn::getHand(_number * 2 - 3);
+    if (_number == 1)
+    {
+      hasSkin = false;
+      hasCloth = false;
+    }
+    else
+    {
+      hasMetal = false;
+    }
+  }
+  if (_number == 2)
+  {
+    loadEnds();
+  }
+#ifdef __EMSCRIPTEN__
+  //Files are kept in memory there, and nobody reads them twice
+  std::remove(PATHS[_number].c_str());
+#endif
+  return true;
 }
 
 void DuneHold::createTextures()
@@ -205,30 +246,55 @@ void DuneHold::createTextures()
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-void DuneHold::loadTexture(int _number)
+bool DuneHold::loadTexture(int _number)
 {
   const std::string NAMES[9] = { "duneMagusSkin", "duneMagusSkinNormal", "duneMagusSkinShade", "duneMagusCloth", "duneMagusClothNormal", "duneMagusClothShade", "duneSmith", "duneSmithNormal", "duneSmithSurface" };
+  const std::string path = "../resources/textures/Site/" + NAMES[_number];
   bool* all[3] = { &hasSkin, &hasCloth, &hasMetal };
-  if (_number % 3 == 0)
+
+  //The page has them in strips from the top down, because a whole one takes longer than a frame
+  if (strip == 0)
   {
-    *all[_number / 3] = true;
+    if (_number % 3 == 0)
+    {
+      *all[_number / 3] = true;
+    }
+    stripCount = 0;
+    while (std::ifstream(path + "." + std::to_string(stripCount) + ".jpg").is_open())
+    {
+      stripCount++;
+    }
+  }
+  std::string file = path + ".png";
+  if (stripCount > 0)
+  {
+    file = path + "." + std::to_string(strip) + ".jpg";
   }
   int width, height, channels;
   stbi_set_flip_vertically_on_load(true);
-  unsigned char* data = stbi_load(("../resources/textures/Site/" + NAMES[_number] + ".jpg").c_str(), &width, &height, &channels, 4);
-  if (!data)
-  {
-    data = stbi_load(("../resources/textures/Site/" + NAMES[_number] + ".png").c_str(), &width, &height, &channels, 4);
-  }
+  unsigned char* data = stbi_load(file.c_str(), &width, &height, &channels, 4);
   if (!data)
   {
     *all[_number / 3] = false;
-    return;
+    strip = 0;
+    return true;
   }
+  int count = std::max(stripCount, 1);
   glBindTexture(GL_TEXTURE_2D, textures.at(_number));
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-  glGenerateMipmap(GL_TEXTURE_2D);
+  if (strip == 0)
+  {
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height * count, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+  }
+  strip++;
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, height * (count - strip), width, height, GL_RGBA, GL_UNSIGNED_BYTE, data);
   stbi_image_free(data);
+  if (strip < count)
+  {
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return false;
+  }
+  strip = 0;
+  glGenerateMipmap(GL_TEXTURE_2D);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   //Cables and the hem go around, and start again
@@ -237,6 +303,7 @@ void DuneHold::loadTexture(int _number)
   //Sharp also where the cloth is seen from the side
   glTexParameterf(GL_TEXTURE_2D, 0x84FE, 6.0f);
   glBindTexture(GL_TEXTURE_2D, 0);
+  return true;
 }
 
 void DuneHold::loadEnds()
@@ -329,7 +396,11 @@ void DuneHold::onTick()
   float view = camera.lock()->getView();
   if (loadingStep >= 0)
   {
-    loadStep();
+    //As much as there is room for beside the picture
+    core.lock()->giveTime(0.3f * core.lock()->getFrameTime());
+    while (loadStep() == true && core.lock()->getHasTime() == true)
+    {
+    }
   }
 
   //First the Frame alone, then the hands that hold it, and at the end only sand

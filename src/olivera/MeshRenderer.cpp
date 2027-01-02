@@ -65,7 +65,7 @@ void MeshRenderer::onDisplay()
 }
 void MeshRenderer::onShadowDisplay()
 {
-  if (depthShader.lock() != nullptr && core.lock()->getShadowFBO()->getIsKept() == false)
+  if (depthShader.lock() != nullptr && !core.lock()->getShadowFBO()->getIsKept())
   {
     depthShader.lock()->useShader();
     depthShader.lock()->setMat4("model", transform.lock()->getModel());

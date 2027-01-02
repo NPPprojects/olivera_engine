@@ -73,15 +73,19 @@ private:
   //What the first frame needs, in steps
   void linkAgain();
 
-  void loadFrame();
+  //Some lines of the Frame, as many as there is time for. True when all of it is there
+  bool loadFrame();
 
-  //What comes later
-  void loadStep();
+  //What comes later, a piece of it. True if the next one may follow in the same frame
+  bool loadStep();
 
   void createTextures();
 
-  //Fine work that is painted on: colors, the tilt of the surface, and how dark and how golden it is
-  void loadTexture(int _number);
+  //Fine work that is painted on: colors, the tilt of the surface, and how dark and how golden it is. True after the last piece of it
+  bool loadTexture(int _number);
+
+  //The model of a hand, some lines at a time. True when all of it is there
+  bool readHand(int _number);
 
   void drawModel(int _number, bool _isLens);
 
@@ -104,6 +108,9 @@ private:
   bool hasMetal;
   bool isReady[3];
   int loadingStep;
+  int strip;
+  int stripCount;
+  std::shared_ptr<DuneGeometry::Reader> reader;
 
   float gather[3];
   float turn;

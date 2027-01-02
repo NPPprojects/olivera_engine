@@ -19,9 +19,10 @@ void SkyDome::onInitialise(std::shared_ptr<SkyView> _view, std::string _domeShad
 
   //A lot of noise to work out, so a part of it at a time
   row = 0;
+  starSeed = 3;
   core.lock()->prepare([this]() { return createGalaxy(); });
-  core.lock()->prepare([this]() { createClouds(); return true; });
-  core.lock()->prepare([this]() { createStars(); return true; });
+  core.lock()->prepare([this]() { return createClouds(); });
+  core.lock()->prepare([this]() { return createStars(); });
   core.lock()->prepareShaders();
 }
 
@@ -45,8 +46,7 @@ bool SkyDome::createGalaxy()
   //The Milky Way all the way round, 26 degrees to each side of its middle
   int width = 1080;
   int height = 312;
-  int last = std::min(row + 72, height);
-  for (; row < last; row++)
+  for (; row < height && core.lock()->getHasTime() == true; row++)
   {
     for (int x = 0; x < width; x++)
     {
@@ -63,28 +63,40 @@ bool SkyDome::createGalaxy()
   return true;
 }
 
-void SkyDome::createClouds()
+bool SkyDome::createClouds()
 {
   //Thin clouds everywhere above and just below the horizon
   int width = 512;
   int height = 128;
-  std::vector<unsigned char> data;
-  for (int y = 0; y < height; y++)
+  while (clouds.size() < width * height && core.lock()->getHasTime() == true)
   {
+    int y = clouds.size() / width;
     for (int x = 0; x < width; x++)
     {
       glm::vec3 position = SkyView::getDirection(glm::radians((x + 0.5f) / width * 360.0f), glm::radians((y + 0.5f) / height * 100.0f - 10.0f));
-      data.push_back(noise.getCloud(position, 3.0f) * 255.0f);
+      clouds.push_back(noise.getCloud(position, 3.0f) * 255.0f);
     }
   }
-  cloudTexture = createTexture(width, height, data);
+  if (clouds.size() < width * height)
+  {
+    return false;
+  }
+  cloudTexture = createTexture(width, height, clouds);
+  std::vector<unsigned char>().swap(clouds);
+  return true;
 }
 
-void SkyDome::createStars()
+bool SkyDome::createStars()
 {
-  uint32_t seed = 3;
+  uint32_t seed = starSeed;
   while (stars.size() < 10000)
   {
+    if (!core.lock()->getHasTime())
+    {
+      starSeed = seed;
+      return false;
+    }
+
     float latitude = std::asin(2.0f * SkyNoise::takeRandom(seed) - 1.0f);
     float longitude = glm::radians(SkyNoise::takeRandom(seed) * 360.0f - 180.0f);
     float glow = noise.getGlow(longitude, latitude);
@@ -126,6 +138,7 @@ void SkyDome::createStars()
   glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(4 * sizeof(float)));
   glEnableVertexAttribArray(1);
   glBindVertexArray(0);
+  return true;
 }
 
 void SkyDome::countStars()

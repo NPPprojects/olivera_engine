@@ -29,6 +29,7 @@ void WizardWorld::onInitialise(std::shared_ptr<WizardCamera> _camera, std::share
   square = core.lock()->getResources()->load<olivera::VertexArray>("PostProcessingSquare");
 
   version = 0;
+  part = 0;
   isMoonMapOld = true;
   isMagicMapOld = true;
   moonLight = 1.0f;
@@ -51,33 +52,60 @@ void WizardWorld::makeMoonMap()
   GLenum drawBuffer = GL_NONE;
   glDrawBuffers(1, &drawBuffer);
   glReadBuffer(GL_NONE);
+#ifndef __EMSCRIPTEN__
+  //A page would wait for the graphics chip, only to hear that all is well
   if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
   {
     std::cout << "ERROR::FRAMEBUFFER:: Framebuffer is not complete!" << std::endl;
   }
+#endif
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+bool WizardWorld::build()
+{
+  part++;
+  if (part == 1)
+  {
+    version = camera.lock()->getVersion();
+    landShape = std::make_shared<WizardShape>();
+    thingsShape = std::make_shared<WizardShape>();
+    land->build(layout, landShape, thingsShape);
+    return false;
+  }
+  if (part == 2)
+  {
+    costume->build(layout, thingsShape);
+    return false;
+  }
+  if (part == 3)
+  {
+    landMesh = landShape->build();
+    return false;
+  }
+  thingsMesh = thingsShape->build();
+  landShape = nullptr;
+  thingsShape = nullptr;
+  part = 0;
+  isMoonMapOld = true;
+  isMagicMapOld = true;
+
+  //From the costume to behind the tower
+  float half = layout->width * 0.5f / layout->unit;
+  glm::vec3 center = glm::vec3(half * 0.35f, layout->eye.y - 1.0f, -8.0f);
+  float reach = half * 1.6f + 5.0f;
+  moonMatrix = glm::ortho(-reach, reach, -reach, reach, 1.0f, 60.0f) * glm::lookAt(center + moonDirection * 30.0f, center, glm::vec3(0.0f, 1.0f, 0.0f));
+  return true;
 }
 
 void WizardWorld::onTick()
 {
   if (version != camera.lock()->getVersion())
   {
-    version = camera.lock()->getVersion();
-    std::shared_ptr<WizardShape> landShape = std::make_shared<WizardShape>();
-    std::shared_ptr<WizardShape> thingsShape = std::make_shared<WizardShape>();
-    land->build(layout, landShape, thingsShape);
-    costume->build(layout, thingsShape);
-    landMesh = landShape->build();
-    thingsMesh = thingsShape->build();
-    isMoonMapOld = true;
-    isMagicMapOld = true;
-
-    //From the costume to behind the tower
-    float half = layout->width * 0.5f / layout->unit;
-    glm::vec3 center = glm::vec3(half * 0.35f, layout->eye.y - 1.0f, -8.0f);
-    float reach = half * 1.6f + 5.0f;
-    moonMatrix = glm::ortho(-reach, reach, -reach, reach, 1.0f, 60.0f) * glm::lookAt(center + moonDirection * 30.0f, center, glm::vec3(0.0f, 1.0f, 0.0f));
+    while (!build())
+    {
+    }
   }
 
   //The moon steps back while something brighter is about

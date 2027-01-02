@@ -149,10 +149,34 @@ namespace olivera
 
       /******************************************************************
       @brief Wait for all the shader programs there are by then, before
-      the next part. Without this the first frame waits for them
+      the next part, and ask for their uniforms. Without this the first
+      frame waits for them
 
       *******************************************************************/
         void prepareShaders();
+
+      /******************************************************************
+      @brief How much time there is from now on, for getHasTime
+
+      @param float seconds
+
+      *******************************************************************/
+        void giveTime(float _seconds);
+
+      /******************************************************************
+      @brief Is there time left in this frame? A part that takes long asks
+      after every piece of it, and goes on in the next frame if there isn't
+
+      *******************************************************************/
+        bool getHasTime();
+
+      /******************************************************************
+      @brief How long one frame is on this screen
+
+      @return float seconds
+
+      *******************************************************************/
+        float getFrameTime();
 
       /****************************
       @brief Stops the main loop.
@@ -257,6 +281,8 @@ namespace olivera
     
     
       std::list<std::function<bool()>> preparations;                                               //!<What is left to do before the first frame
+      Uint64 timeBegin = 0;                                                                        //!<When the last time was given
+      float timeGiven = 0.0f;                                                                      //!<How much it was, in seconds
       std::vector<std::shared_ptr<Entity>> entities;                                               //!<Vector of all entities
     
     

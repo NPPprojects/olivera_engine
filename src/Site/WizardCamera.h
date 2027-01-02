@@ -14,6 +14,9 @@ public:
 
   void onTick();
 
+  //Fits the canvas and the layout to the page
+  void fit();
+
   std::shared_ptr<WizardLayout> getLayout();
 
   std::shared_ptr<olivera::CurrentCamera> getCurrentContext();

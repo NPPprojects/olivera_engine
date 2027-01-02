@@ -32,6 +32,7 @@ void DuneSand::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   hasPlaces = false;
 
   core.lock()->prepare([this]() { linkAgain(); return true; });
+  core.lock()->prepare([this]() { return addGrains(); });
   core.lock()->prepare([this]() { buildGrains(); return true; });
   core.lock()->prepareShaders();
 #ifndef __EMSCRIPTEN__
@@ -72,29 +73,51 @@ void DuneSand::addGrain(glm::vec3 _home, glm::vec3 _normal, float _tint, float _
   fixed.insert(fixed.end(), { _home.x, _home.y, _home.z, _normal.x, _normal.y, _normal.z, getRandom(), getRandom(), _tint, _kind });
 }
 
+bool DuneSand::addGrains()
+{
+  const int ALL = FRAME + HAND + HAND + LOOSE;
+  if (homes.empty())
+  {
+    homes = hold.lock()->getGrains(0, FRAME);
+    homes.resize(FRAME);
+    fixed.reserve(ALL * FIXED);
+    moving.reserve(ALL * 6);
+    firstGrain[0] = 0;
+    firstGrain[1] = FRAME;
+    firstGrain[2] = FRAME + HAND;
+  }
+
+  int i = fixed.size() / FIXED;
+  while (i < ALL && core.lock()->getHasTime() == true)
+  {
+    for (int last = std::min(i + 500, ALL); i < last; i++)
+    {
+      if (i < FRAME)
+      {
+        addGrain(homes.at(i).position, homes.at(i).normal, 0.0f, 0.0f);
+      }
+      else if (i < FRAME + HAND + HAND)
+      {
+        //The hands aren't there yet, so their grains don't know where they belong
+        float side = -1.0f;
+        if (i >= FRAME + HAND)
+        {
+          side = 1.0f;
+        }
+        addGrain(DuneGeometry::Grain().position, DuneGeometry::Grain().normal, side, 1.0f);
+      }
+      else
+      {
+        addGrain(glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f), 0.0f, 2.0f);
+      }
+    }
+  }
+  return i == ALL;
+}
+
 void DuneSand::buildGrains()
 {
-  const int COUNTS[3] = { FRAME, HAND, HAND };
-  const float SIDES[3] = { 0.0f, -1.0f, 1.0f };
-  for (int number = 0; number < 3; number++)
-  {
-    firstGrain[number] = fixed.size() / FIXED;
-    std::vector<DuneGeometry::Grain> grains;
-    if (number == 0)
-    {
-      grains = hold.lock()->getGrains(number, COUNTS[number]);
-    }
-    //The hands aren't there yet, so their grains don't know where they belong
-    grains.resize(COUNTS[number]);
-    for (int i = 0; i < grains.size(); i++)
-    {
-      addGrain(grains.at(i).position, grains.at(i).normal, SIDES[number], std::abs(SIDES[number]));
-    }
-  }
-  for (int i = 0; i < LOOSE; i++)
-  {
-    addGrain(glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f), 0.0f, 2.0f);
-  }
+  std::vector<DuneGeometry::Grain>().swap(homes);
   count = moving.size() / 6;
 
   glGenVertexArrays(2, VAO);

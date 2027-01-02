@@ -183,19 +183,58 @@ namespace olivera
       for (auto it : resources->getResources())
       {
         std::shared_ptr<ShaderProgram> shader = std::dynamic_pointer_cast<ShaderProgram>(it);
-        if (shader != nullptr && shader->getIsCompiled() == false)
+        if (shader != nullptr && !shader->getIsCompiled())
         {
           return false;
         }
       }
       return true;
     });
+
+    //Asking a program for the first time waits for all that the graphics chip still has to do, so not all of them in one frame
+    prepare([this]()
+    {
+      for (auto it : resources->getResources())
+      {
+        std::shared_ptr<ShaderProgram> shader = std::dynamic_pointer_cast<ShaderProgram>(it);
+        if (shader != nullptr)
+        {
+          glGetUniformLocation(shader->getID(), "model");
+          if (!getHasTime())
+          {
+            return false;
+          }
+        }
+      }
+      return true;
+    });
+  }
+
+  void Core::giveTime(float _seconds)
+  {
+    timeBegin = SDL_GetPerformanceCounter();
+    timeGiven = _seconds;
+  }
+
+  bool Core::getHasTime()
+  {
+    return (SDL_GetPerformanceCounter() - timeBegin) / (float)SDL_GetPerformanceFrequency() < timeGiven;
+  }
+
+  float Core::getFrameTime()
+  {
+#ifdef __EMSCRIPTEN__
+    //The page knows how often the screen shows one
+    return EM_ASM_DOUBLE({ return Module['frameLength'] ? Module['frameLength']() : 1 / 60; });
+#else
+    return 1.0f / 60.0f;
+#endif
   }
 
   void Core::prepareStep(float _seconds)
   {
-    Uint64 begin = SDL_GetPerformanceCounter();
-    while (preparations.empty() == false)
+    giveTime(_seconds);
+    while (!preparations.empty())
     {
       //It can add others, a list keeps its place meanwhile
       bool isFinished = preparations.front()();
@@ -203,7 +242,7 @@ namespace olivera
       {
         preparations.pop_front();
       }
-      if (isFinished == false || (SDL_GetPerformanceCounter() - begin) / (float)SDL_GetPerformanceFrequency() > _seconds)
+      if (!isFinished || !getHasTime())
       {
         return;
       }
@@ -226,7 +265,7 @@ namespace olivera
     EM_ASM({ Module['isPreparing'] = true; });
     emscripten_set_main_loop_arg(browserFrame, this, 0, true);
 #else
-    while (preparations.empty() == false)
+    while (!preparations.empty())
     {
       prepareStep(1.0f);
     }
@@ -246,9 +285,10 @@ namespace olivera
   {
     Core* core = (Core*)_core;
 
-    if (core->preparations.empty() == false)
+    if (!core->preparations.empty())
     {
-      core->prepareStep(0.005f);
+      //More than half of the frame. The rest is for the page
+      core->prepareStep(0.6f * core->getFrameTime());
       if (core->preparations.empty() == true)
       {
         EM_ASM({ if (Module['prepared']) Module['prepared'](); });
@@ -258,7 +298,7 @@ namespace olivera
 
     //The page can leave out frames, for example on a screen that shows more of them than anyone needs. The canvas keeps
     //the last one until something else is drawn
-    if (EM_ASM_INT({ return Module['frameStart'] ? Module['frameStart']() !== false : true; }) == false)
+    if (!EM_ASM_INT({ return Module['frameStart'] ? Module['frameStart']() !== false : true; }))
     {
       return;
     }

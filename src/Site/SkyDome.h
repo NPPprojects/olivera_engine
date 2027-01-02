@@ -20,12 +20,12 @@ private:
     float magnitude;
   };
 
-  //A few more rows of the Milky Way, true after the last
+  //More rows of the Milky Way, as many as there is time for. True after the last
   bool createGalaxy();
 
-  void createClouds();
+  bool createClouds();
 
-  void createStars();
+  bool createStars();
 
   int createTexture(int _width, int _height, std::vector<unsigned char> &_data);
 
@@ -46,7 +46,9 @@ private:
 
   SkyNoise noise;
   std::vector<unsigned char> galaxy;
+  std::vector<unsigned char> clouds;
   int row;
+  uint32_t starSeed;
 
   GLuint VAO;
   GLuint VBO;
