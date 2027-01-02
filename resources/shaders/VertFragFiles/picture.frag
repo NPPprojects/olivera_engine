@@ -86,7 +86,13 @@ const vec3 NIGHT = vec3(0.031, 0.039, 0.063), EARTH = vec3(0.114, 0.110, 0.106);
 const vec3 PALE  = vec3(0.957, 0.925, 0.871), EMBER = vec3(0.878, 0.569, 0.184);
 const vec3 ICE   = vec3(0.690, 0.882, 1.000);
 const vec3 FIRE  = vec3(0.0, 0.27, 2.12);                                               // where its flame burns
-const vec3 LENS  = vec3(0.325, 0.77, 1.78);                                             // the middle of a lens, until uLens knows better
+// The plain glasses that are there until the drawn ones are. They are as big as the stand-in in DuneStandIn.cpp: LENS is the middle of the
+// right lens, ROUND half its width and how many times as wide as high it is, HINGE where a temple hangs on, seen from between the lenses, and
+// half its height there
+// follow.py: the plain Frame
+const vec3 LENS  = vec3(0.293, 1.040, 1.780), HINGE = vec3(0.559, 0.106, 0.048);
+const vec2 ROUND = vec2(0.204, 1.155);
+// follow.py: end
 
 int   gRoom;
 float gPx;                          // room units per device pixel
@@ -587,72 +593,69 @@ float sticks(vec3 p){                 // three of them, under the flame
   if (lg < 0.05){ lg = sdCone(e, vec3(-0.150, 0.018, 0.050), vec3(0.060, 0.075, -0.020), 0.020, 0.014); lg = min(lg, sdCone(e, vec3(0.155, 0.018, 0.030), vec3(-0.050, 0.080, 0.000), 0.021, 0.014)); lg = min(lg, sdCone(e, vec3(0.020, 0.018, 0.110), vec3(-0.010, 0.085, -0.030), 0.019, 0.013)); }
   return lg;
 }
-vec2 mapHands(vec3 p){                // assets/hands/room.py puts them where they are, and these follow
+vec2 mapHands(vec3 p){                // assets/hands/room.py puts them where they are, and follow.py makes the numbers here
   vec2 r = vec2(sticks(p), 66.0); if (!gSolid) return r;
   vec3 q = vec3(abs(p.x), p.yz); float d = sdTorus((q.xy - uLens.xy)*vec2(1.0, uLens.z/uLens.w), q.z - 1.48, uLens.z + 0.018, 0.022)*0.85;
-  d = min(d, sdCaps(q, vec3(0.629, 1.132, 1.472), vec3(0.609, 1.124, 1.082), 0.030));
-  if (p.x < 0.0){                                             // the magus
-    d = min(d, sdCone(p, vec3(-1.634, 1.095, 1.930), vec3(-3.933, 0.345, 2.080), 0.487, 0.654));
-    d = min(d, sdCone(p, vec3(-1.910, 1.223, 1.898), vec3(-1.164, 1.481, 1.643), 0.193, 0.223));
-    d = min(d, sdCone(p, vec3(-1.110, 1.533, 1.657), vec3(-0.697, 1.414, 1.493), 0.095, 0.073));
-    d = min(d, sdCone(p, vec3(-0.670, 1.414, 1.493), vec3(-0.644, 1.162, 1.460), 0.069, 0.053));
-    d = min(d, sdCone(p, vec3(-1.338, 1.259, 1.745), vec3(-0.630, 1.097, 1.513), 0.111, 0.060));
-    d = min(d, sdCone(p, vec3(-1.167, 1.665, 1.594), vec3(-0.474, 1.972, 1.346), 0.092, 0.048));
-    d = min(d, sdCone(p, vec3(-1.299, 1.718, 1.601), vec3(-0.886, 2.118, 1.371), 0.082, 0.045));
-  } else {                                                    // the smith
-    d = min(d, sdCone(p, vec3(1.784, 0.962, 1.813), vec3(4.005, 0.365, 1.930), 0.259, 0.384));
-    d = min(d, sdCone(p, vec3(1.850, 1.001, 1.805), vec3(1.317, 1.258, 1.686), 0.234, 0.262));
-    d = min(d, sdCone(p, vec3(1.216, 1.428, 1.643), vec3(0.827, 1.494, 1.533), 0.158, 0.132));
-    d = min(d, sdCone(p, vec3(0.801, 1.481, 1.526), vec3(0.658, 1.162, 1.467), 0.112, 0.066));
-    d = min(d, sdCone(p, vec3(1.310, 1.064, 1.760), vec3(0.669, 1.097, 1.513), 0.150, 0.073));
-    d = min(d, sdCone(p, vec3(1.180, 1.703, 1.832), vec3(1.545, 1.359, 2.083), 0.037, 0.042));
-    d = min(d, sdCone(p, vec3(1.414, 0.326, 1.818), vec3(2.164, 0.502, 1.908), 0.037, 0.042));
+  // follow.py: shadows of the hands, but first that of a temple. Then the magus and the smith
+  d = min(d, sdCaps(q, vec3(0.641, 1.134, 1.472), vec3(0.618, 1.121, 1.082), 0.030));
+  if (p.x < 0.0){
+    d = min(d, sdCone(p, vec3(-1.710, 0.736, 1.487), vec3(-2.055, 0.655, 1.565), 0.455, 0.414));
+    d = min(d, sdCone(p, vec3(-1.555, 1.028, 1.456), vec3(-1.305, 1.457, 1.423), 0.265, 0.217));
+    d = min(d, sdCone(p, vec3(-1.181, 1.606, 1.558), vec3(-0.805, 1.476, 1.479), 0.110, 0.092));
+    d = min(d, sdCone(p, vec3(-0.806, 1.483, 1.483), vec3(-0.573, 1.217, 1.422), 0.094, 0.070));
+    d = min(d, sdCone(p, vec3(-1.122, 1.033, 1.494), vec3(-0.631, 1.026, 1.439), 0.100, 0.065));
+    d = min(d, sdCone(p, vec3(-1.259, 1.691, 1.459), vec3(-0.514, 1.722, 1.314), 0.119, 0.095));
+    d = min(d, sdCone(p, vec3(-1.407, 1.634, 1.316), vec3(-0.693, 1.913, 1.246), 0.130, 0.090));
+  } else {
+    d = min(d, sdCone(p, vec3(1.742, 0.854, 1.513), vec3(2.084, 0.789, 1.532), 0.250, 0.265));
+    d = min(d, sdCone(p, vec3(1.472, 1.124, 1.455), vec3(1.308, 1.493, 1.440), 0.290, 0.179));
+    d = min(d, sdCone(p, vec3(1.201, 1.584, 1.554), vec3(0.854, 1.490, 1.471), 0.104, 0.114));
+    d = min(d, sdCone(p, vec3(0.867, 1.503, 1.466), vec3(0.615, 1.244, 1.427), 0.085, 0.077));
+    d = min(d, sdCone(p, vec3(1.105, 0.943, 1.503), vec3(0.657, 1.000, 1.434), 0.118, 0.087));
+    d = min(d, sdCone(p, vec3(1.278, 1.670, 1.454), vec3(0.532, 1.707, 1.342), 0.122, 0.090));
+    d = min(d, sdCone(p, vec3(1.436, 1.623, 1.332), vec3(0.822, 1.910, 1.268), 0.125, 0.136));
   }
+  // follow.py: end
   add(r, d, 62.0); return r;
 }
 
+float plainFrame(vec3 q){             // its front: round lenses, a thick rim
+  vec2 m = (q.xy - vec2(LENS.x, 0.0))*vec2(1.0, ROUND.y);
+  float rim = sdTorus(m, q.z, ROUND.x + 0.021, 0.021);
+  float up = max(abs(length(m) - ROUND.x - 0.027) - 0.022, max(abs(q.z) - 0.022, 0.05 - q.y));
+  float f = smin(rim, up*0.9, 0.02);
+  return smin(f, sdCaps(q, vec3(0.0, 0.089, 0.012), vec3(0.070, 0.080, 0.006), 0.023), 0.04);
+}
 vec2 mapJourney(vec3 p){              // two hands that hold a pair of glasses, until the real ones are there
   if (gHands) return mapHands(p);
   vec2 r = vec2(1e3, 0.0);
-  vec3 q = vec3(abs(p.x), p.y - 0.77, p.z - 1.78);
-  // the Frame: round lenses, a thick rim
-  float rim = sdTorus((q.xy - vec2(0.325, 0.0))*vec2(1.0, 1.04), q.z, 0.262, 0.036);
-  float up = max(abs(length((q.xy - vec2(0.325, 0.0))*vec2(1.0, 1.04)) - 0.272) - 0.034, max(abs(q.z) - 0.032, 0.06 - q.y));
-  float f = smin(rim, up*0.9, 0.03);
-  f = smin(f, sdCaps(q, vec3(0.0, 0.098, 0.018), vec3(0.075, 0.072, 0.010), 0.030), 0.05);
-  f = smin(f, sdRBox(q - vec3(0.585, 0.125, -0.020), vec3(0.048, 0.052, 0.045), 0.02), 0.05);
-  f = min(f, sdRBox(q - vec3(0.610, 0.125, -0.36), vec3(0.018, 0.040, 0.34), 0.014));
-  f = min(f, sdCone(q, vec3(0.610, 0.120, -0.69), vec3(0.600, -0.10, -0.95), 0.036, 0.026));
+  vec3 q = vec3(abs(p.x), p.y - LENS.y, p.z - LENS.z);
+  float f = smin(plainFrame(q), sdRBox(q - vec3(HINGE.xy, -0.020), vec3(0.048, HINGE.z, 0.036), 0.02), 0.04);
+  f = min(f, sdRBox(q - vec3(HINGE.x + 0.020, HINGE.y, -0.36), vec3(0.018, 0.036, 0.34), 0.014));
+  f = min(f, sdCone(q, vec3(HINGE.x + 0.020, HINGE.y - 0.005, -0.69), vec3(HINGE.x + 0.010, HINGE.y - 0.21, -0.95), 0.032, 0.024));
   add(r, f, 61.0);
-  // one hand, seen twice in a mirror
-  float side = p.x < 0.0 ? 62.0 : 63.0;
-  if (length(q - vec3(1.30, -0.02, -0.05)) < 1.02){
-    vec3 pq = q - vec3(1.085, 0.015, -0.035); pq.xy = rot(0.13)*pq.xy; pq.xz = rot(-0.22)*pq.xz;
-    float b = sdRBox(pq, vec3(0.150, 0.178, 0.052), 0.050);                          // the back of the hand
-    b = smin(b, sdCone(q, vec3(1.17, -0.02, -0.02), vec3(1.40, -0.08, -0.05), 0.108, 0.086), 0.08);
-    b = smin(b, sdCone(q, vec3(1.40, -0.08, -0.05), vec3(1.66, -0.15, -0.08), 0.086, 0.100), 0.04);
-    for (int i = 0; i < 4; i++){                              // fingers: the first two hold the rim, the others hang free
-      float k = float(i), y = 0.165 - 0.100*k;
-      vec3 A = vec3(0.985 + 0.012*k*(3.0 - k), y, -0.030), B, C, E;
-      if (i == 0){ B = vec3(0.835, 0.250, 0.015); C = vec3(0.715, 0.235, 0.060); E = vec3(0.640, 0.190, 0.068); }
-      else if (i == 1){ B = vec3(0.810, 0.085, 0.055); C = vec3(0.690, 0.095, 0.088); E = vec3(0.608, 0.070, 0.080); }
-      else if (i == 2){ B = vec3(0.850, -0.075, 0.055); C = vec3(0.745, -0.110, 0.035); E = vec3(0.690, -0.120, -0.020); }
-      else { B = vec3(0.895, -0.200, 0.045); C = vec3(0.815, -0.245, 0.020); E = vec3(0.775, -0.250, -0.030); }
-      float g = sdCone(q, A, B, 0.050, 0.044); g = smin(g, sdCone(q, B, C, 0.045, 0.038), 0.012); g = smin(g, sdCone(q, C, E, 0.038, 0.031), 0.010);
-      b = smin(b, g, 0.014);
-    }
-    float th = sdCone(q, vec3(1.08, 0.115, -0.090), vec3(0.880, 0.165, -0.130), 0.066, 0.050);  // the thumb is behind
-    th = smin(th, sdCone(q, vec3(0.880, 0.165, -0.130), vec3(0.690, 0.135, -0.085), 0.050, 0.036), 0.02);
-    b = smin(b, th, 0.04);
-    // a sleeve, for now only a drawing of one
-    float sl = sdCone(q, vec3(1.50, -0.108, -0.062), vec3(2.42, -0.35, -0.22), 0.150, 0.235);
-    sl = max(sl, -sdCone(q, vec3(1.30, -0.06, -0.03), vec3(1.62, -0.14, -0.08), 0.118, 0.124));
-    sl += 0.007*sin(q.x*34.0 + q.y*13.0)*smoothstep(1.52, 1.75, q.x);
-    add(r, sl*0.8, side + 2.0);
-    add(r, b*0.93, side);
-  } else add(r, length(q - vec3(1.30, -0.02, -0.05)) - 0.90, side);
   add(r, sticks(p), 66.0);
-  return r;
+  // one hand, seen twice in a mirror: the palm, the arm, the thumb, the fingers, and a sleeve, for now only a drawing of one
+  float side = p.x < 0.0 ? 62.0 : 63.0;
+  // follow.py: the plain hand
+  float b = 1e3, g, m;
+  m = length(q - vec3(1.518, -0.036, 0.493)) - 1.05; if (m > 0.12) b = min(b, m); else {
+    vec3 pq = (q - vec3(1.388, 0.259, -0.053))*mat3(-0.565, 0.822, -0.077, -0.444, -0.224, 0.868, 0.696, 0.524, 0.491);
+    b = sdRBox(pq, vec3(0.340, 0.228, 0.112), 0.090);
+    b = smin(b, sdCone(q, vec3(1.475, 0.131, -0.041), vec3(1.622, -0.082, -0.021), 0.140, 0.193), 0.08);
+    b = smin(b, sdCone(q, vec3(1.622, -0.082, -0.021), vec3(1.920, -0.159, 0.314), 0.193, 0.212), 0.04);
+    bool his = p.x < 0.0; float inside = dot(q, his ? vec3(0.889, -0.153, 0.432) : vec3(0.820, -0.180, 0.544)) - (his ? 1.353 : 1.708), sl = max(sdCone(q, his ? vec3(1.464, -0.273, -0.007) : vec3(1.920, -0.193, 0.191), his ? vec3(1.920, -0.173, 1.236) : vec3(1.920, -0.228, 1.250), his ? 0.447 : 0.216, his ? 0.162 : 0.189), -inside); b = max(b, inside - 0.02);
+    sl += 0.006*sin(q.z*18.0 + q.y*13.0)*smoothstep(0.02, 0.25, inside); add(r, sl*0.8, side + 2.0);
+  }
+  m = length(q - vec3(0.966, 0.373, -0.061)) - 0.70; if (m > 0.12) b = min(b, m); else {
+    g = smin(sdCone(q, vec3(1.411, -0.012, 0.048), vec3(1.026, -0.017, -0.003), 0.135, 0.106), sdCone(q, vec3(1.026, -0.017, -0.003), vec3(0.552, -0.009, -0.066), 0.106, 0.044), 0.020); b = smin(b, g, 0.040);
+    g = smin(smin(sdCone(q, vec3(1.099, 0.524, 0.046), vec3(0.760, 0.445, -0.027), 0.099, 0.082), sdCone(q, vec3(0.760, 0.445, -0.027), vec3(0.616, 0.282, -0.058), 0.079, 0.073), 0.012), sdCone(q, vec3(0.616, 0.282, -0.058), vec3(0.525, 0.183, -0.077), 0.071, 0.044), 0.010); b = smin(b, g, 0.014);
+    g = smin(smin(sdCone(q, vec3(1.168, 0.570, -0.041), vec3(0.792, 0.690, -0.108), 0.097, 0.087), sdCone(q, vec3(0.792, 0.690, -0.108), vec3(0.556, 0.637, -0.150), 0.080, 0.071), 0.012), sdCone(q, vec3(0.556, 0.637, -0.150), vec3(0.432, 0.579, -0.173), 0.072, 0.045), 0.010); b = smin(b, g, 0.014);
+    g = smin(smin(sdCone(q, vec3(1.242, 0.541, -0.122), vec3(0.935, 0.754, -0.172), 0.092, 0.077), sdCone(q, vec3(0.935, 0.754, -0.172), vec3(0.708, 0.786, -0.210), 0.086, 0.070), 0.012), sdCone(q, vec3(0.708, 0.786, -0.210), vec3(0.576, 0.773, -0.231), 0.072, 0.045), 0.010); b = smin(b, g, 0.014);
+    g = smin(smin(sdCone(q, vec3(1.308, 0.470, -0.193), vec3(1.135, 0.720, -0.220), 0.087, 0.076), sdCone(q, vec3(1.135, 0.720, -0.220), vec3(0.989, 0.813, -0.242), 0.069, 0.064), 0.012), sdCone(q, vec3(0.989, 0.813, -0.242), vec3(0.870, 0.863, -0.260), 0.059, 0.030), 0.010); b = smin(b, g, 0.014);
+  }
+  add(r, b*0.93, side); return r;
+  // follow.py: end
 }
 
 vec2 map(vec3 P){
@@ -664,21 +667,25 @@ vec2 map(vec3 P){
   return mapJourney(p);
 }
 
-// Boxes around the furniture, six for every room
+// Boxes around the furniture, six for every room. The Journey room has the plain Frame, both plain hands, the sticks, and what throws the drawn hands' shadows
 const vec3 BC[ROOMS*6] = vec3[ROOMS*6](
   vec3(-1.3,1.088,1.119), vec3(1.6,0.922,1.173), vec3(-1.28,2.33,0.32), vec3(0.735,2.518,0.485), vec3(1.605,1.981,1.5), vec3(0.8547,0.3267,1.98),
   vec3(-0.78,0.57,1.49), vec3(1.35,1.08,1.72), vec3(-1.78,0.65,1.26), vec3(0.70,0.26,0.32), vec3(-0.12,2.37,1.90), vec3(-0.33,0.25,1.88),
   vec3(-1.20,1.00,1.22), vec3(1.38,0.66,1.02), vec3(1.88,1.95,1.00), vec3(0.10,2.62,1.05), vec3(1.735,1.87,0.07), vec3(0.0,9.0,0.0),
   vec3(-1.28,0.68,1.28), vec3(1.27,0.60,1.18), vec3(-0.66,2.30,1.05), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0), vec3(0.0,9.0,0.0),
   vec3(-1.32,1.33,1.05), vec3(1.32,1.33,1.05), vec3(-1.50,0.43,1.20), vec3(1.50,0.43,1.22), vec3(-0.78,0.50,1.98), vec3(-1.62,2.215,0.55),
-  vec3(0.0,0.77,1.40), vec3(-1.34,0.72,1.70), vec3(1.34,0.72,1.70), vec3(0.0,0.06,2.12), vec3(-0.99,0.93,1.89), vec3(0.99,0.86,1.68));
+  // follow.py: where the boxes are
+  vec3(0.000,1.040,1.400), vec3(-1.203,1.126,2.273), vec3(1.203,1.126,2.273), vec3(0.000,0.060,2.120), vec3(-1.009,1.127,1.500), vec3(1.010,1.293,1.415));
+  // follow.py: end
 const vec3 BH[ROOMS*6] = vec3[ROOMS*6](
   vec3(0.7,1.138,1.119), vec3(0.4,0.972,1.177), vec3(0.7705,0.58,0.25), vec3(0.985,0.432,0.465), vec3(0.395,0.681,0.45), vec3(0.3641,0.3448,0.1832),
   vec3(0.60,0.59,0.61), vec3(0.65,1.09,0.45), vec3(0.26,0.69,0.62), vec3(0.42,0.33,0.24), vec3(0.48,0.57,0.08), vec3(0.42,0.27,0.42),
   vec3(0.46,1.06,0.46), vec3(0.50,0.74,0.97), vec3(0.18,0.44,0.44), vec3(0.36,0.38,0.36), vec3(0.20,0.78,0.10), vec3(0.01),
   vec3(0.56,0.70,0.50), vec3(0.56,0.62,0.56), vec3(0.54,0.44,0.20), vec3(0.01), vec3(0.01), vec3(0.01),
   vec3(0.72,0.60,0.30), vec3(0.72,0.60,0.30), vec3(0.54,0.46,1.04), vec3(0.54,0.46,1.06), vec3(0.42,0.52,0.42), vec3(0.40,0.27,0.60),
-  vec3(0.68,0.34,0.62), vec3(0.78,0.44,0.40), vec3(0.78,0.44,0.40), vec3(0.20,0.07,0.14), vec3(1.03,1.26,0.86), vec3(1.03,0.90,0.65));
+  // follow.py: half of their sizes
+  vec3(0.630,0.260,0.600), vec3(0.837,0.826,0.966), vec3(0.837,0.826,0.966), vec3(0.200,0.070,0.140), vec3(1.009,0.876,0.468), vec3(1.010,0.754,0.375));
+  // follow.py: end
 
 vec2 mapAll(vec3 P){ return gRoom == LIBRARY ? mapGallery(vec3(P.x, P.y - Y0, -P.z)) : map(P); }   // map() leaves the library out, see marchGallery()
 
@@ -1382,6 +1389,7 @@ Px nightAround(vec3 P, vec3 n, vec3 r, float t, vec2 w, float outline){
 // They have far too many triangles for map(). So assets/hands/room.py drew them once, from where you stand, and here
 // they are lit and engraved from that: how covered a pixel is and a drawing (uLines), the normal and the flame's shadow
 // (uForm), the depth (uDepth), and what it is made of (uKind). Their first row is the top.
+const float MOON = 1.25;              // how wide the pale line along the smith's fingers is, in CSS pixels, with its soft ends
 struct Hand { float a; vec3 col; float tone; float warm; float t; };
 
 float handDepth(vec2 u, float lod){   // coarse, and a zigzag that says it 12 times as finely
@@ -1389,7 +1397,7 @@ float handDepth(vec2 u, float lod){   // coarse, and a zigzag that says it 12 ti
   float v = m + (f > m ? 0.5 : -0.5)*d.y; return mix(v, f, smoothstep(2.0, 3.5, lod))/12.0*2.40 + 0.60;
 }
 
-struct Skin { vec4 drawn; vec3 f, k, n, r, P; float alb, t; };      // what they are like in one place, before any light
+struct Skin { vec4 drawn; vec3 f, k, n, r, P; float alb, t, lod; vec2 u; };      // what they are like in one place, before any light
 
 bool skinAt(vec2 w, float px, out Skin s){
   s.drawn = vec4(0.0); s.t = 1e3;
@@ -1402,7 +1410,7 @@ bool skinAt(vec2 w, float px, out Skin s){
     if (i == 0) z = textureLod(uDepth, u, max(lod - 1.0, 4.5)).r*2.40 + 0.60;
   }
   wb = w + uCam/W*z/(D - z); u = (wb - uHandsBox.xy)/uHandsBox.zw; u.y = 1.0 - u.y;
-  s.drawn = textureLod(uLines, u, max(lod - 0.35, 0.0));
+  s.drawn = textureLod(uLines, u, max(lod - 0.35, 0.0)); s.u = u; s.lod = lod;
   if (s.drawn.a < 0.004) return false;
 
   float fine = max(lod - 1.0, 0.0); s.f = textureLod(uForm, u, fine).rgb; s.k = textureLod(uKind, u, max(lod - 2.0, 0.0)).rgb;
@@ -1410,12 +1418,32 @@ bool skinAt(vec2 w, float px, out Skin s){
   vec2 nn = s.f.xy*2.0 - 1.0; s.n = normalize(vec3(nn, -sqrt(max(1.0 - dot(nn, nn), 0.03))));
   s.t = D - z; s.r = vec3(wb*W, D)/D; s.P = vec3(s.r.xy*s.t, -z); return true;
 }
+// noise() with corners that are whole numbers to the end. hash2 is so touchy that a corner can come out differently in the cells on
+// both sides of it, if the compiler rounds differently there, and then every line on a hand jumps at the border between them
+float corner2(ivec2 i){ uvec2 q = uvec2(i)*uvec2(1597334673u, 3812015801u); return float(((q.x ^ q.y)*1597334673u) >> 8)/16777216.0; }
+float calmNoise(vec2 p){
+  vec2 a = floor(p), f = p - a; ivec2 i = ivec2(a); f = f*f*(3.0 - 2.0*f);
+  return mix(mix(corner2(i), corner2(i + ivec2(1,0)), f.x), mix(corner2(i + ivec2(0,1)), corner2(i + ivec2(1,1)), f.x), f.y);
+}
 // Lines around an arm, a finger or a cable, or along it
 float wayOf(Skin s, out vec3 a1, out vec3 a2){
   float side = s.P.x < 0.0 ? 1.0 : -1.0; bool wound = s.k.y > 0.5;
-  vec3 along = normalize(vec3(0.86*side, 0.34, 0.42)), over = normalize(vec3(-0.30*side, 1.0, 0.38));
+  // follow.py: which way the arms go, and across them
+  vec3 along = vec3(0.985*side, 0.062, 0.159), over = vec3(-0.114*side, 0.934, 0.339);
+  // follow.py: end
   a1 = wound ? along : over; a2 = wound ? over : along;
-  return (noise(s.P.xy*3.0 + s.P.z*2.1) - 0.5)*0.010;
+  return (calmNoise(s.P.xy*3.0 + s.P.z*2.1) - 0.5)*0.010;
+}
+
+// The smith's fingers are dark metal and leather before a dark sky. So they get a fine pale line along their edge, as from the moon: where it
+// is dark behind them. Not before the picture or the lit side of its frame, and not on cables
+float moonAt(vec2 w, float px, Skin s){
+  float rn = rectNorm(w)/S, before = smoothstep(1.0, 1.04, rn)*mix(smoothstep(0.0, 0.16, w.y), 1.0, smoothstep(0.375, 0.395, w.x));
+  float here = smoothstep(0.0, 0.02, w.x)*(1.0 - smoothstep(0.60, 0.74, w.x))*(1.0 - smoothstep(0.35, 0.65, s.k.y)); if (here*before <= 0.0) return 0.0;
+  vec2 d = MOON*uPxr*px/uHandsBox.zw; float lod = max(s.lod + log2(uPxr) - 0.6, 0.0);
+  vec4 a = vec4(textureLod(uLines, s.u - vec2(0.0, d.y), lod).a, textureLod(uLines, s.u - vec2(d.x, 0.0), lod).a, textureLod(uLines, s.u + vec2(d.x, 0.0), lod).a, textureLod(uLines, s.u + vec2(0.0, d.y), lod).a);
+  a = (1.0 - a)*vec4(1.0, 0.85, 0.85, 0.60);                  // above, beside and below: the moon is up there
+  return max(max(a.x, a.y), max(a.z, a.w))*before*here;
 }
 
 Hand handsAt(vec2 w, float px){
@@ -1443,6 +1471,7 @@ Hand handsAt(vec2 w, float px){
   Px o = glowing(min(I, 0.92), hue, cool + c, dot(P, a1) + wob, rate(a1, n, r, h.t), dot(P, a2) - wob, rate(a2, n, r, h.t), extra, mix(NIGHT, EARTH, clamp(hue*1.5, 0.0, 1.0)));
   if (uTone < 0.5) o.ink = max(hatch(dot(P, a1) + wob, rate(a1, n, r, h.t), max((I - 0.045)/0.955, 0.0)), extra);
   h.col = mix(gGround, gLine, o.ink*(1.0 - 0.96*dark)); h.tone = mix(o.tone, 1.0, 0.8*dark); if (alb < 0.10) h.tone = max(h.tone, 0.92); h.warm = gWarm;
+  if (uTone < 0.5 && w.x > 0.0) h.col = mix(h.col, mix(ICE, PALE, 0.5)*0.90, 0.85*moonAt(w, px, skin)*(1.0 - 0.60*smoothstep(0.12, 0.50, I)));
   gPx = keep; return h;
 }
 
@@ -1461,16 +1490,20 @@ float tongue(vec2 f, float g, out vec3 c){
 
 #ifdef LIVE
 // The bare ends of the smith's cables: where the strands leave the cable, the tips of four of them, and two places an arc
-// can jump to, metal or another end. Then how far each is from the wall. Metres, y from the floor. See uLines for the drawing
+// can jump to, metal or another end. The last one is a short in his circuits. Then how far each is from the wall, in metres with y
+// from the floor, and where on the wall you see any of it. See uLines for the drawing
 const int ENDS = 6;
+// follow.py: bare ends
 const vec2 WIRES[ENDS*7] = vec2[ENDS*7](
-  vec2(1.215,1.759), vec2(1.144,1.710), vec2(1.168,1.697), vec2(1.228,1.663), vec2(1.218,1.699), vec2(1.253,1.629), vec2(1.057,1.697),
-  vec2(1.504,1.373), vec2(1.417,1.360), vec2(1.422,1.302), vec2(1.486,1.319), vec2(1.522,1.269), vec2(1.361,1.378), vec2(1.529,1.226),
-  vec2(1.469,0.369), vec2(1.379,0.334), vec2(1.403,0.309), vec2(1.455,0.298), vec2(1.438,0.265), vec2(1.659,0.488), vec2(1.724,0.456),
-  vec2(0.753,1.677), vec2(0.700,1.660), vec2(0.706,1.606), vec2(0.749,1.598), vec2(0.720,1.637), vec2(0.791,1.592), vec2(0.661,1.558),
-  vec2(1.061,0.564), vec2(1.004,0.592), vec2(1.033,0.623), vec2(1.081,0.637), vec2(1.008,0.567), vec2(1.229,0.475), vec2(1.307,0.738),
-  vec2(1.158,1.339), vec2(1.247,1.339), vec2(1.221,1.316), vec2(1.195,1.282), vec2(1.176,1.292), vec2(1.249,1.254), vec2(1.153,1.235));
-const float FROM_WALL[ENDS] = float[ENDS](1.83, 2.03, 1.82, 1.70, 1.72, 1.95);
+  vec2(1.568,1.578), vec2(1.521,1.592), vec2(1.486,1.561), vec2(1.535,1.536), vec2(1.544,1.531), vec2(1.380,1.497), vec2(1.508,1.402),
+  vec2(2.035,1.276), vec2(2.060,1.163), vec2(2.100,1.219), vec2(2.118,1.228), vec2(2.122,1.262), vec2(2.090,1.166), vec2(2.122,1.262),
+  vec2(2.042,0.262), vec2(1.967,0.354), vec2(1.954,0.300), vec2(1.931,0.263), vec2(1.967,0.211), vec2(1.913,0.189), vec2(2.017,0.404),
+  vec2(2.045,0.497), vec2(1.956,0.431), vec2(2.022,0.423), vec2(2.053,0.430), vec2(2.113,0.423), vec2(1.930,0.337), vec2(2.079,0.407),
+  vec2(1.448,0.624), vec2(1.443,0.679), vec2(1.424,0.660), vec2(1.361,0.653), vec2(1.399,0.627), vec2(1.378,0.758), vec2(1.502,0.746),
+  vec2(1.368,1.268), vec2(1.333,1.221), vec2(1.386,1.202), vec2(1.423,1.205), vec2(1.428,1.257), vec2(1.444,1.107), vec2(1.307,1.125));
+const float FROM_WALL[ENDS] = float[ENDS](1.65, 1.73, 1.62, 1.73, 1.56, 1.63);
+const vec4 SPARKS = vec4(0.353, -0.733, 1.085, 0.304);
+// follow.py: end
 const vec3 BLUE = vec3(0.302, 0.651, 1.0), PALEBLUE = vec3(0.749, 0.890, 1.0), HOTTEST = vec3(0.96, 0.985, 1.0);
 
 void over(vec3 c, float a, inout vec4 o){ o = vec4(mix(o.rgb, c, a), o.a + a*(1.0 - o.a)); }
@@ -1496,7 +1529,7 @@ void arc(vec2 q, vec2 a, vec2 b, float seed, int many, float r, float g, inout v
 
 void lightning(vec2 w, float px, inout vec4 o){
   // only near the hand
-  if (w.x < 0.10 || w.x > 1.10 || w.y < -0.75 || w.y > 0.42) return;
+  if (w.x < SPARKS.x || w.y < SPARKS.y || w.x > SPARKS.z || w.y > SPARKS.w) return;
   float lit[ENDS], all = 0.0;
   for (int e = 0; e < ENDS; e++){
     lit[e] = 0.0; float k = float(e), t = D - FROM_WALL[e], g = W/D*px*t;
@@ -1510,9 +1543,9 @@ void lightning(vec2 w, float px, inout vec4 o){
         // 2 to 4 shapes, one after the other
         float many = 2.0 + floor(hash1(n + 3.1)*2.99), shape = floor(since/lasts*many), seed = n + shape*7.7;
         lit[e] = 1.0 - 0.55*since/lasts; all = 1.0;
-        vec2 a = shape < 0.5 ? first : WIRES[e*7 + 1 + int(hash1(seed + 4.0)*3.99)], out_ = normalize(a - root), b;
-        if (goal < 0.42) b = WIRES[e*7 + (goal < 0.26 ? 5 : 6)];                   // it jumps
-        else { float h = (hash1(seed + 5.0) - 0.5)*1.9; b = a + rot(h)*out_*(0.075 + 0.095*hash1(seed + 6.0)); }
+        vec2 a = shape < 0.5 ? first : WIRES[e*7 + 1 + int(hash1(seed + 4.0)*3.99)], out_ = normalize(a - root), b = WIRES[e*7 + (goal < 0.26 ? 5 : 6)];
+        // It jumps, or it ends in the air. Also if it would only get to the strand that it comes from
+        if (goal >= 0.42 || distance(a, b) < 0.03){ float h = (hash1(seed + 5.0) - 0.5)*1.9; b = a + rot(h)*out_*(0.075 + 0.095*hash1(seed + 6.0)); }
         vec3 near = vec3(0.0);
         if (dot(q - a, q - a) < 0.32*0.32){
           arc(q, a, b, seed, 8, 0.0027, g, near);
@@ -1558,10 +1591,10 @@ void lightning(vec2 w, float px, inout vec4 o){
 void light(vec2 w, float px, float solid, bool inside, inout vec3 col, inout float tone){
   float keep = gPx; gPx = px;
   vec3 r = vec3(w*W - uCam, D)/D;
-  vec3 C = gHands ? vec3(uLens.xy, 1.50) : LENS; float big = gHands ? uLens.z/0.250 : 1.0;
+  vec3 C = gHands ? vec3(uLens.xy, 1.50) : LENS; float big = (gHands ? uLens.z : ROUND.x + 0.004)/0.250;
   float t = D - C.z; vec2 q = uCam + r.xy*t - vec2(0.0, Y0 + C.y); float g = W/D*gPx*t, s = sign(q.x);
   if (gT > t){
-    vec2 v = vec2(abs(q.x) - C.x, q.y*(gHands ? uLens.z/uLens.w : 1.04))/big; g /= big; float a = clamp(0.5 - ((gHands ? pow(pow(abs(v.x)/(1.0 + 0.72*v.y), 2.35) + pow(abs(v.y), 2.35), 1.0/2.35) - 0.003 : length(v)) - 0.250)/g, 0.0, 1.0)*solid;
+    vec2 v = vec2(abs(q.x) - C.x, q.y*(gHands ? uLens.z/uLens.w : ROUND.y))/big; g /= big; float a = clamp(0.5 - ((gHands ? pow(pow(abs(v.x)/(1.0 + 0.72*v.y), 2.35) + pow(abs(v.y), 2.35), 1.0/2.35) - 0.003 : length(v)) - 0.250)/g, 0.0, 1.0)*solid;
     if (a > 0.0){
       float z = v.x*s*0.62 + v.y*0.785, band = smoothstep(0.030, 0.045, z)*(1.0 - smoothstep(0.12, 0.135, z)) + smoothstep(0.150, 0.160, z)*(1.0 - smoothstep(0.175, 0.185, z));
       float h = hatch(v.y*0.62 - v.x*s*0.785, g, 0.42)*band;
@@ -1919,6 +1952,13 @@ float placeAt(vec2 p, out vec2 w, out float rn){
   return lv;
 }
 
+// Is the front of the plain Frame here? Steps only through a thin slice, so it's cheap
+bool plainFrameAt(vec2 w, float px){
+  vec3 C = vec3(uCam, -D), r = (vec3(w*W, 0.0) - C)/D; float t = D - LENS.z - 0.08, end = t + 0.16; if (abs(w.y - (LENS.y + Y0)/W*D/(D - LENS.z)) > 0.15) return false;
+  for (int i = 0; i < 16 && t < end; i++){ vec3 P = C + r*t; float d = plainFrame(vec3(abs(P.x), P.y - Y0 - LENS.y, -P.z - LENS.z)); if (d < 3.0*W/D*px*t) return true; t += d/length(r); }
+  return false;
+}
+
 // How solid the things in front of the picture are, one room further out than this one, or two
 float solidAt(float lv){ return lv < 0.5 && lv > -0.5 ? uPass.x : (lv > 0.5 && lv < 1.5 ? uPass.y : 1.0); }
 float solidTwice(float lv){ return lv < 0.5 ? uPass.x*smoothstep(0.0, 1.0, abs(uAl.y)) : (lv < 1.5 ? uPass.x : (lv < 2.5 ? uPass.y : 1.0)); }
@@ -1982,26 +2022,25 @@ void main(){
   // something in the room outside may stand in front of this picture
   Hand hand; hand.a = 0.0; gHands = uHands > 0.999 || uHands > hash2(floor(gl_FragCoord.xy/uPxr) + 0.71);
   Px o; bool hit = false; vec2 wj = w; float glass = isRoom(room, JOURNEY) ? 1.0 : 0.0, inner = gPx, hpx = gPx;
-  float outer = mod(room + NR - 1.0, NR);
+  float outer = mod(room + NR - 1.0, NR), back = 0.0;                    // what we see can stand so many rooms further out
+  bool gym = isRoom(outer, LIBRARY), rims = false;                       // the glasses reach in front of the picture in the library too, where the gym is
+  if (gym){ wj = w*S*S; hpx = inner*S*S; glass = solidTwice(lv); rims = !gHands && glass > 0.5 && plainFrameAt(wj, hpx); }
   if (gHands && isRoom(outer, JOURNEY)){                                 // the hands and the glasses in front of the library
     wj = w*S; hpx = gPx*S; glass = solidAt(lv);
     if (glass > 0.0){ hand = handsAt(wj, hpx); hand.a *= glass; }
-  } else if (rn > (isRoom(outer, JOURNEY) || isRoom(outer, GYM) ? 0.33 : 0.55)){
-    gRoom = int(outer + 0.5);
-    float keep = gPx; gPx *= S;
-    vec2 wo = w*S;
+  } else if (rims || rn > (isRoom(outer, JOURNEY) || isRoom(outer, GYM) ? 0.33 : 0.55)){
+    gRoom = rims ? JOURNEY : int(outer + 0.5);
+    float keep = gPx; gPx *= rims ? S*S : S;
+    vec2 wo = rims ? wj : w*S;
     if (gRoom == LIBRARY ? wo.x < -0.19 && wo.y < -0.10 : gRoom == GYM ? wo.x < -0.32 || wo.x > 0.28 || wo.y < -0.19 || wo.y > 0.19 || (wo.x < -0.05 && wo.y < -0.01) : gRoom == JOURNEY || wo.x < -0.13 || wo.x > 0.13 || wo.y < -0.10 || wo.y > 0.10) o = look(wo, true, hit);
-    float solid = solidAt(lv);
+    float solid = rims ? glass : solidAt(lv);
     if (gRoom == JOURNEY){ wj = wo; glass = solid; hpx = gPx; }
     if (hit){
       if (solid < 0.999 && solid <= hash2(floor(gl_FragCoord.xy/(uPxr*1.5)) + 0.37)) hit = false;
     }
-    if (!hit) gPx = keep; else room = float(gRoom);
+    if (!hit) gPx = keep; else { room = float(gRoom); back = rims ? 2.0 : 1.0; }
   }
-  if (gHands && isRoom(outer, LIBRARY)){                                 // and they reach in front of the picture in the library, where the gym is
-    wj = w*S*S; hpx = inner*S*S; glass = solidTwice(lv);
-    if (glass > 0.0){ hand = handsAt(wj, hpx); hand.a *= glass; }
-  }
+  if (gHands && gym && glass > 0.0){ hand = handsAt(wj, hpx); hand.a *= glass; }
   if (gHands && isRoom(room, JOURNEY) && !hit) hand = handsAt(w, gPx);
   if (hand.a > 0.996){ o.ink = 0.0; o.tone = 1.0; gGround = NIGHT; gLine = PALE; gT = hand.t; }
   else if (!hit){ gRoom = int(room + 0.5); bool dummy; o = look(w, false, dummy); }
@@ -2009,7 +2048,7 @@ void main(){
   // rooms you are not pointing at step back
   float dimmed = uHover.x < -0.5 ? 0.0 : (abs(uHover.x - room) < 0.5 ? 0.0 : uHover.y);
   col = mix(gGround*sheet, gLine, o.ink*(0.955 + 0.06*grain));
-  if (glass > 0.0){ float far = gT; if (gHands && !isRoom(room, JOURNEY)) gT = 1e3; light(wj, hpx, glass, isRoom(room, JOURNEY), col, o.tone); gT = far; }
+  if (glass > 0.0){ float far = gT; if (!isRoom(room, JOURNEY)) gT = 1e3; light(wj, hpx, glass, isRoom(room, JOURNEY), col, o.tone); gT = far; }
   // the line around a picture lies half on this side, so light and dark rooms meet without steps
   if (!hit){
     vec2 e2 = vec2(w.x > 0.0 ? w.x/VMAX.x : w.x/VMIN.x, w.y > 0.0 ? w.y/VMAX.y : w.y/VMIN.y);
@@ -2018,13 +2057,13 @@ void main(){
   }
   if (gHands && glass > 0.0){
     if (hand.a > 0.0){ col = mix(col, hand.col*sheet, hand.a); o.tone = mix(o.tone, hand.tone, hand.a); gWarm = mix(gWarm, hand.warm, hand.a); }
-    if (hand.a > 0.5){ gT = hand.t; if (!isRoom(room, JOURNEY)){ hit = true; room = float(JOURNEY); gRoom = JOURNEY; if (uHover.x > -0.5) dimmed = isRoom(uHover.x, JOURNEY) ? 0.0 : uHover.y; } }
+    if (hand.a > 0.5){ gT = hand.t; if (!isRoom(room, JOURNEY)){ hit = true; back = gym ? 2.0 : 1.0; gPx = hpx; room = float(JOURNEY); gRoom = JOURNEY; if (uHover.x > -0.5) dimmed = isRoom(uHover.x, JOURNEY) ? 0.0 : uHover.y; } }
   }
   if (BALL){
     // It can be in this room, or in one that this one hangs in: then it is in front of all of this
-    float up = floor(mod(room - uBallRoom + 0.5, NR)), at = lv - (hit ? 1.0 : 0.0) - up;
+    float up = floor(mod(room - uBallRoom + 0.5, NR)), at = lv - back - up;
     float seen = uAl.y != 0.0 ? (up < 3.5 ? 1.0 : 0.0) : (at < -1.5 ? 0.0 : 1.0); if (at < -0.5 && at > -1.5) seen *= uPass.x; else if (at < 0.5 && at > -0.5) seen *= uPass.y;
-    float z = pow(S, up); if (uTone > 0.5) o.tone = max(o.tone, 0.30*gWarm); fire((hit ? w*S : w)*z, gPx*z, up < 0.5 ? gT : 1e3, seen, col, o.tone);
+    float z = pow(S, up); if (uTone > 0.5) o.tone = max(o.tone, 0.30*gWarm); fire(w*pow(S, back)*z, gPx*z, up < 0.5 ? gT : 1e3, seen, col, o.tone);
     if (uTone > 0.5){                                         // grey, and the colour of fire where the ball lights
       float v = clamp(1.0 - o.tone, 0.0, 1.0); vec3 c = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.70, 0.30), v*v); c /= dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(1.0), c, clamp(gWarm, 0.0, 1.0))*v; outColor = vec4(min(c, 1.0), 1.0); return;

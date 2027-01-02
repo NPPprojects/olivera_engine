@@ -1,6 +1,7 @@
 #include "DuneLand.h"
 #include "DuneCamera.h"
 #include "DuneExposure.h"
+#include "DuneHold.h"
 #include "DuneLights.h"
 
 #include <algorithm>
@@ -192,6 +193,29 @@ void DuneLand::buildHeightMap()
   glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+void DuneLand::setHold(std::shared_ptr<DuneHold> _hold)
+{
+  hold = _hold;
+}
+
+glm::vec4 DuneLand::getFoot()
+{
+  //From its wrist outwards, in the smith's own centimetres. On a wide screen the arm leaves to the side and never gets there
+  glm::mat4 matrix = hold.lock()->getMatrix(2);
+  glm::vec3 place = glm::vec3(matrix * glm::vec4(19.4f, -2.1f, -0.1f, 1.0f));
+  glm::vec3 arm = glm::normalize(glm::vec3(matrix * glm::vec4(0.95f, -0.2f, 0.28f, 0.0f)));
+  float there = hold.lock()->getSolid(2) * glm::smoothstep(0.4f, 0.75f, -arm.y);
+  if (there <= 0.0f)
+  {
+    return glm::vec4(0.0f, 0.0f, 1.0f, 0.0f);
+  }
+  for (int i = 0; i < 5; i++)
+  {
+    place += arm * ((place.y - getHeight(place.x, place.z)) / -arm.y);
+  }
+  return glm::vec4(place.x, place.z, camera.lock()->getShapeScale() * 5.0f, there);
+}
+
 GLuint DuneLand::getHeightMap()
 {
   return heightMap;
@@ -228,6 +252,7 @@ void DuneLand::drawLand()
   landShader.lock()->setVec3("pageColor", PAGECOLOR);
   landShader.lock()->setFloat("fade", camera.lock()->getFade());
   landShader.lock()->setFloat("height", exposure.lock()->getHeight());
+  landShader.lock()->setVec4("foot", getFoot());
 
   glDisable(GL_CULL_FACE);
   glBindVertexArray(VAO);

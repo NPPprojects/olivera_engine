@@ -205,6 +205,14 @@ void DuneSparks::plan(float _step)
   std::shared_ptr<olivera::CurrentCamera> cameraContext = camera.lock()->getCurrentContext();
   float aspect = cameraContext->getViewport().z / std::max(cameraContext->getViewport().w, 1.0f);
 
+  //On an upright phone two of them lie under the sand, and nothing crackles out of the ground
+  bool isBuried[5] = {};
+  for (int i = 0; i < 5 && isOff == false; i++)
+  {
+    glm::vec3 place = glm::vec3(matrix * glm::vec4(hold.lock()->getEnds().at(i).middle, 1.0f));
+    isBuried[i] = place.y < land.lock()->getHeight(place.x, place.z);
+  }
+
   //Where nothing has crackled for a moment, the end that would be next doesn't wait any longer
   int next = -1;
   quiet += _step;
@@ -216,7 +224,7 @@ void DuneSparks::plan(float _step)
   {
     for (int i = 0; i < 5; i++)
     {
-      if (bursts[i].since > SHORTEST && (next < 0 || bursts[i].wait < bursts[next].wait))
+      if (isBuried[i] == false && bursts[i].since > SHORTEST && (next < 0 || bursts[i].wait < bursts[next].wait))
       {
         next = i;
       }
@@ -232,7 +240,7 @@ void DuneSparks::plan(float _step)
     {
       glm::vec4 screen = cameraContext->getProjection() * cameraContext->getView() * matrix * glm::vec4(hold.lock()->getEnds().at(i).middle, 1.0f);
       glm::vec2 apart = (glm::vec2(screen) / std::max(screen.w, 0.01f) - wind.lock()->getPointer()) * glm::vec2(aspect, 1.0f);
-      if (glm::length(apart) < closest)
+      if (isBuried[i] == false && glm::length(apart) < closest)
       {
         closest = glm::length(apart);
         drawn = i;
@@ -243,7 +251,7 @@ void DuneSparks::plan(float _step)
   {
     Burst &burst = bursts[i];
     burst.since += _step;
-    if (isOff == true)
+    if (isOff == true || isBuried[i] == true)
     {
       burst.left = 0.0f;
       burst.wait = std::max(burst.wait, 0.1f + 0.2f * i);

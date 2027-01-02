@@ -403,7 +403,9 @@ void PicturePainter::planBolts()
 std::vector<glm::ivec4> PicturePainter::findLive()
 {
   //Where the strands leave the cables, as in picture.frag. Metres, y from the floor and z from the far wall
-  const glm::dvec3 PLACES[WIRES] = { glm::dvec3(1.215, 1.759, 1.83), glm::dvec3(1.504, 1.373, 2.03), glm::dvec3(1.469, 0.369, 1.82), glm::dvec3(0.753, 1.677, 1.70), glm::dvec3(1.061, 0.564, 1.72), glm::dvec3(1.158, 1.339, 1.95) };
+  //follow.py: bare ends
+  const glm::dvec3 PLACES[WIRES] = { glm::dvec3(1.568, 1.578, 1.65), glm::dvec3(2.035, 1.276, 1.73), glm::dvec3(2.042, 0.262, 1.62), glm::dvec3(2.045, 0.497, 1.73), glm::dvec3(1.448, 0.624, 1.56), glm::dvec3(1.368, 1.268, 1.63) };
+  //follow.py: end
   struct Box
   {
     glm::dvec2 low;

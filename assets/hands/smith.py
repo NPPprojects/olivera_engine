@@ -1,8 +1,10 @@
 # The smith: the hand on the right that holds the Frame, built from scrap. Run with
-#   blender -b -P assets/hands/smith.py -- [--draft]
-# --draft is quicker and coarser in the texture. Comes out: resources/objects/Site/duneSmith.obj and duneHands.smith.txt,
-# resources/textures/Site/duneSmith.png (color), duneSmithNormal.png (OpenGL way up), duneSmithSurface.png (red occlusion,
-# green roughness, blue metal). The texture has to repeat sideways: cables run around it.
+#   blender -b -P assets/hands/smith.py -- [--frame frame.obj] [--draft]
+# --frame is the Frame he holds, in centimetres and in the scene's axes. It isn't in this repo. Without it he holds the plain
+# glasses the engine draws itself (DuneStandIn.cpp). --draft is quicker and coarser in the texture. Comes out:
+# resources/objects/Site/duneSmith.obj and duneHands.smith.txt, resources/textures/Site/duneSmith.png (color),
+# duneSmithNormal.png (OpenGL way up), duneSmithSurface.png (red occlusion, green roughness, blue metal).
+# The texture has to repeat sideways: cables run around it.
 # Centimetres in the scene's own axes: x right, y up, z towards you, the Frame's middle at the origin.
 import bpy, math, os, sys, time
 import numpy as np
@@ -31,11 +33,90 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+def blend(a, b, k):
+    h = np.maximum(k - np.abs(a - b), 0) / k
+    return np.minimum(a, b) - h * h * (k * .25)
+
+
+# ---- The Frame: how far a place is from it, in real centimetres, and less than 0 inside
+
+def standIn(P):
+    """The engine's own plain glasses, from DuneStandIn.cpp, as far as this hand gets to them: rim, end and temple on the right"""
+    def both(a, b, r):  # Inside both, with a round edge where they meet
+        a, b = a + r, b + r
+        return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - r
+
+    def box(x, y, w, h, r):
+        return both(np.abs(x) - w, np.abs(y) - h, r)
+    x, y, back = P[..., 0], P[..., 1], -P[..., 2]
+    u, v = np.abs(x - 3.42) / (1 + .05 * (y + .12)) / 2.38, np.abs(y + .12) / 2.06
+    far = np.maximum((u ** 2.25 + v ** 2.25) ** (1 / 2.25), 1e-3)
+    hole = (far - 1) / np.maximum(np.hypot(u ** 1.25 / 2.38, v ** 1.25 / 2.06) / far ** 1.25, .2)
+    flat = blend(hole - .33 - .14 * smooth(-1.2, 1.7, y), box(x - 6.2, y - 1.12, .9, .56, .3), .6)
+    front = both(np.maximum(flat, -hole), np.abs(back - .22 - .011 * x * x) - .22, .16)
+    corner = np.maximum(box(x - 6.82, y - 1.12, .26, .54, .17), np.maximum(.45 - back, back - .69))
+    temple = np.maximum(box(x - 6.88 + .035 * np.maximum(back - 2, 0), y - 1.12, .2, .52 - .12 * smooth(0, 6, back), .15), .72 - back)
+    return np.minimum(blend(front, corner, .22), temple)
+
+
+class Glasses:
+    """The same for a model. Its largest part has to be closed, that one says what is inside"""
+    def __init__(self, path):
+        V, parts, part = [], {}, ''
+        for line in open(path):
+            k = line.split()
+            if k and k[0] == 'v':
+                V.append([float(x) for x in k[1:4]])
+            elif k and k[0] == 'usemtl':
+                part = k[1]
+            elif k and k[0] == 'f':
+                c = [int(x.split('/')[0]) - 1 for x in k[1:]]
+                parts.setdefault(part, []).extend((c[0], a, b) for a, b in zip(c[1:], c[2:]))
+        wide = np.ptp(V, 0)
+        assert 12 < wide[0] < 17 and wide[0] > wide[1], '--frame has to be in centimetres, as wide as glasses, x to the right and y up'
+        body = max(parts.values(), key=len)
+        self.all = BVHTree.FromPolygons(V, [f for fs in parts.values() for f in fs])
+        self.body = BVHTree.FromPolygons(V, body)
+        T = A(V)[A(body)]
+        self.out = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+        self.ways = unit(A([(.9, .3, .2), (.3, .9, -.1), (.4, -.2, .9)]))
+
+    def inside(self, p):
+        """On the way out of it you leave it once more than you enter it. Three ways, in case one goes along an edge"""
+        votes = 0
+        for d in self.ways:
+            q, n = A(p), 0
+            while True:
+                hit, _, i, _ = self.body.ray_cast(q.tolist(), d.tolist())
+                if hit is None:
+                    break
+                n += 1 if self.out[i] @ d > 0 else -1
+                q = A(hit) + d * 1e-4
+            votes += n > 0
+        return votes > 1
+
+    def __call__(self, P):
+        P = np.asarray(P, float)
+        out = []
+        for p in P.reshape(-1, 3):
+            d = self.all.find_nearest(p.tolist())[3]
+            out.append(-d if d < .4 and self.inside(p) else d)  # No part of glasses is thicker than twice that
+        return A(out).reshape(P.shape[:-1])
+
+
+frameAt = Glasses(sys.argv[sys.argv.index('--frame') + 1]) if '--frame' in sys.argv else standIn
+
+
+def outOf(P):
+    """The shortest way out of the Frame, or away from it"""
+    return unit(np.stack([frameAt(P + e) - frameAt(P - e) for e in np.eye(3) * .02], -1))
+
+
 # ---- The pose: a real hand first. Columns of a frame are along the bone, to the thumb's side, and out of the back
 
 KNUCKLE = {'index': (8.9, 2.75, .30), 'middle': (9.1, .65, .62), 'ring': (8.55, -1.35, .42), 'little': (7.65, -3.15, -.10)}
 BONES = {'index': (4.3, 2.6, 2.3), 'middle': (4.8, 3.0, 2.4), 'ring': (4.4, 2.8, 2.35), 'little': (3.5, 2.1, 2.1)}
-GIRTH = {'index': (1.0, .92, .84, .74), 'middle': (1.02, .94, .85, .75), 'ring': (.97, .89, .80, .71), 'little': (.86, .78, .71, .63)}
+GIRTH = {'index': (1.0, .92, .84, .74), 'middle': (1.02, .94, .85, .75), 'ring': (.97, .89, .80, .71), 'little': (.86, .78, .71, .63), 'thumb': (1.25, 1.12, 1.02, .88)}
 FINGERS = ['index', 'middle', 'ring', 'little']
 
 
@@ -68,46 +149,48 @@ def thumb(W, H, az, el, twist, mcp, ip):
     return out
 
 
-def touch(seg, r, a=.7):
+def touch(seg, r, a):
+    """Where a fingertip presses, and which way: on its round end, `a` from the flat of the pad towards the very tip"""
     p, q, F = seg
     n = -F[:, 2] * math.cos(a) + F[:, 0] * math.sin(a)
     return q - F[:, 0] * r + n * r, n
 
 
 def base():
-    f = unit(A((-.68, .66, -.30)))
-    d = A((.52, .42, .74))
-    d = unit(d - f * (d @ f))
-    return np.stack([f, np.cross(d, f), d], 1)
+    f = unit(A((-.54, .84, -.11)))
+    y = A((-.34, -.09, .94))
+    y = unit(y - f * (y @ f))
+    return np.stack([f, y, np.cross(f, y)], 1)
 
 
+# He holds the Frame as you hold up your own glasses to look through them: the first finger presses on the hinge from above, the thumb from
+# below, nearly level, and the other three are raised out of the way. Nothing of him is in front of a lens.
+# Wrist, three turns of the hand, the first finger (at the knuckle, sideways, at the middle joint), the thumb: where to start, and how stiff each is
 D = math.pi / 180
-REST = A([24.5, -3, 7, 0, 0, 0, 50 * D, 2 * D, 50 * D, 56 * D, -3 * D, 46 * D, 34 * D, 38 * D, 62 * D, 16 * D, 34 * D])
-LOOSE = A([.3, .3, .3, 14, 14, 14, 3, 9, 4, 3, 9, 4, 2, 2, 1.5, 4, 5])
+REST = A([25.9, -1.25, -1., 2.7 * D, 6.4 * D, 1.6 * D, 57.5 * D, -15.5 * D, 39 * D, 8 * D, 56 * D, 202 * D, 8 * D, 3 * D])
+LOOSE = A([.3, .3, .3, 14, 14, 14, 3, 9, 4, 2, 2, 1.5, 4, 5])
 
 
 def posed(p):
     H = base() @ turn((1, 0, 0), p[3]) @ turn((0, 1, 0), p[4]) @ turn((0, 0, 1), p[5])
     W = p[:3]
-    return W, H, finger(W, H, 'index', p[6], p[7], p[8], p[8] * .45), finger(W, H, 'middle', p[9], p[10], p[11], p[11] * .45), \
-        thumb(W, H, *p[12:17])
+    return W, H, finger(W, H, 'index', p[6], p[7], p[8], 4 * D), thumb(W, H, *p[9:14])
 
 
-# Where the pads press on the Frame, in real centimetres, and which way: the first finger on top of the hinge, the second
-# on the temple behind it, the thumb on the front, near the end of the rim
-GRIP = {'index': (A((6.36, 1.69, -.76)), A((-.10, -.95, -.10))), 'middle': (A((7.03, 1.52, -2.85)), A((-.70, -.70, -.05))),
-        'thumb': (A((6.75, .72, -.46)), A((-.10, .30, -.95)))}
+# Where the two pads touch the Frame, in real centimetres, and which way they press: both on the hinge, just behind the front
+GRIP = {'index': (A((6.55, 1.53, -1.65)), A((-.15, -.97, .10))), 'thumb': (A((6.80, .49, -1.55)), A((0., .97, -.20)))}
+DEEP = .09  # So far a fingertip goes into the Frame, in real centimetres. The leather gives that much (`yieldTo`)
 
 
-def solve():
+def solve(aim, p):
+    """The most comfortable pose that has both pads at their places"""
     def miss(p):
-        W, H, i, m, t = posed(p)
+        W, H, i, t = posed(p)
         r = [(p - REST) * LOOSE * .35]
-        for seg, rad, k in ((i[2], .74 * S, 'index'), (m[2], .75 * S, 'middle'), (t[2], .92 * S, 'thumb')):
-            c, n = touch(seg, rad)
-            r += [(c - GRIP[k][0] * S) * 12, (n - GRIP[k][1]) * 1.2]
+        for seg, rad, a, k in ((i[2], .74 * S, .7, 'index'), (t[2], .94 * S, .2, 'thumb')):
+            c, n = touch(seg, rad, a)
+            r += [(c - aim[k] * S) * 12, (n - GRIP[k][1]) * 1.2]
         return np.concatenate(r)
-    p = REST.copy()
     lam = 1e-2
     e = miss(p)
     for _ in range(200):
@@ -115,25 +198,73 @@ def solve():
         q = p - np.linalg.solve(J.T @ J + lam * np.eye(len(p)), J.T @ e)
         g = miss(q)
         if g @ g < e @ e:
+            done = e @ e - g @ g < 1e-9 * (e @ e)
             p, e, lam = q, g, lam * .5
+            if done:
+                break
         else:
             lam *= 4
+            if lam > 1e9:
+                break
     return p
 
 
-POSE = solve()
-W, H, iSeg, mSeg, tSeg = posed(POSE)
-SEG = {'index': iSeg, 'middle': mSeg, 'thumb': tSeg,
-       'ring': finger(W, H, 'ring', 27 * D, -7 * D, 38 * D, 18 * D), 'little': finger(W, H, 'little', 13 * D, -15 * D, 36 * D, 18 * D)}
-GIRTH['thumb'] = (1.25, 1.12, 1.02, .92)
-ARMDIR = unit(A((.93, -.24, .10)))  # The forearm, out of the picture
+def tip(seg, g):
+    """Places on the leather of a finger's last bone, in real centimetres"""
+    p, q, F = seg
+    L = np.linalg.norm(q - p) / S - g[3]
+    a = np.linspace(0, 2 * math.pi, 33)[:-1]
+    round_ = F[:, 1] * np.cos(a)[:, None] + F[:, 2] * np.sin(a)[:, None]
+    rows = [(x, g[2] + (g[3] - g[2]) * x / L, 1, 0) for x in np.linspace(0, L, 14)] + [(L, g[3], math.cos(b), math.sin(b)) for b in np.linspace(.12, 1.5, 10)]
+    return np.concatenate([p / S + F[:, 0] * x + (round_ * c + F[:, 0] * s) * r for x, r, c, s in rows])
+
+
+def landing(at, n):
+    """The place on the Frame nearest to `at` that faces a finger pressing along `n`"""
+    a = unit(np.cross(n, (1, 0, 0)))
+    k = np.arange(-.6, .61, .05)
+    P = at - n * .6 + (k[:, None, None] * a + k[None, :, None] * np.cross(n, a)).reshape(-1, 3)
+    for _ in range(25):  # From a grid in front of it straight on, until they arrive
+        P += n * np.minimum(frameAt(P), .1)[:, None]
+    P = P[np.abs(frameAt(P)) < .005]
+    P = P[outOf(P) @ n < -.95]
+    return P[np.linalg.norm(P - at, axis=1).argmin()]
+
+
+def hold():
+    """Moves both fingertips until they touch the Frame at those places, as deep as leather gives and no deeper. So other glasses fit too"""
+    aim = {k: v[0] for k, v in GRIP.items()}
+    to = {k: landing(*v) for k, v in GRIP.items()}
+    p = REST
+    for _ in range(40):
+        p = solve(aim, p)
+        far = 0
+        for k, seg in zip(('index', 'thumb'), posed(p)[2:]):
+            n = GRIP[k][1]
+            P = tip(seg[2], GIRTH[k])
+            d = frameAt(P)
+            w = np.exp((d.min() - d) / .03)  # The deeper in the Frame, the more a place counts
+            off = to[k] - w @ P / w.sum()
+            off += n * (d.min() + DEEP - off @ n)  # Along `n` it's only about how deep
+            aim[k] = aim[k] + off * .6
+            far = max(far, np.abs(off).max())
+        if far < .004:
+            break
+    return p
+
+
+POSE = hold()
+W, H, iSeg, tSeg = posed(POSE)
+# The raised ones hang in a loose arc, each higher than the one in front of it: you see them from the thumb's side and can count three
+SEG = {'index': iSeg, 'thumb': tSeg, 'middle': finger(W, H, 'middle', 33 * D, -5 * D, 27 * D, 12 * D),
+       'ring': finger(W, H, 'ring', 16 * D, -6 * D, 22 * D, 14 * D), 'little': finger(W, H, 'little', -11 * D, -7 * D, 21 * D, 10 * D)}
+ARMDIR = unit(A((.95, -.24, .28)))  # The forearm, out of the picture: a little down, and a little towards you
 aX = -ARMDIR
 aZ = H[:, 2] - aX * (H[:, 2] @ aX)
 aZ = unit(aZ)
 ARM = np.stack([aX, np.cross(aZ, aX), aZ], 1)
 ARMLEN = 64.
 ELBOW = 38.
-
 
 
 # ---- The flesh and the glove, as a distance
@@ -145,11 +276,6 @@ def cone(P, a, b, ra, rb):
     t = np.clip(q @ d / (d @ d), 0, 1)
     q = q - t[..., None] * d
     return np.sqrt(np.einsum('...i,...i', q, q)) - (ra + (rb - ra) * t)
-
-
-def blend(a, b, k):
-    h = np.maximum(k - np.abs(a - b), 0) / k
-    return np.minimum(a, b) - h * h * (k * .25)
 
 
 def hand(x, y, z):
@@ -170,7 +296,8 @@ def glove(P):
         palm = d if palm is None else blend(palm, d, .7 * S)
     palm = blend(palm, cone(P, hand(1.2, 1.5, -1.0), SEG['thumb'][0][1], 1.55 * S, 1.2 * S), .7 * S)
     palm = blend(palm, cone(P, hand(1.2, -1.8, -.8), hand(6.2, -2.7, -.8), 1.35 * S, 1.05 * S), .6 * S)
-    palm = blend(palm, cone(P, (SEG['thumb'][0][0] + 2 * SEG['thumb'][0][1]) / 3, hand(6.6, 2.4, -.5), .75 * S, .8 * S), 1.1 * S)
+    for s, x, y, r in ((.72, 6.9, 2.3, .72), (.45, 5.2, 1.9, .95), (.2, 3.4, 1.6, 1.15)):  # The web of the thumb
+        palm = blend(palm, cone(P, SEG['thumb'][0][0] * (1 - s) + SEG['thumb'][0][1] * s, hand(x, y, -.6), r * S, r * S), 1. * S)
     for y in (1.15, -1.15):
         palm = blend(palm, cone(P, hand(.6, y, 0), arm(6, y * 1.35, 0), 1.55 * S, 1.6 * S), .7 * S)
     sleeve = None
@@ -184,7 +311,6 @@ def glove(P):
     lap = (-q[..., 0] / 2.7 + turnAt) % 1.
     sleeve = sleeve - .15 * lap * smooth(1., .8, lap) * smooth(-5, -8, q[..., 0])
     palm = blend(palm, sleeve, .4)
-    out = palm
     digits = None
     for k in FINGERS + ['thumb']:
         g = A(GIRTH[k]) * S
@@ -198,8 +324,10 @@ def glove(P):
             t = (P - f4(p)) @ f4(F[:, 0])
             u = (P - f4(p)) @ f4(F[:, 2])
             c = c + .055 * np.cos(t * 8.5) * np.exp(-(t / 1.1) ** 2) * smooth(.6, -.4, u)
-            d = c if d is None else blend(d, c, .25)
-        d = blend(d, palm, .5 * S if k != 'thumb' else .8 * S)
+            # and is rounder on the inside of it, the more it is bent
+            bent = i and math.acos(min(F[:, 0] @ SEG[k][i - 1][2][:, 0], 1)) / D
+            d = c if d is None else blend(d, c, .25 + .55 * min(bent / 35, 1) * smooth(.3, -.7, u))
+        d = blend(d, palm, {'index': .95, 'thumb': .9}.get(k, .5) * S)
         digits = d if digits is None else np.minimum(digits, d)
     return digits
 
@@ -239,37 +367,11 @@ def kept(name, make, *key):
     """What takes long and didn't change is kept in the temporary folder"""
     import hashlib, inspect, tempfile, pickle
     text = open(__file__).read()
-    text = text[text.index('# ---- The pose'):text.index('def kept(')] + text[text.index('def nets('):text.index('# ---- Parts')] + str(key)
+    text = text[text.index('# ---- The pose'):text.index('def kept(')] + text[text.index('def nets('):text.index('# ---- Parts')] + str(key) + str(POSE.round(6).tolist())
     path = os.path.join(tempfile.gettempdir(), f'smith-{name}-{hashlib.md5(text.encode()).hexdigest()[:10]}.pickle')
     if not os.path.exists(path):
         pickle.dump(make(), open(path, 'wb'))
     return pickle.load(open(path, 'rb'))
-
-# ---- The Frame, as far as the hand has to know it: the distance to the scene's own stand-in (DuneStandIn.cpp), in real centimetres
-
-def frameAt(P):
-    ss, join = smooth, blend
-
-    def box(px, py, hx, hy, r):
-        ox, oy = np.abs(px) - hx + r, np.abs(py) - hy + r
-        return np.hypot(np.maximum(ox, 0), np.maximum(oy, 0)) + np.minimum(np.maximum(ox, oy), 0) - r
-    x, y, Z = np.abs(P[..., 0]), P[..., 1], P[..., 2]
-    z = Z + .011 * x * x + .22
-    # Rim, bridge and the end that the temple hangs on
-    py = y + .12
-    px = (x - 3.42) / (1 + .05 * py)
-    ix, iy, k = np.abs(px / 2.38), np.abs(py / 2.06), 2.25
-    v = (ix ** k + iy ** k) ** (1 / k)
-    d = np.maximum(v ** (k - 1), .01)
-    hole = (v - 1) / np.maximum(np.hypot(ix ** (k - 1) / 2.38 / d, iy ** (k - 1) / 2.06 / d), .2)
-    flat = join(hole - (.33 + .14 * ss(-1.2, 1.7, y)), box(x - 6.2, y - 1.12, .9, .56, .3), .6)
-    ex, ey = np.maximum(flat, -hole) + .16, np.abs(z) - .06
-    front = np.hypot(np.maximum(ex, 0), np.maximum(ey, 0)) + np.minimum(np.maximum(ex, ey), 0) - .16
-    # Corner and temple, as far back as a finger comes
-    b = -Z
-    temple = np.maximum(box(x - 6.88 + .035 * np.maximum(b - 2, 0), y - 1.12, .2, .52 - .12 * ss(0, 6, b), .15), .72 - b)
-    corner = np.maximum(box(x - 6.82, y - 1.12, .26, .54, .17), np.maximum(.45 - b, b - .69))
-    return np.minimum(join(front, corner, .22), temple)
 
 
 def yieldTo():
@@ -285,8 +387,7 @@ def yieldTo():
             m = d < room
             if not m.any():
                 break
-            g = unit(np.stack([frameAt(P[m] + e) - frameAt(P[m] - e) for e in np.eye(3) * .02], -1))
-            P[m] += g * (room - d[m])[:, None]
+            P[m] += outOf(P[m]) * (room - d[m])[:, None]
         p.V[near] = P * S
 
 
@@ -428,14 +529,13 @@ class Plate:
         k = np.where(m < 1e-5, 1, np.maximum(abs(u / m) ** corner + abs(v / m) ** corner, 1e-9) ** (-1 / corner))
         u, v = u * k, v * k
         P = surf((u + 1) / 2, (v + 1) / 2)
-        size = max(np.linalg.norm(P[-1, nv // 2] - P[0, nv // 2]), np.linalg.norm(P[nu // 2, -1] - P[nu // 2, 0]))
         N = self.normal(P, inside)
         # Cut by hand: the outline isn't straight
         rimAt = np.maximum(abs(u), abs(v)) ** 6
         mid = P[nu // 2, nv // 2]
         P = P + (P - mid) * (rimAt * (noise(P * 1.1 + seed * 3.7, seed) - .5) * snip * 2)[..., None]
         h = (fbm(P * .55 + seed * 5.1, seed, 3) - .5) * rough * 2.2
-        for amp, s, t in zip(curl, (-u, u, -v, v), (0, 0, 0, 0)):
+        for amp, s in zip(curl, (-u, u, -v, v)):
             h = h + amp * np.clip((s - .62) / .38, 0, 1) ** 2
         for du, dv, depth, r in dents:
             c = surf(A([[du]]), A([[dv]]))[0, 0]
@@ -593,7 +693,8 @@ def rivet(p, n, r=.26, strip='steel'):
 
 def hexbolt(p, n, r=.30, washer=True, strip='zinc', h=.62, tip=True):
     z = 0
-    if washer:
+    tip = tip and p[0] < FAR
+    if washer and p[0] < FAR:
         lathe([(r * 1.55, -.05), (r * 1.55, .07), (r * .8, .09)], 8, p, n, strip='steel', name='washer')
         z = .09
     lathe([(r * 1.08, z - .05), (r * 1.08, z + r * h), (r * .86, z + r * (h + .16)), (0 if not tip else r * .5, z + r * (h + .16))], 6, p, n, strip=strip,
@@ -604,6 +705,8 @@ def hexbolt(p, n, r=.30, washer=True, strip='zinc', h=.62, tip=True):
 
 def slotted(p, n, r=.27, strip='brass'):
     """A round head with a slot: two halves on a disc"""
+    if p[0] > FAR:
+        return rivet(p, n, r, strip)
     t, b, n = frame(n, RNG.normal(size=3))
     lathe([(r, -.06), (r, r * .22), (0, r * .22)], 8, p, n, strip='dark', name='screw')
     for s in (1, -1):
@@ -632,7 +735,7 @@ def bead(path, normal, w=.25, h=.10, step=.42):
     a = np.linspace(0, math.pi, 6)
     size = noise(np.stack([t * 2.1, t * 0 + n, t * 0], 1), 77) * .7 + .65
     for i in range(len(P)):
-        k = size[i] * (1. if 1 < i < len(P) - 2 else .75 if 0 < i < len(P) - 1 else .15)
+        k = size[i] * (1.1 if i % 2 else .86) * (1. if 1 < i < len(P) - 2 else .75 if 0 < i < len(P) - 1 else .15)
         off = B[i] * (noise(A([t[i] * 1.7, 3., n]), 78) - .5) * .16
         for x in a:
             V.append(P[i] + off + B[i] * math.cos(x) * w * (.75 + .25 * k) + Nn[i] * (math.sin(x) * h * k * 1.3 - .06) + T[i] * math.sin(x) * .09)
@@ -650,6 +753,9 @@ def bead(path, normal, w=.25, h=.10, step=.42):
 WELDS = []
 
 
+FAR = 39 * S  # Further right than this only a very wide picture shows a little of the arm. Bolts and cables are simpler there
+
+
 def tube(path, r, strip, group='cable', sides=7, caps=(True, True), bendy=.09, name='', start=0.):
     """Round, with rings only where it bends"""
     P = np.asarray(path, float)
@@ -659,7 +765,7 @@ def tube(path, r, strip, group='cable', sides=7, caps=(True, True), bendy=.09, n
     for i in range(1, len(P) - 1):
         k = keep[-1]
         far = np.linalg.norm(P[i + 1] - P[k])
-        if math.acos(np.clip(T[i + 1] @ T[k], -1, 1)) > bendy * (2.6 if P[i, 0] < 44 else 3) or far > 5 or abs(rad[i + 1] - rad[k]) > .12 * rad[k]:
+        if math.acos(np.clip(T[i + 1] @ T[k], -1, 1)) > bendy * (1.8 if P[i, 0] < 28 * S else 2.8 if P[i, 0] < FAR else 4) or far > (5 if P[i, 0] < FAR else 8) or abs(rad[i + 1] - rad[k]) > .12 * rad[k]:
             keep.append(i)
     keep.append(len(P) - 1)
     s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])[keep]
@@ -704,7 +810,7 @@ def curve(points, n=24):
 
 # ---- The build
 
-def makeGlove(target=6500, step=.24):
+def makeGlove(target=7500, step=.24):
     lo, n = FIELD.lo, np.ceil((FIELD.n - 1) * FIELD.step / step).astype(int)
     V, F = kept('nets', lambda: nets(sheet(lo, n, step), lo, step), step)
     N = unit(FIELD.slope(V, .2))
@@ -717,12 +823,13 @@ def makeGlove(target=6500, step=.24):
     bpy.context.view_layer.objects.active = ob
     g = ob.vertex_groups.new(name='hidden')
     g.add([int(i) for i in np.nonzero(seen < .5)[0]], 1., 'REPLACE')
-    g.add([int(i) for i in np.nonzero(seen > .5)[0]], .35, 'REPLACE')
+    for k, where in ((.35, seen > .5), (.10, (seen > .5) & (V[:, 0] < 17.5 * S) & (V[:, 2] > -2.2 * S)), (.85, (seen > .5) & (V[:, 0] > 30 * S))):
+        g.add([int(i) for i in np.nonzero(where)[0]], k, 'REPLACE')
     m = ob.modifiers.new('d', 'DECIMATE')
     m.ratio = target / (len(F) * 2)
     m.use_collapse_triangulate = True
     m.vertex_group = 'hidden'
-    m.vertex_group_factor = 1.
+    m.vertex_group_factor = .004
     ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
     V = A([v.co for v in ev.vertices])
     F = A([p.vertices[:] for p in ev.polygons])
@@ -736,8 +843,15 @@ def makeGlove(target=6500, step=.24):
 
 
 def onSheet(o, G, x0, x1, y0, y1, off, order=2, taper=(0, 0), skew=0., high=7., lift=.93):
-    """A sheet laid on the glove from the side G's third column points to: bent like metal, not like skin. Centimetres from o"""
-    x, y = np.meshgrid(np.linspace(x0, x1, 14), np.linspace(y0, y1, 14), indexing='ij')
+    """A sheet laid on the glove from the side G's third column points to: bent like metal, not like skin. Centimetres from o.
+    The edges y0 and y1 are straight, or given at even steps from x0 to x1"""
+    edge = lambda e, u: np.interp(u, np.linspace(0, 1, np.size(e)), np.atleast_1d(e))
+
+    def place(u, v):
+        t = 2 * v - 1
+        lo, hi = edge(y0, u), edge(y1, u)
+        return x0 + (x1 - x0) * u + skew * t, (lo + hi) / 2 + (hi - lo) / 2 * (1 + taper[0] * (1 - u) + taper[1] * u) * t
+    x, y = place(*np.meshgrid(np.linspace(0, 1, 14), np.linspace(0, 1, 14), indexing='ij'))
     q = o + np.stack([x, y, np.full_like(x, high)], -1) @ G.T
     for _ in range(50):
         q = q - G[:, 2] * np.maximum(FIELD(q) - off, -.2)[..., None] * .9
@@ -748,17 +862,19 @@ def onSheet(o, G, x0, x1, y0, y1, off, order=2, taper=(0, 0), skew=0., high=7., 
     up = np.quantile((z - terms(x, y) @ co)[good], lift)
 
     def surf(u, v):
-        t = 2 * v - 1
-        X = x0 + (x1 - x0) * u + skew * t
-        half = (y1 - y0) / 2 * (1 + taper[0] * (1 - u) + taper[1] * u)
-        Y = (y0 + y1) / 2 + half * t
+        X, Y = place(u, v)
         return o + np.stack([X, Y, terms(X, Y) @ co + up], -1) @ G.T
     return surf
 
 
 def onHand(x0, x1, y0, y1, off, skew=0., **kw):
     """The same on the back of the hand, in the hand's own (life size) places"""
-    return onSheet(W, H, x0 * S, x1 * S, y0 * S, y1 * S, off, skew=skew * S, **kw)
+    return onSheet(W, H, x0 * S, x1 * S, A(y0) * S, A(y1) * S, off, skew=skew * S, **kw)
+
+
+def onSide(x0, x1, y0, y1, off, **kw):
+    """The same on the side you see, between the first finger and the thumb: y runs from the back of the hand to its palm"""
+    return onSheet(W, np.stack([H[:, 0], -H[:, 2], H[:, 1]], 1), x0 * S, x1 * S, A(y0) * S, A(y1) * S, off, **kw)
 
 
 def onBone(name, i, s0, s1, a0, a1, off, boxy=2.4, flare=(0, 0), lean=0.):
@@ -778,8 +894,8 @@ def onBone(name, i, s0, s1, a0, a1, off, boxy=2.4, flare=(0, 0), lean=0.):
     return surf
 
 
-def onJoint(name, i, a0, a1, b0, b1, off, boxy=2.2, peak=0., flat=.9):
-    """Over the joint before bone i: a0..a1 along the finger, b0..b1 across it, in degrees"""
+def onJoint(name, i, a0, a1, b0, b1, off, boxy=2.2, peak=0., flat=.9, roll=0.):
+    """Over the joint before bone i: a0..a1 along the finger, b0..b1 across it, in degrees. `roll` slides all of it around the finger"""
     if i == 0:
         p, _, G = SEG[name][0]
         F0 = H
@@ -790,6 +906,7 @@ def onJoint(name, i, a0, a1, b0, b1, off, boxy=2.2, peak=0., flat=.9):
     y = unit(F0[:, 1] + G[:, 1])
     y = unit(y - z * (y @ z))
     x = np.cross(y, z)
+    y, z = turn(x, -roll * D) @ y, turn(x, -roll * D) @ z
     g = GIRTH[name][i] * S + off
 
     def surf(u, v):
@@ -876,7 +993,7 @@ def saddle(p, along, n, width, r, foot=.45, thick=.11, high=None, look='zinc', b
     c = np.cross(n, along)
     high = high or r * 1.0
     a = np.linspace(math.pi, 0, 7)
-    path = [p - c * (r + foot) + n * .1, p - c * (r + .1) + n * .1] + [p + c * r * math.copysign(abs(math.cos(x)) ** .5, math.cos(x)) + n * (.12 + math.sin(x) ** .5 * high * 1.35) for x in a[1:-1]] + [p + c * (r + .1) + n * .1, p + c * (r + foot) + n * .1]
+    path = [p - c * (r + foot) + n * .1, p - c * (r + .1) + n * .1] + [p + c * r * math.copysign(abs(math.cos(x)) ** .36, math.cos(x)) + n * (.12 + math.sin(x) ** .36 * high * 1.35) for x in a[1:-1]] + [p + c * (r + .1) + n * .1, p + c * (r + foot) + n * .1]
     Plate(ribbon(path, along, width), 1, 11, thick, look=look, corner=7, rough=.02, snip=.02, inside=p - n * 2, name='clamp')
     for s, k in zip((-1, 1), bolts):
         q = p + c * s * (r + foot * .62) + n * .12
@@ -889,7 +1006,7 @@ class Rope:
     solid = None
 
     @staticmethod
-    def run(pins, slack=.06, r=.2, ends=(None, None), step=.42, stiff=.35, weight=.012, rounds=150, lift=1., clear=0., wobble=.25):
+    def run(pins, slack=.06, r=.2, ends=(None, None), step=.42, stiff=.35, weight=.012, rounds=150, lift=1., clear=0., wobble=.25, over=False):
         pins = [A(p, float) for p in pins]
         k = len(pins) - 1
         slack = [slack] * k if np.isscalar(slack) else slack
@@ -958,6 +1075,12 @@ class Rope:
                 L = np.linalg.norm(d, axis=2)
                 push = np.maximum(r + orad[near] - L, 0) * .5
                 P += (d / np.maximum(L, 1e-3)[..., None] * push[..., None]).sum(1).clip(-.2, .2) * w[:, None]
+            if over and (it % 4 == 2 or it == rounds - 1):
+                free = np.nonzero(w)[0]
+                for i, g in zip(free, FIELD.slope(P[free])):  # Up onto the metal they would be under
+                    q = Rope.solid.ray_cast((P[i] + g * 1.2).tolist(), (-g).tolist(), 1.2 + r * 1.05)[0]
+                    if q is not None:
+                        P[i] = A(q) + g * r * 1.06
             P[w == 0] = fixed
         # Finer, and round
         Rope.laid.append((P, r))
@@ -989,20 +1112,33 @@ def spark(p, d):
     SPARKS.append((A(p, float), unit(d)))
 
 
-def pack(radii, seed=1, flat=.55):
-    """Cables side by side and on top of each other in a clamp: (sideways, up) of each"""
-    rng = np.random.default_rng(seed)
+def pack(radii, places):
+    """Cables side by side and on top of each other in a clamp: (sideways, up) of each, pressed together from about these places"""
     r = A(radii)
-    q = np.stack([rng.uniform(-1, 1, len(r)) * r.sum() * .5, r + rng.uniform(0, 1, len(r)) * r.mean() * 2], 1)
-    for _ in range(400):
-        q[:, 0] *= .985
-        q[:, 1] -= .02
+    q = A(places, float)
+    for _ in range(2400):
+        q[:, 0] *= .997
+        q[:, 1] -= .004
         d = q[:, None] - q[None]
         L = np.linalg.norm(d, axis=2) + np.eye(len(r))
-        push = np.maximum(r[:, None] + r[None] - L, 0) * (1 - np.eye(len(r)))
+        push = np.maximum(r[:, None] + r[None] + .012 - L, 0) * (1 - np.eye(len(r)))
         q += (d / L[..., None] * push[..., None] * .5).sum(1)
         q[:, 1] = np.maximum(q[:, 1], r)
+    q[:, 0] -= ((q[:, 0] + r).max() + (q[:, 0] - r).min()) / 2
     return q
+
+
+def loom(stops, places, loose=.2):
+    """A bundle from stop to stop (place, way out, how tight). Every cable keeps its place in it, and where nothing holds them they part a little"""
+    P, N = (curve(A([s[k] for s in stops]), 4) for k in (0, 1))
+    hold = np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(stops)), [s[2] for s in stops])
+    s = np.cumsum(np.linalg.norm(np.diff(P, axis=0, prepend=P[:1]), axis=1))
+    T = unit(np.gradient(P, axis=0))
+    N = unit(N - T * (N * T).sum(1)[:, None])
+    c = np.cross(T, N)
+    k = 1 + loose * (1 - hold)
+    way = lambda i, j: (noise(np.stack([s * .16, s * 0 + i * 3.7, s * 0 + j * 5.3], 1), 90) - .5) * .1 * (1 - hold)
+    return [P + c * (x * k + way(i, 0))[:, None] + N * (y * k + way(i, 1))[:, None] for i, (x, y) in enumerate(places)]
 
 
 class Station:
@@ -1019,8 +1155,8 @@ class Station:
 
     def clamp(self, r, width=.7, **kw):
         r = A(r) if np.ndim(r) else np.full(len(self.offs), r)
-        w = (np.abs(self.offs[:, 0]) + r).max() + .03
-        h = (self.offs[:, 1] + r).max() + .03
+        w = (np.abs(self.offs[:, 0]) + r).max() + .07
+        h = (self.offs[:, 1] + r).max() + .07
         saddle(self.p, self.along, self.n, width, w, high=h / 1.35, **kw)
 
 
@@ -1110,7 +1246,7 @@ def bone(name, i, s0, s1, a0, a1, off, nu=5, nv=11, **kw):
 
 
 def joint(name, i, a0, a1, b0, b1, off, nu=4, nv=10, **kw):
-    f = onJoint(name, i, a0, a1, b0, b1, off, **{k: kw.pop(k) for k in ('boxy', 'peak', 'flat') if k in kw})
+    f = onJoint(name, i, a0, a1, b0, b1, off, **{k: kw.pop(k) for k in ('boxy', 'peak', 'flat', 'roll') if k in kw})
     return Plate(f, nu, nv, inside=f.inside, name=f'joint {name}', **kw)
 
 
@@ -1123,7 +1259,7 @@ def facing(name, i):
 def buckle(p, along, n, w=1.25):
     along = unit(along - n * (along @ n))
     c = np.cross(n, along)
-    k = [(-.42, -.5), (.42, -.5), (.5, -.42), (.5, .42), (.42, .5), (-.42, .5), (-.5, .42), (-.5, -.42), (-.42, -.5)]
+    k = [(0, -.5), (.42, -.5), (.5, -.42), (.5, .42), (.42, .5), (-.42, .5), (-.5, .42), (-.5, -.42), (-.42, -.5), (0, -.5)]
     tube([p + n * .24 + along * x * 1.1 + c * y * (w + .42) for x, y in k], .1, 'brass', group='bolt', sides=5, caps=(False, False), bendy=.01, name='buckle')
     tube([p + n * .24 - along * .5, p + n * .34 + along * .1, p + n * .30 + along * .62], .06, 'steel', group='bolt', sides=5, name='prong')
 
@@ -1137,11 +1273,11 @@ def lug(p, d, n, r):
     return p + d * .9 + n * (.06 + r * .5)
 
 
-def side(name, i, s, off):
+def side(name, i, s, off, roll=0.):
     """The pivot at the side of a joint, s=1 on the thumb's side"""
     p, _, F = SEG[name][i]
     G = SEG[name][i - 1][2] if i else F
-    y = unit(F[:, 1] + G[:, 1])
+    y = turn(F[:, 0] + G[:, 0], -roll * D) @ unit(F[:, 1] + G[:, 1])
     return p + y * s * (GIRTH[name][i] * S * .9 + off), y * s
 
 
@@ -1170,67 +1306,72 @@ def build():
     FIELD = Field()
     hx, hy, hz = H.T
 
-    # -- Fingers. Every one was made on another evening
-    joint('index', 0, 14, 44, -74, 80, .17, look='blued', nu=3)
-    k = joint('index', 0, -46, 24, -78, 82, .34, peak=.25, look='steel', nu=8, nv=13, dents=[(.6, .62, .13, .6), (.35, .3, .08, .4)], curl=(0, .08, 0, 0))
-    bone('index', 0, .26, .88, -80, 92, .13, look='steel', boxy=3., curl=(0, .10, 0, .06), dents=[(.6, .7, .09, .55)])
-    joint('index', 1, 6, 40, -72, 76, .17, look='blued', nu=3)
-    joint('index', 1, -36, 18, -78, 82, .33, peak=.10, look='zinc', dents=[(.5, .4, .06, .5)])
-    bone('index', 1, .30, .86, -84, 90, .12, look='rusty', boxy=3.6, curl=(.05, 0, 0, 0))
-    joint('index', 2, -30, 26, -74, 78, .22, look='steel', nu=3)
-    thimble('index', -92, 92, .13, look='steel', top=62, dents=[(.55, .6, .06, .45)])
+    # -- Fingers. Every one was made on another evening. You look at them from the thumb's side, so their plates reach further down there,
+    # and less far on the side where the next finger is close
+    joint('index', 0, 14, 44, -42, 84, .24, look='blued', nu=3)
+    k = joint('index', 0, -46, 24, -42, 88, .34, peak=.25, look='steel', nu=8, nv=13, dents=[(.6, .62, .13, .6), (.35, .3, .08, .4)], curl=(0, .08, 0, 0))
+    bone('index', 0, .26, .88, -30, 112, .13, look='steel', boxy=3., curl=(0, .10, 0, .06), dents=[(.6, .7, .09, .55)])
+    joint('index', 1, 6, 40, -72, 80, .22, look='blued', nu=3)
+    joint('index', 1, -36, 18, -78, 88, .33, peak=.10, look='zinc', dents=[(.5, .4, .06, .5)])
+    bone('index', 1, .30, .86, -66, 116, .12, look='rusty', boxy=3.6, curl=(.05, 0, 0, 0))
+    joint('index', 2, -30, 26, -74, 84, .22, look='steel', nu=3)
+    thimble('index', -74, 112, .13, look='steel', top=62, dents=[(.55, .6, .06, .45)])
 
-    joint('middle', 0, 12, 42, -76, 74, .18, look='steel', nu=3)
-    joint('middle', 0, -42, 22, -80, 80, .35, peak=.16, look='rusty', nu=7, nv=12, boxy=2.8, dents=[(.4, .5, .12, .7)])
-    m = bone('middle', 0, .24, .86, -84, 84, .13, look='zinc', boxy=2.2, curl=(0, .12, 0, 0))
-    joint('middle', 1, -34, 30, -80, 80, .30, peak=.2, look='steel', nu=5)
-    bone('middle', 1, .26, .9, -80, 84, .12, look='steel', boxy=2.6)
-    joint('middle', 2, -26, 28, -74, 74, .22, look='blued', nu=3)
-    thimble('middle', -94, 92, .15, look='brassy', top=66, start=.24)
+    joint('middle', 0, 12, 42, -58, 60, .25, look='steel', nu=3)
+    joint('middle', 0, -42, 22, -58, 60, .35, peak=.16, look='rusty', nu=7, nv=12, boxy=2.8, dents=[(.4, .5, .12, .7)])
+    bone('middle', 0, .24, .86, -64, 110, .13, look='zinc', boxy=2.2, curl=(0, .12, 0, 0))
+    joint('middle', 1, -34, 30, -76, 88, .30, peak=.2, look='steel', nu=5)
+    bone('middle', 1, .26, .9, -66, 112, .12, look='steel', boxy=2.6)
+    joint('middle', 2, -26, 28, -74, 82, .22, look='blued', nu=3)
+    thimble('middle', -84, 112, .15, look='brassy', top=66, start=.24)
 
-    joint('ring', 0, -44, 26, -82, 78, .33, peak=.2, look='steel', nu=6)
-    bone('ring', 0, .22, .48, -100, 96, .13, look='brassy', boxy=2., nu=3)  # Two rings sawn off a pipe
-    bone('ring', 0, .56, .84, -100, 96, .14, look='brassy', boxy=2., nu=3, lean=.03)
-    joint('ring', 1, -36, 26, -78, 78, .27, look='rusty', nu=4)
-    joint('ring', 2, -26, 24, -76, 76, .2, look='steel', nu=3)
-    thimble('ring', -92, 92, .13, look='zinc', start=.34, top=70)
+    joint('ring', 0, -44, 26, -58, 50, .33, peak=.2, look='steel', nu=6)
+    bone('ring', 0, .22, .48, -66, 68, .13, look='brassy', boxy=2., nu=3)  # Two rings sawn off a pipe
+    bone('ring', 0, .56, .84, -66, 72, .14, look='brassy', boxy=2., nu=3, lean=.03)
+    joint('ring', 1, -36, 26, -78, 84, .27, look='rusty', nu=4)
+    joint('ring', 2, -26, 24, -76, 80, .2, look='steel', nu=3)
+    thimble('ring', -86, 104, .13, look='zinc', start=.34, top=70)
 
-    joint('little', 0, -46, 26, -80, 76, .32, peak=.12, look='zinc', nu=5)
-    bone('little', 0, .22, .84, -86, 80, .13, look='paint', boxy=3.2)
-    joint('little', 1, -34, 28, -76, 76, .25, look='steel', nu=4)
-    bone('little', 1, .28, .84, -80, 80, .12, look='steel')
-    thimble('little', -96, 96, .12, look='steel', start=.2)
+    joint('little', 0, -46, 26, -84, 58, .32, peak=.12, look='zinc', nu=5)
+    bone('little', 0, .22, .84, -80, 52, .13, look='paint', boxy=3.2)
+    joint('little', 1, -34, 28, -76, 82, .25, look='steel', nu=4)
+    bone('little', 1, .28, .84, -74, 96, .12, look='steel')
+    thimble('little', -92, 102, .12, look='steel', start=.2)
 
-    t = facing('thumb', 1) * .62
-    joint('thumb', 1, -34, 30, t - 80, t + 80, .58, peak=.12, look='steel', nu=5)
-    bone('thumb', 1, .30, .86, t - 88, t + 88, .20, look='rusty', boxy=2.6, nu=5, curl=(0, .1, 0, 0), dents=[(.5, .6, .08, .6)])
-    joint('thumb', 2, -36, 30, t - 84, t + 84, .26, look='zinc', nu=4, peak=.08)
-    thimble('thumb', t - 104, t + 104, .14, look='steel', start=.3, top=76, dents=[(.5, .6, .08, .6)])
+    # The thumb lies on its back: its nail looks down, and you see its other side. What covers it slid round to there
+    t = facing('thumb', 1) * .5
+    joint('thumb', 1, -25, 30, -85, 85, .60, peak=.12, look='steel', nu=5, roll=t)
+    bone('thumb', 1, .30, .86, t - 84, t + 92, .25, look='rusty', boxy=2.6, nu=5, curl=(0, .1, 0, 0), dents=[(.5, .4, .08, .6)])
+    joint('thumb', 2, -36, 30, -85, 85, .26, look='zinc', nu=4, peak=.08, roll=t)
+    thimble('thumb', t - 80, t + 108, .14, look='steel', start=.3, top=76, dents=[(.5, .4, .08, .6)])
     # Over the ball of the thumb, a lid from something else
     o, q, F = SEG['thumb'][0]
     x = F[:, 0]
     n = A((.05, -.55, .85))
     n = unit(n - x * (n @ x))
     G = np.stack([x, np.cross(n, x), n], 1)
-    f = onSheet((o + q) / 2, G, -2.5, 2.35, -1.9, 1.9, .13, taper=(.12, -.14))
+    f = onSheet((o + q) / 2, G, -2.5, 2.2, -1.85, 1.9, .13, taper=(.12, -.14))
     ball = Plate(f, 9, 9, .16, look='paint', inside=(o + q) / 2 - n * 2, corner=5, curl=(.16, .05, .1, .12), dents=[(.35, .6, .16, .9), (.75, .3, .08, .5)], rough=.10, name='ball')
     for u, v, k in ((.12, .5, 'hex'), (.88, .2, 'rivet'), (.88, .8, 'rivet')):
         q, n = ball.at(u, v)
         hexbolt(q, n, .27) if k == 'hex' else rivet(q, n)
 
     # Pivots and links
-    for name, i, s, off, kind in (('index', 1, 1, .42, 'hex'), ('index', 0, 1, .42, 'hex'), ('index', 2, 1, .30, 'rivet'), ('middle', 1, 1, .36, 'rivet'), ('middle', 1, -1, .36, 'rivet'),
+    for name, i, s, off, kind in (('index', 1, 1, .42, 'hex'), ('index', 0, 1, .42, 'hex'), ('index', 2, 1, .30, 'rivet'), ('middle', 1, 1, .36, 'hex'), ('middle', 1, -1, .36, 'rivet'), ('middle', 2, 1, .36, 'rivet'),
                                   ('ring', 1, -1, .32, 'hex'), ('ring', 1, 1, .3, 'rivet'), ('little', 1, -1, .3, 'hex'), ('little', 0, -1, .4, 'hex'), ('thumb', 1, 1, .36, 'hex'), ('thumb', 1, -1, .36, 'hex'),
                                   ('thumb', 2, 1, .32, 'rivet'), ('thumb', 2, -1, .32, 'hex')):
-        q, n = side(name, i, s, off)
+        q, n = side(name, i, s, off, t if name == 'thumb' else 0)
         hexbolt(q, n, .26) if kind == 'hex' else rivet(q, n, .24)
     a, n = side('index', 0, 1, .62)
     b, n2 = side('index', 1, 1, .62)
     bar(a, b, n + n2, w=.5, look='blued')
+    a, n = side('middle', 1, 1, .56)
+    b, n2 = side('middle', 2, 1, .52)
+    bar(a, b, n + n2, w=.34, t=.1, over=.2, look='steel')
 
     # -- The back of the hand: one good plate, one from a tin box, bolted and stitched together
-    f = onHand(1.6, 7.9, -.3, 3.5, .14, taper=(-.10, .04))
-    big = Plate(f, 12, 9, .17, look='steel', inside=hand(4.5, 1.5, -1), dents=[(.75, .3, .13, .9), (.3, .75, .1, .7)], curl=(.12, .05, 0, .12), rough=.10, name='back')
+    f = onHand(1.8, 7.9, (-.15, -.3, -.3), (2.95, 3.05, 3.15, 3.4, 3.65), .14)
+    big = Plate(f, 12, 9, .17, look='steel', inside=hand(4.5, 1.5, -1), dents=[(.75, .3, .13, .9), (.3, .7, .1, .7)], curl=(.12, .05, 0, 0), rough=.10, name='back')
     f = onHand(2.3, 7.4, -4.1, .25, .34, taper=(-.16, 0), skew=.25)
     tin = Plate(f, 10, 9, .13, look='paint', inside=hand(4.5, -2, -1), dents=[(.3, .3, .16, .8), (.8, .6, .1, .6)], curl=(.05, .1, .3, 0), rough=.12, corner=6, name='back')
     for u0, u1 in ((.06, .42), (.62, .9)):
@@ -1240,49 +1381,78 @@ def build():
     for u, v, k in ((.12, .12, 'hex'), (.5, .08, 'rivet'), (.88, .14, 'hex'), (.9, .5, 'slot'), (.1, .5, 'rivet'), (.5, .9, 'slot')):
         q, n = tin.at(u, v)
         {'hex': hexbolt, 'rivet': rivet, 'slot': slotted}[k](q, n)
-    for u, v, k in ((.1, .88, 'hex'), (.93, .9, 'rivet'), (.93, .35, 'rivet'), (.5, .93, 'rivet'), (.3, .94, 'rivet'), (.72, .94, 'rivet')):
+    for u, v, k in ((.1, .88, 'hex'), (.93, .35, 'rivet')):
         q, n = big.at(u, v)
         {'hex': hexbolt, 'rivet': rivet, 'slot': slotted}[k](q, n)
+    # and the side you see: a gusset between the first finger and the thumb, cut to the back's edge and welded to it
+    flat = onSide(1.8, 7.9, -.93, (.05, .3, 1.0, 1.95, 1.9, 1.1, .5), .20)
+    edge = big.P[:, -1]
+    us = np.linspace(-1, 1, len(edge))
+    us = us * (abs(us) ** 7 + 1) ** (-1 / 7) / 2 + .5
+    meet = lambda u: np.stack([np.interp(u, us, edge[:, k]) for k in range(3)], -1)
+    f = lambda u, v: flat(u, v) + (meet(u) - flat(u, v * 0)) * ((1 - v) ** 2)[..., None]
+    web = Plate(f, 12, 9, .17, look='steel', inside=hand(4.5, 1, -.5), dents=[(.8, .45, .12, .7), (.55, .75, .1, .6)], curl=(.04, .05, 0, .08), rough=.06, snip=.015, corner=7, name='side')
+    for u0, u1 in ((.09, .36), (.40, .67)):
+        q = [(web.at(u, 0), big.at(u, 1)) for u in np.linspace(u0, u1, 12)]
+        bead([(x[0] + y[0]) / 2 + unit(x[1] + y[1]) * .03 for x, y in q], A([unit(x[1] + y[1]) for x, y in q]), w=.24, h=.13, step=.36)
+    for u, v, k in ((.05, .5, 'hex'), (.95, .5, 'rivet'), (.24, .88, 'rivet'), (.44, .94, 'rivet'), (.58, .94, 'rivet'), (.70, .93, 'rivet')):
+        q, n = web.at(u, v)
+        {'hex': hexbolt, 'rivet': rivet, 'slot': slotted}[k](q, n)
 
-    # A strap holds the plate, round the hand and through the web of the thumb
-    c = hand(6.7, .6, -.2)
-    path, across = [], []
-    for a in np.linspace(56, 215, 20):
-        d = H[:, 2] * math.cos(a * D) + H[:, 1] * math.sin(a * D)
-        r = 8.
+    # A strap holds them, round the hand and through the web of the thumb, as tight as it goes
+    plates = BVHTree.FromPolygons(np.concatenate([big.part.V, web.part.V]).tolist(), np.concatenate([big.part.F, web.part.F + len(big.part.V)]).tolist())
+
+    def under(c, d):
+        r = 1.
         for _ in range(60):
-            r -= max(float(FIELD((c + d * r)[None])[0]) - .02 - .25 * smooth(68, 84, a), 0) * .8
-        path.append(c + d * r)
-    path = A(path)
-    path[1:-1] = (path[:-2] + path[2:] + 2 * path[1:-1]) / 4
-    strap = Plate(ribbon(path, hx, 1.25), 2, 18, .16, look='cuff', group='leather', rim='leather', corner=30, rough=.03, snip=.02, inside=c, name='strap')
-    q, n = strap.at(.5, .25)
-    buckle(q, unit(strap.at(.5, .30)[0] - strap.at(.5, .20)[0]), n)
-
-    q, n = strap.at(.5, .95)
+            r -= np.clip(float(FIELD((c + d * r)[None])[0]) - .12, -.5, .5) * .8
+        hit = plates.ray_cast((c + d * 9).tolist(), (-d).tolist(), 9.)[0]
+        return r if hit is None else max(r, np.linalg.norm(A(hit) - c) + .21)
+    c = hand(6.5, .9, -.1)
+    d = A([H[:, 2] * math.cos(a * D) + H[:, 1] * math.sin(a * D) for a in np.linspace(20, 205, 26)])
+    s = np.linspace(-.56, .56, 7)
+    high = A([[under(c + hx * x, e) for x in s] for e in d])
+    lie = (high @ s) / (s @ s)  # It lies aslant where the metal does
+    lie = np.convolve(np.pad(lie, 2, 'edge'), np.ones(5) / 5, 'valid')
+    low = (high - lie[:, None] * s).max(1)
+    r = low.copy()
+    for _ in range(200):
+        P = d * r[:, None]
+        r[1:-1] = np.maximum(low[1:-1], ((P[:-2] + P[2:]) / 2 * d[1:-1]).sum(1))
+    strap = Plate(ribbon(c + d * r[:, None], unit(hx + d * lie[:, None]), 1.1), 2, 20, .16, look='cuff', group='leather', rim='leather', corner=30, rough=.03, snip=.02, inside=c, name='strap')
+    q, n = strap.at(.5, .42)
+    buckle(q, unit(strap.at(.5, .46)[0] - strap.at(.5, .38)[0]), n, 1.05)
+    q, n = strap.at(.5, .05)
     rivet(q, n, .2)
+    # A staple for the thin wires
+    q, n = big.at(.60, .845)
+    staple = Station(q, hx - hy * .35, n, A([[.19 - .127 * k, .075] for k in range(4)]))
+    saddle(q, staple.along, n, .3, .30, foot=.24, thick=.07, high=.15, bolts=('slot', 'slot'))
 
-    # -- The wrist: two lames over each other, then the glove's cuff, cut open and laced
-    f = onArm(-2.6, .6, -84, 86, .20)
-    w1 = Plate(f, 4, 11, .15, look='rusty', inside=f.inside, rough=.06, name='wrist')
-    f = onArm(-.1, 3.2, -88, 84, .38, flare=(0, .15))
+    # -- The wrist: two lames over each other, then the glove's cuff, which is open along the arm
+    f = onArm(-1.5, .6, -44, 112, .20)
+    short = lambda u, v: f(1 - (1 - u) * (.45 + .55 * smooth(15, 75, -44 + 156 * v)), v)  # Not under the plate on the back, which comes towards it when the hand is bent up
+    w1 = Plate(short, 4, 11, .15, look='rusty', inside=f.inside, rough=.05, name='wrist')
+    f = onArm(-.1, 3.2, -42, 128, .46, flare=(0, .12))
     w2 = Plate(f, 4, 11, .16, look='steel', inside=f.inside, rough=.08, dents=[(.6, .4, .12, .8)], name='wrist')
     for w_, v in ((w1, .06), (w1, .94), (w2, .05), (w2, .95)):
         q, n = w_.at(.5, v)
         rivet(q, n)
     # The upper one cracked once, and was closed again
-    q = [w2.at(u, .845 + .012 * math.sin(u * 11)) for u in np.linspace(.04, .78, 10)]
+    q = [w2.at(u, .73 + .012 * math.sin(u * 11)) for u in np.linspace(.04, .78, 10)]
     bead([x[0] - x[1] * .02 for x in q], A([x[1] for x in q]), w=.22)
-    f = onArm(2.6, 7.2, 92, 424, .22, flare=(0, .75), wave=.10)
-    cuff = Plate(f, 6, 26, .26, look='cuff', group='leather', rim='leather', inside=f.inside, rough=.12, corner=12, curl=(0, .15, .1, .1), name='cuff')
+    f = onArm(2.6, 7.2, 138, 462, .22, flare=(0, .55), wave=.08)
+    low = onArm(2.6, 7.2, 138, 462, .12, flare=(0, -.12))
+    lie = lambda u, v: low(u, v) + (f(u, v) - low(u, v)) * smooth(.25, .5, v)[..., None]  # It stands off in front only. Underneath you would look into its dark inside
+    Plate(lie, 6, 26, .26, look='cuff', group='leather', rim='leather', inside=f.inside, rough=.12, corner=12, curl=(0, .15, 0, .1), name='cuff')
 
     # -- The open arm: hoops and bars to hold everything
     for s, look, g in ((9.2, 'steel', 8), (16.2, 'rusty', -6), (23.4, 'steel', 4), (30.8, 'zinc', -3), (47.5, 'rusty', 6)):
-        f = onArm(s, s + 1.0, 118 + g, 118 + g + 350, .42)
-        hoop = Plate(f, 1, 18, .16, look=look, inside=f.inside, rough=.03, snip=.02, corner=12, name='hoop')
-        q, n = armAt(s + .5, 113 + g, .5)
+        f = onArm(s, s + 1.0, 154 + g, 154 + g + 350, .42)
+        Plate(f, 1, 18, .16, look=look, inside=f.inside, rough=.03, snip=.02, corner=12, name='hoop')
+        q, n = armAt(s + .5, 149 + g, .5)
         hexbolt(q, n, .26)
-    for a, s0, s1, look in ((62, 7.6, 32.8, 'steel'), (182, 8.4, 33.4, 'rusty'), (-72, 8.2, 25.6, 'zinc')):
+    for a, s0, s1, look in ((100, 7.6, 32.8, 'steel'), (218, 8.4, 33.4, 'rusty'), (-36, 8.2, 25.6, 'zinc')):
         f = onArm(s0, s1, a - 6, a + 6, .62)
         P0, P1 = f(A([[0.]]), A([[.5]]))[0, 0], f(A([[1.]]), A([[.5]]))[0, 0]
         n = unit(armAt((s0 + s1) / 2, a, 0)[1])
@@ -1296,12 +1466,12 @@ def build():
             hexbolt(q, n1, .25) if s != 16.7 else rivet(q, n1, .27)
 
     # Half a stovepipe over the underside, cut open where something got hot
-    f = onArm(19.2, 30., 96, 172, .30)
+    f = onArm(19.2, 30., 132, 208, .30)
     pipe = Plate(f, 8, 9, .15, look='rusty', inside=f.inside, rough=.10, corner=7, curl=(.05, .2, .1, .1), dents=[(.35, .5, .2, 1.1), (.75, .3, .12, .8)], name='pipe')
     for u, v, k in ((.07, .12, 'rivet'), (.07, .5, 'rivet'), (.07, .88, 'hex'), (.93, .12, 'hex'), (.93, .5, 'rivet'), (.93, .88, 'rivet')):
         q, n = pipe.at(u, v)
         hexbolt(q, n, .27) if k == 'hex' else rivet(q, n)
-    f = onArm(23.2, 27.2, 100, 134, .52)
+    f = onArm(23.2, 27.2, 136, 170, .52)
     patch = Plate(f, 4, 4, .13, look='paint', inside=f.inside, rough=.06, corner=5, curl=(.05, 0, .1, 0), name='patch')
     q = [patch.at(u, .985) for u in np.linspace(.08, .9, 9)]
     bead([x[0] - x[1] * .08 for x in q], A([x[1] for x in q]), w=.22)
@@ -1312,14 +1482,14 @@ def build():
         slotted(q, n, .24)
 
     # -- The elbow: three lames that slide under each other, on a pivot at each side
-    for s0, s1, a0, a1, off, look, dents in ((ELBOW - 6.4, ELBOW - 1.2, 74, 292, .35, 'steel', [(.5, .2, .15, .9)]), (ELBOW + 1.2, ELBOW + 6., 78, 288, .35, 'rusty', [(.5, .3, .15, .9)]),
-                                             (ELBOW - 2.8, ELBOW + 2.8, 70, 296, .62, 'paint', [(.4, .25, .2, 1.1), (.7, .5, .15, .8)])):
+    for s0, s1, a0, a1, off, look, dents in ((ELBOW - 6.4, ELBOW - 1.2, 110, 328, .35, 'steel', [(.5, .2, .15, .9)]), (ELBOW + 1.2, ELBOW + 6., 114, 324, .35, 'rusty', [(.5, .3, .15, .9)]),
+                                             (ELBOW - 2.8, ELBOW + 2.8, 106, 332, .62, 'paint', [(.4, .25, .2, 1.1), (.7, .5, .15, .8)])):
         f = onArm(s0, s1, a0, a1, off)
-        e = Plate(f, 4, 11, .17, look=look, inside=f.inside, rough=.09, snip=.03, dents=dents, name='elbow')
+        e = Plate(f, 2, 7, .17, look=look, inside=f.inside, rough=.09, snip=.03, dents=dents, name='elbow')
         for v in (.03, .97):
             q, n = e.at(.5, v)
             hexbolt(q, n, .42) if look == 'paint' else rivet(q, n, .3)
-    f = onArm(ELBOW + 7.2, ELBOW + 8.6, 30, 385, .32)
+    f = onArm(ELBOW + 7.2, ELBOW + 8.6, 66, 421, .32)
     Plate(f, 1, 17, .22, look='cuff', group='leather', rim='leather', inside=f.inside, rough=.05, corner=20, name='belt')
 
     # Cables may not go through any of this
@@ -1329,100 +1499,104 @@ def build():
 
     makeGlove()
 
-    # -- Thin pistons: one works the thumb, one the first finger
-    a, n = w1.at(.35, .84)
+    # -- A thin piston works the thumb
+    a, n = w1.at(.35, .9)
     p, _, F = SEG['thumb'][1]
-    low = 1 if F[1, 1] < 0 else -1  # The side of the joint that is underneath
-    n2 = unit(F[:, 2] * math.cos(52 * D) + F[:, 1] * low * math.sin(52 * D))
-    b = p + n2 * (GIRTH['thumb'][1] * S + 1.05)
-    piston(a + n * .85, b, n + n2, r=.25, part=.52)
-    lathe([(.3, -.2), (.3, .85), (0, .85)], 7, a, n, strip='dark', name='post')
-    lathe([(.2, -.7), (.2, 0), (0, 0)], 6, b, n2, strip='dark', name='post')
+    n2 = unit(F[:, 2] * math.cos(66 * D) - F[:, 1] * math.sin(66 * D))  # The side of its joint that you see, a little underneath
+    b = p + n2 * (GIRTH['thumb'][1] * S + 1.15)
+    piston(a + n * 1.25, b, n + n2, r=.25, part=.52)
+    lathe([(.3, -.2), (.3, 1.25), (0, 1.25)], 7, a, n, strip='dark', name='post')
+    lathe([(.2, -.8), (.2, 0), (0, 0)], 6, b, n2, strip='dark', name='post')
     # and a spring pulls the first finger open again
-    a, n = big.at(.93, .72)
-    a = a + n * .5
+    a, n = big.at(.93, .87)
+    a = a + n * .62
     slotted(a, n, .2)
-    lathe([(.13, -.6), (.13, .02), (0, .02)], 6, a, n, strip='steel', name='post')
-    b, n2 = side('index', 0, 1, .80)
+    lathe([(.13, -.72), (.13, .02), (0, .02)], 6, a, n, strip='steel', name='post')
+    b, n2 = side('index', 0, 1, .86)
     d = unit(b - a)
     L = np.linalg.norm(b - a)
-    helix((a + b) / 2, d, .17, .045, 11, L * .56, strip='steel', group='bolt', sides=3, per=7)
+    helix((a + b) / 2, d, .17, .045, 10, L * .56, strip='steel', group='bolt', sides=3, per=6)
     for q, e in ((a, 1), (b, -1)):
         tube([q, q + d * e * L * .22], .045, 'steel', group='bolt', sides=4, name='hook')
 
-    # -- The board on the back of the hand
-    q, n = big.at(.42, .55)
-    bp, bx, by = board(q + n * .72, hx + hy * .15, n)
+    # -- The board, on the gusset, where you can watch it work
+    q, n = web.at(.36, .56)
+    bp, bx, by = board(q + n * .72, hx - hz * .39, n)
     bz = n
 
     # -- Solenoids on the fingers, pushing the next joint
     ends = {}
-    for name, s, a in (('index', .50, -18), ('middle', .52, 8), ('ring', .5, 0), ('little', .5, 10)):
+    for name, s, a in (('index', .50, 14), ('middle', .52, 24), ('ring', .5, 16), ('little', .5, 16)):
         p, q, F = SEG[name][0]
         f = onBone(name, 0, s, s + .01, a, a + .01, .27)
         c = f(A([[0.]]), A([[0.]]))[0, 0]
         n = unit(F[:, 2] * math.cos(a * D) + F[:, 1] * math.sin(a * D))
-        ends[name] = solenoid(c, F[:, 0], n, r=.34 if name != 'little' else .28, L=1.5 if name != 'little' else 1.1)
+        r = .34 if name != 'little' else .28
+        ends[name] = (*solenoid(c, F[:, 0], n, r=r, L=1.5 if name != 'little' else 1.1), (F[:, 1] * math.cos(a * D) - F[:, 2] * math.sin(a * D)) * r)
 
-    # -- The main bundle: along the arm, over the wrist, to the fingers
+    # -- Thin wire from the board to every finger's muscle
+    for k, (name, col) in enumerate((('index', 'ochre'), ('middle', 'red'), ('ring', 'blue'), ('little', 'grey'))):
+        e, d, rim = ends[name]
+        o = bp.at(.90 - .13 * k, .04)[0] + bz * .16
+        path = Rope.run([o, staple.pin(k), e + rim + d * .06], [.10 + .03 * (3 - k), .03 + .02 * k], .07, ends=(-by, -d), step=.36, over=True, wobble=.1)
+        tube(path, .062, col, sides=4, bendy=.05, name='wire')
+
+    # -- The main bundle: along the arm, over the wrist, to the fingers and the board
     rad = [.27, .22, .22, .18, .18, .15, .15, .13]
-    kind = ['black', 'grey', 'black', 'braid', 'red', 'ochre', 'blue', 'black']
-    off = pack(rad, 3)
-    st = []
-    for s, a in ((ARMLEN - .3, 6), (47.2, 14), (30.4, 4), (23.0, 14), (15.9, 8), (8.9, 18)):
-        p, n = armAt(s, a, .75 if s < 60 else .3)
-        st.append(Station(p, -ARM[:, 0], n, off))
-    p, n = w2.at(.45, .56)
-    st.append(Station(p, -ARM[:, 0], n, off))
+    kind = ['black', 'grey', 'black', 'braid', 'red', 'ochre', 'black', 'blue']
+    off = pack(rad, [(-.35, .3), (.15, .3), (.6, .3), (1., .2), (-.8, .2), (-.6, .7), (.4, .8), (-.1, .9)])
+    held = [(47.2, 48), (30.4, 38), (23.0, 48), (15.9, 42), (8.9, 49)]
+    stops = [(*armAt(ARMLEN - .3, 40, .3), 1)]
+    for (s0, a0), (s1, a1) in zip([(ARMLEN - .3, 40)] + held, held):
+        k = max(int((s0 - s1) / 2.4), 2)
+        stops += [(*armAt(s0 + (s1 - s0) * x, a0 + (a1 - a0) * smooth(0, 1, x), .75 - .24 * math.sin(math.pi * x)), 0) for x in np.arange(1, k) / k] + [(*armAt(s1, a1, .75), 1)]
+    q, n = armAt(7., 49, 0)  # Over the edge of the cuff
+    stops.append((A(Rope.solid.ray_cast((q + n * 3).tolist(), (-n).tolist(), 3.)[0]) + n * .2, n, .6))
+    q, n = w2.at(.45, .47)
+    stops.append((q + n * .06, n, 1))
+    st = [Station(q, -ARM[:, 0], n, off) for q, n, tight in stops if tight == 1]
     for x in st[1:]:
         x.clamp(rad, .75)
-    goal = {0: 'index', 1: 'middle', 2: 'ring', 3: 'little'}
-    for i, r in enumerate(rad):
-        pins = [x.pin(i) for x in st]
-        slack = [.02, .02 + .06 * RNG.random(), .02 + .07 * RNG.random(), .03 + .10 * RNG.random(), .03 + .11 * RNG.random(), .02 + .06 * RNG.random()]
-        if i in goal:
-            e, d = ends[goal[i]]
-            pins.append(e)
-            path = Rope.run(pins, slack + [.09 + .05 * RNG.random()], r, ends=(None, -d))
-            r = [r] * len(path)
-        elif i in (4, 5):
-            e = bp.at(.02, .62 + .2 * (i - 4))[0] + bz * .2 - bx * .02
-            path = Rope.run(pins + [e], slack + [.14], r, ends=(None, -bx))
-        else:
-            path = Rope.run(pins, slack, r)
-        tube(path, r, kind[i], sides=7 if rad[i] > .2 else 6 if rad[i] > .16 else 5, bendy=.12, name='cable')
+    goal = ['index', 'middle', 'ring', 'little']
+    for i, (r, path) in enumerate(zip(rad, loom(stops, off))):
+        Rope.laid.append((path, r))
+        go = unit(path[-1] - path[-2])
+        if i < 4:
+            e, d, _ = ends[goal[i]]
+            path = np.concatenate([path, Rope.run([path[-1], e], .05 + .05 * RNG.random(), r, ends=(go, -d), over=True, wobble=.1)[1:]])
+        elif i < 6:
+            e = bp.at(.02, .82 - .2 * (i - 4))[0] + bz * .2 - bx * .02
+            path = np.concatenate([path, Rope.run([path[-1], e], .10, r, ends=(go, -bx), wobble=.1)[1:]])
+        tube(path, r, kind[i], sides=7 if r > .2 else 6 if r > .16 else 5, bendy=.12, name='cable')
 
-    # Thin wire from the board to every finger's muscle, twisted in pairs by hand
-    for k, (name, col) in enumerate((('index', 'ochre'), ('middle', 'red'), ('ring', 'blue'), ('little', 'grey'))):
-        e, d = ends[name]
-        o = bp.at(.97, .25 + .16 * k)[0] + bz * .1
-        path = Rope.run([o, e + bz * .25 - d * .1], .10 + .05 * k, .07, ends=(bx, None), step=.36)
-        tube(path, .068, col, sides=4, bendy=.10, name='wire')
-    # A second, heavier bundle comes down the arm as far as a block of screws
-    p, n = armAt(11.4, 44, .1)
+    # A second, heavier bundle comes down the arm, as far as a block of screws on one of the bars
+    rad2 = [.3, .3, .24]
+    off2 = pack(rad2, [(.3, .3), (0, .9), (-.3, .3)])
+    way = [(ARMLEN - .3, 66, .2, 1), (55, 70, .2, 0), (48, 74, .5, 0), (46.8, 74, .5, 1), (42, 75, .3, 0), (37, 74, .3, 0), (33.6, 73, .3, 1), (31.3, 73, .5, 0), (27.6, 75, .3, 0), (23.9, 77, .5, 0), (19.6, 78, .2, 1)]
+    stops = [(*armAt(*x[:3]), x[3]) for x in way]
+    st2 = [Station(q, -ARM[:, 0], n, off2) for q, n, tight in stops if tight]
+    for x in st2[1:]:
+        x.clamp(rad2, .75)
+    p, n = armAt(11.4, 91, .72)
     c = unit(np.cross(n, ARM[:, 0]))
-    box(p, unit(-ARM[:, 0]), c, n, .62, 1.25, .62, 'board', 'dark', foot=.5)
-    off2 = pack([.3, .3, .24], 5)
-    s1, s4, s3, s2 = (Station(q, -ARM[:, 0], m, off2) for q, m in (armAt(ARMLEN - .3, 36, .15), armAt(46.8, 44, .15), armAt(33.6, 40, .15), armAt(19.6, 47, .15)))
-    for i, (r, col) in enumerate(((.3, 'red'), (.3, 'black'), (.24, 'ochre'))):
-        e = p + c * (i - 1) * .78 + n * .3 - (-ARM[:, 0]) * .62
-        path = Rope.run([s1.pin(i), s4.pin(i), s3.pin(i), s2.pin(i), e], [.02, .03, .04 + .05 * RNG.random(), .06 + .05 * i], r, ends=(None, -ARM[:, 0]))
+    box(p, unit(-ARM[:, 0]), c, n, .62, 1.02, .62, 'board', 'dark', foot=.02)
+    for i, (r, col, path) in enumerate(zip(rad2, ('red', 'black', 'ochre'), loom(stops, off2))):
+        Rope.laid.append((path, r))
+        e = p + c * (i - 1) * .64 + n * .3 - ARM[:, 0] * .56
+        path = np.concatenate([path, Rope.run([path[-1], e], .04, r, ends=(unit(path[-1] - path[-2]), -ARM[:, 0]), wobble=.1)[1:]])
         tube(path, r, col, sides=7, bendy=.12, name='cable')
-        slotted(p + c * (i - 1) * .78 + n * .62, n, .24, strip='zinc')
-    s2.clamp([.3, .3, .24], .7)
-    s3.clamp([.3, .3, .24], .8)
-    s4.clamp([.3, .3, .24], .8)
+        slotted(p + c * (i - 1) * .64 + n * .62, n, .24, strip='zinc')
     # Three cells in a row, soldered to each other, and a valve that shouldn't be needed
     d = -ARM[:, 0]
     for k in range(3):
-        p, n = armAt(26.4, 66 + k * 13., .78)
+        p, n = armAt(26.4, 102 + k * 13., .78)
         lathe([(0, -2.2), (.64, -2.2), (.70, -2.1), (.70, 2.0), (.62, 2.1), (.26, 2.1), (.26, 2.32), (0, 2.32)], 9, p, d, group='board', strip=('black', 'ochre', 'black')[k], name='cell')
-    f = lambda s: ribbon(A([armAt(s, a, .78)[0] + armAt(s, a, 0)[1] * (.86 if 60 < a < 98 else -.35) for a in (54, 58, 62, 70, 79, 88, 96, 100, 104)]), ARM[:, 0], .55)
+    f = lambda s: ribbon(A([armAt(s, a, .78)[0] + armAt(s, a, 0)[1] * (.86 if 96 < a < 134 else -.35) for a in (90, 94, 98, 106, 115, 124, 132, 136, 140)]), ARM[:, 0], .55)
     for s in (24.9, 27.7):
         Plate(f(s), 1, 14, .08, look='zinc', corner=20, rough=.01, snip=.02, inside=arm(s), name='band')
-        q, n = armAt(s, 52, .5)
+        q, n = armAt(s, 88, .5)
         slotted(q, n, .24)
-    p, n = armAt(13.2, -14, .3)
+    p, n = armAt(13.2, 18, .3)
     lathe([(.62, -.2), (.62, .35), (.52, .45), (0, .45)], 9, p, n, group='board', strip='dark', name='socket')
     lathe([(.40, .44), (.40, .62), (.24, .72), (.24, 1.9), (.10, 2.05), (0, 2.05)], 8, p, n, strip='zinc', name='plates')
     for k in range(3):
@@ -1432,7 +1606,7 @@ def build():
         tube([o + n * .4, o + n * 1.2, o + n * 2.0], .035, 'steel', group='bolt', sides=3, name='pin')
     helix(p + n * 1.3, n, .33, .045, 4, 1.0, strip='glow', group='glow', sides=3, per=7)
     # A big old capacitor, held by two bands
-    p, n = armAt(18.4, 92, .95)
+    p, n = armAt(18.4, 128, .95)
     d = -ARM[:, 0]
     lathe([(0, -2.4), (.80, -2.4), (.92, -2.3), (.92, 2.2), (.86, 2.3), (.86, 2.2), (0, 2.2)], 12, p, d, group='board', strip='blue', name='can')
     for s in (-1.5, 1.3):
@@ -1443,28 +1617,27 @@ def build():
     # -- What hangs loose
     def loose(p0, d0, p1, d1, r, strip, n=8, long=1.3, wave=.25, seed=1, mark=True):
         P = hermite(p0, d0, p1, d1, 30, wave, seed)
-        tube(P, r, strip, sides=7, bendy=.08, name='loose cable')
+        k = 9 + seed  # Mended once, with tape
+        for q in (P[:k + 1], P[k + 4:]):
+            tube(q, r, strip, sides=7, bendy=.06, name='loose cable')
+        tube(P[k:k + 5], [r * 1.15, r * 1.24, r * 1.3, r * 1.24, r * 1.15], 'black' if strip != 'black' else 'grey', group='rubber', sides=7, bendy=.05, name='tape')
         d = unit(P[-1] - P[-2])
         splay(P[-1], d, r, n=n, long=long)
-        k = 9 + seed  # Mended once, with tape
-        tube(P[k:k + 5], [r * 1.05, r * 1.22, r * 1.28, r * 1.22, r * 1.05], 'black' if strip != 'black' else 'grey', group='rubber', sides=7, bendy=.05, name='tape')
         if mark:
             spark(P[-1] + d * long * .8, d)
         Rope.laid.append((P, r))
+    # Where they end, in real centimetres from the Frame's middle: free all around. On an upright phone the arm comes up out of the sand
+    # and the flame stands right beside it. There the grey one ends short of the flame, and the red one and the coil's in the sand
+    at = lambda x, y, z: A((x, y, z)) * S
     w = st[-1]
-    loose(w.pin(6), w.along * 6 + w.n * 16, W + A((-6.1, 13.1, 1.7)), A((-5, -9, 3)), .17, 'blue', seed=2, wave=.6)
-    loose(w.pin(7) + w.n * .1, w.along * 2 + w.n * 13, W + A((-1.3, 7.3, 6.3)), A((-5, -8, 1)), .2, 'black', seed=3, n=9, long=1.5, wave=.4)
-    p, n = armAt(9.7, 92, .62)
+    loose(w.pin(7), w.along * -1 + w.n * 9, at(17., 5.9, 3.2), A((-8, -5, 2)), .15, 'blue', seed=2, wave=.35)
+    loose(w.pin(6), w.along * -3 + w.n * 13, at(22.2, 2.6, 4.6), A((4, -4, 2)), .18, 'black', seed=3, n=9, long=1.5, wave=.2)
+    p, n = armAt(13.6, 112, .62)
     p = lug(p, ARM[:, 0], n, .24)
-    loose(p, ARM[:, 0] * 10 + n * 1, W + A((-2.3, -7.5, 1.6)), A((-5, -7, 1)), .24, 'red', seed=4, n=10, long=1.5, wave=.7)
-    p, n = big.at(.95, .1)
-    loose(p + n * .2 - hx * 2.2, hx * 5 + hz * 9, W + A((-13.1, 11.9, -1.7)), A((-3, -8, 2)), .15, 'black', seed=5, n=7, long=1.2, wave=.4)
-    p, n = armAt(9.7, 134, .62)
-    p = lug(p, ARM[:, 0], n, .2)
-    loose(p, ARM[:, 0] * 14, W + A((-8.5, -4.7, -1.5)), A((-5, 7, 3)), .2, 'grey', seed=6, n=9, wave=1.0)
+    loose(p, ARM[:, 0] * 9 + n * 13, at(22.1, -8.35, 2.6), A((-9, 2, 1)), .24, 'red', seed=4, n=10, long=1.5, wave=.5)
 
-    # -- The coil under the wrist, and its two leads
-    p, n = armAt(2.4, 78, 1.35)
+    # -- The coil under the wrist. One of its leads came off
+    p, n = armAt(2.4, 118, 1.62)
     d = unit(-ARM[:, 0] + n * .05)
     lathe([(0, -2.2), (.2, -2.2), (.2, 2.2), (0, 2.2)], 7, p, d, strip='dark', name='core')
     P = helix(p, d, .72, .125, 9, 3.0, sides=4)
@@ -1472,13 +1645,16 @@ def build():
         lathe([(0, 1.62), (.95, 1.62), (.95, 1.8), (0, 1.8)], 10, p, d * s, group='board', strip='dark', name='cheek')
         q = p + d * s * 1.95
         lathe([(.3, -.1), (.3, .16), (.16, .3), (0, .3)], 6, q, d * s, strip='zinc', name='nut')
+    loose(p + d * 2.2, d * 6 + A((0, 0, 5)), at(22.3, -5.9, 4.6), A((-1, -8, 1)), .15, 'black', seed=5, n=7, long=1.2, wave=.3)
+    p, n = armAt(9.7, 170, .62)
+    p = lug(p, ARM[:, 0], n, .2)
+    loose(p, ARM[:, 0] * 11 + A((0, 0, -9)), at(15.6, -4.4, 1.2), A((-6, 5, 3)), .2, 'grey', seed=6, n=9, wave=.5)
 
     # -- The hose, under the arm to the thumb's plate
-    th = SEG['thumb'][0]
     e, n = hoseEnd()
-    p0, n0 = armAt(31.2, 104, .95)
-    p1, n1 = armAt(16.4, 126, .95)
-    p2, n2 = armAt(9.0, 122, 1.0)
+    p0, n0 = armAt(31.2, 140, .95)
+    p1, n1 = armAt(16.4, 154, .95)
+    p2, n2 = armAt(9.0, 150, 1.0)
     path = Rope.run([p0, p1, p2, e], [.05, .05, .10], .46, ends=(ARM[:, 0], -n), stiff=.55, step=.6, weight=.02)
     tube(path, .46, 'hose', group='rubber', sides=10, bendy=.07, name='hose')
     # It starts at a tap on the pipe's end
@@ -1488,16 +1664,16 @@ def build():
     lathe([(.4, -1.2), (.4, 0), (0, 0)], 7, p0 + d * .1, n0, strip='dark', name='foot')
     d = unit(path[-1] - path[-4])
     lathe([(.3, -.4), (.3, .5), (.44, .5), (.44, .8), (0, .8)], 6, path[-1], d, strip='brass', name='fitting')
-    lathe([(.95, -.55), (.95, -.02), (.88, .04), (0, .04)], 12, e - n * .55, n, group='plate', strip='steel', name='flange')
+    lathe([(.88, -.55), (.88, -.06), (.82, .02), (0, .02)], 16, e - n * .55, n, group='plate', strip='steel', name='flange')
     jubilee(path[-5], unit(path[-3] - path[-7]), .48, n)
     s = Station(p1 - n1 * .5, -ARM[:, 0], n1, A([[0, .46]])); s.clamp(.5, .8)
     s = Station(p2 - n2 * .5, -ARM[:, 0], n2, A([[0, .46]])); s.clamp(.5, .8)
 
 
 def hoseEnd():
-    """On the thumb's root, on the side that looks down and away"""
+    """On the thumb's root, underneath and a little away from you"""
     p, q, F = SEG['thumb'][0]
-    n = A((.10, -.62, -.78))
+    n = A((.10, -.92, -.34))
     n = unit(n - F[:, 0] * (n @ F[:, 0]))
     c = p + (q - p) * .30 + n * 6
     for _ in range(60):
@@ -1906,7 +2082,7 @@ def seams(P):
                     pts.append(p + (q - p) * t + F[:, 1] * s0 * g - F[:, 2] * g * .25)
             SEAMS.append(curve(A(pts), 5))
         # From the first finger's side down to the wrist, and round the ball of the thumb
-        SEAMS.append(onto(curve(A([hand(8.6, 3.7, -.4), hand(6.6, 3.9, -.9), hand(4.4, 3.6, -.6), hand(2., 2.6, .3), hand(-.4, 2.2, .7)]), 8)))
+        SEAMS.append(onto(curve(A([SEAMS[0][4], hand(7.4, 3.8, -.5), hand(6.3, 3.8, -.8), hand(4.4, 3.6, -.6), hand(2., 2.6, .3), hand(-.4, 2.2, .7)]), 8)))
         SEAMS.append(onto(curve(A([hand(6.2, 3.4, -1.6), hand(5., 4.6, -1.2), hand(3.6, 4.6, 0.), hand(2.2, 3.6, .6)]), 8)))
     best, run = np.full(len(P), 9.), np.zeros(len(P))
     for s in SEAMS:
@@ -2080,7 +2256,7 @@ def paint(V, N, F, G, I, L, E, uv, AO, res):
             q = P[m][close]
             w[close] = np.min([np.linalg.norm(q - x, axis=1) for x in welds[::2]], 0) if len(q) else 9.
             C[m], R[m], M[m], h[m] = metal(P[m], Nn[m], Ec[m], ao[m], look, tones[m], Lc[m], w, 0)
-    tally(C, R, h, P, Lc, A([p.name == 'back' and p.look == 'steel' for p in PARTS])[I][t], I[t])
+    tally(C, h, Lc, A([p.name == 'wrist' and p.look == 'steel' for p in PARTS])[I][t])
     # From heights to normals, only between texels of the same piece
     Himg = np.zeros((res, res)); Himg[on] = h
     piece = np.full((res, res), -1); piece[on] = I[t]
@@ -2114,19 +2290,17 @@ def paint(V, N, F, G, I, L, E, uv, AO, res):
     return col, rough, met, aoi, Nimg
 
 
-def tally(C, R, h, P, L, which, part):
+def tally(C, h, L, which):
     """Somebody counted the nights, with a scriber"""
     m = np.nonzero(which)[0]
-    x, y = L[m, 0], L[m, 1]
-    x = x - x.max() + 1.15
-    y = y - y.max() + 1.3
+    y, x = L[m, 0] - .55, L[m, 1]
+    x = x - x.min() * .19 - x.max() * .81
     for i in range(9):
         k, j = divmod(i, 5)
-        ox, oy = -.0, -k * 1.15 - .0
         if j < 4:
-            a, b = (ox + .02 * (i % 3), oy + j * .2), (ox + .62 - .03 * (i % 2), oy + j * .2 + .05)
+            a, b = (.02 * (i % 3), k * 1.15 + j * .2), (.62 - .03 * (i % 2), k * 1.15 + j * .2 + .05)
         else:
-            a, b = (ox + .08, oy - .1), (ox + .5, oy + .75)
+            a, b = (.08, k * 1.15 - .1), (.5, k * 1.15 + .75)
         a, b = A(a), A(b)
         q = np.stack([x, y], 1) - a
         d = b - a

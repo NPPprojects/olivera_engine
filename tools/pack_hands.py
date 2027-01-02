@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Puts the two hands of the Journey page into one file, which only that page loads.
 
-  tools/pack_hands.py ~/Software/website/src/engine/hands.js
+  tools/pack_hands.py <folder>/hands.js
 
 The models are shortened to 4 decimals and gzipped, the textures become JPGs (needs ffmpeg), each in strips of 256 rows from
 the top down: unpacking a whole one takes longer than a frame. The page unpacks all of it into the engine's file system, where the scene

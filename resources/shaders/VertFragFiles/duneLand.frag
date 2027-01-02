@@ -15,6 +15,7 @@ uniform sampler2D moonShadow;
 uniform vec3 pageColor;
 uniform float fade;
 uniform float height;
+uniform vec4 foot; // Where an arm goes into the sand: x, z, how thick it is there, and how much of it has come
 
 // Colors were picked on a screen, light adds up in numbers of its own
 vec3 toLight(vec3 color)
@@ -98,6 +99,16 @@ void main()
     float distance = length(toFlame);
     float facing = max(dot(normal, toFlame / distance), 0.0);
     float strength = flameLight * 1.15 / (0.55 + distance * distance * 0.42);
+
+    // An arm in the sand stands in the flame's light: how far beside the arm does it come past? And close to it little light gets down at all
+    vec2 toFoot = foot.xy - p;
+    float beyond = length(toFoot) / foot.z;
+    float along = clamp(dot(toFoot, toFlame.xz) / dot(toFlame.xz, toFlame.xz), 0.0, 1.0);
+    float beside = length(toFoot - toFlame.xz * along) / foot.z;
+    strength *= 1.0 - 0.9 * foot.w * smoothstep(0.0, 0.12, along) * (1.0 - smoothstep(0.9 - min(beyond * 0.1, 0.5), 1.1 + beyond * 0.14, beside));
+    float open = 1.0 - 0.72 * foot.w * (1.0 - smoothstep(0.8, 2.0, beyond));
+    color *= open;
+    strength *= open;
     vec3 warm = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.66, 0.30), exp(-distance * 0.8));
     color += sand * warm * strength * (facing * 0.9 + 0.1);
 

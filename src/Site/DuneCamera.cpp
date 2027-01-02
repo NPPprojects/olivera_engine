@@ -58,7 +58,7 @@ DuneCamera::View DuneCamera::getWideView(int _number)
     wide.target = glm::vec3(0.0f, 1.86f, 0.0f);
     wide.angle = 19.0f;
     wide.spread = 1.83f;
-    wide.shapePosition = glm::vec3(0.0f, 1.8f, 0.6f);
+    wide.shapePosition = glm::vec3(0.0f, 1.55f, 0.6f);
     wide.shapeScale = 0.155f;
     wide.shapeYaw = 0.1f;
     wide.flameScale = 0.85f;
@@ -93,12 +93,13 @@ DuneCamera::View DuneCamera::getTallView(int _number)
 
   if (_number == 1)
   {
-    //No room for two arms side by side, so one comes from above and the other from below
+    //No room for two arms side by side, so one comes from above and the other from below. The raised fingers point to the right
     tall.position = glm::vec3(0.0f, 2.1f, 17.6f);
     tall.angle = 26.6f;
     tall.spread = 1.71f;
-    tall.shapePosition = glm::vec3(0.28f, 2.77f, 0.5f);
-    tall.shapeScale = 0.155f;
+    //High and small enough that the sand leaves some of the smith's arm
+    tall.shapePosition = glm::vec3(0.0f, 3.1f, 0.5f);
+    tall.shapeScale = 0.14f;
     tall.shapeYaw = 0.15f;
     tall.shapeRoll = -1.15f;
     tall.fade = 0.3f;
@@ -107,7 +108,7 @@ DuneCamera::View DuneCamera::getTallView(int _number)
   {
     tall.position = glm::vec3(0.0f, 1.1f, 6.4f);
     tall.target = glm::vec3(0.0f, 1.6f, 0.0f);
-    tall.shapePosition = glm::vec3(0.28f, 2.3f, -0.8f);
+    tall.shapePosition = glm::vec3(0.0f, 2.3f, -0.8f);
     tall.shapeRoll = -1.15f;
     tall.shapeScale = 0.155f;
     tall.shapeYaw = 0.15f;

@@ -311,8 +311,8 @@ void DuneHold::loadEnds()
   //Where they are on the plain hand
   ends.clear();
   ends.resize(5);
-  const glm::vec3 PLACES[5] = { glm::vec3(26.0f, 3.6f, 1.0f), glm::vec3(24.2f, 4.6f, 0.4f), glm::vec3(28.6f, -11.4f, 1.8f), glm::vec3(26.6f, -12.0f, 1.2f), glm::vec3(31.0f, 2.4f, -1.0f) };
-  const glm::vec3 DIRECTIONS[5] = { glm::vec3(-0.7f, 0.6f, 0.2f), glm::vec3(-0.7f, 0.6f, 0.2f), glm::vec3(-0.6f, -0.7f, 0.3f), glm::vec3(-0.6f, -0.7f, 0.3f), glm::vec3(-0.3f, 0.9f, 0.2f) };
+  const glm::vec3 PLACES[5] = { glm::vec3(20.5f, 6.4f, 2.4f), glm::vec3(23.4f, 5.0f, 3.0f), glm::vec3(21.6f, -8.2f, 3.4f), glm::vec3(18.4f, -7.4f, 2.6f), glm::vec3(26.4f, 3.4f, 4.4f) };
+  const glm::vec3 DIRECTIONS[5] = { glm::vec3(-0.7f, 0.7f, 0.1f), glm::vec3(-0.6f, 0.8f, 0.1f), glm::vec3(-0.8f, -0.5f, 0.2f), glm::vec3(-0.9f, -0.4f, 0.1f), glm::vec3(-0.4f, 0.9f, 0.2f) };
   for (int i = 0; i < 5; i++)
   {
     ends.at(i).middle = PLACES[i];
@@ -484,17 +484,6 @@ glm::mat4 DuneHold::getMatrix(int _number)
   matrix = glm::translate(matrix, glm::vec3(side * away * 9.0f, -away * 3.0f, 0.0f));
   glm::vec3 hinge = glm::vec3(side * 6.9f, 1.1f, -0.6f);
   matrix = glm::translate(matrix, hinge);
-  if (hasFrame == true && _number == 2)
-  {
-    //The smith's fingers were fitted to a plain Frame. The real one has its hinges further back, so he moves by a few millimetres.
-    //The magus was fitted to the real one
-    glm::vec3 grip = glm::vec3(side * 6.6f, 0.95f, -1.5f) - hinge;
-    glm::vec3 shift = glm::vec3(0.003f, -0.118f, -0.416f);
-    glm::vec3 turning = glm::vec3(-0.0452f, -0.0233f, -0.0344f);
-    matrix = glm::translate(matrix, grip + shift);
-    matrix = glm::rotate(matrix, glm::length(turning), glm::normalize(turning));
-    matrix = glm::translate(matrix, -grip);
-  }
   matrix = glm::rotate(matrix, 0.012f * std::sin(time * 0.7f + side), glm::vec3(0.0f, 0.0f, 1.0f));
   return glm::translate(matrix, -hinge);
 }

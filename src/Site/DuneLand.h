@@ -6,6 +6,8 @@ class DuneCamera;
 
 class DuneExposure;
 
+class DuneHold;
+
 class DuneLights;
 
 class DuneLand : public olivera::Component
@@ -17,6 +19,9 @@ public:
   void onDisplay();
 
   float getHeight(float _x, float _z);
+
+  //One of the hands may come up out of the sand
+  void setHold(std::shared_ptr<DuneHold> _hold);
 
   //The heights around the flame, for the grains that land there
   GLuint getHeightMap();
@@ -45,6 +50,9 @@ private:
 
   void buildHeightMap();
 
+  //Where the smith's arm goes into the sand: x, z, how thick it is there, and how much of it has come
+  glm::vec4 getFoot();
+
   void drawSky();
 
   void drawLand();
@@ -52,6 +60,7 @@ private:
   std::weak_ptr<DuneCamera> camera;
   std::weak_ptr<DuneLights> lights;
   std::weak_ptr<DuneExposure> exposure;
+  std::weak_ptr<DuneHold> hold;
   std::weak_ptr<olivera::ShaderProgram> skyShader;
   std::weak_ptr<olivera::ShaderProgram> landShader;
   std::weak_ptr<olivera::VertexArray> square;

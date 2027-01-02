@@ -233,44 +233,50 @@ DuneGeometry DuneStandIn::getHand(int _side)
     thick = 1.22f;
   }
 
-  //Palm and the four fingers. The first two and the thumb hold the hinge
-  form.add(palm, 1.4f, { glm::vec3(27.0f, -3.4f, -2.0f) * m, glm::vec3(17.2f, 2.9f, -1.6f) * m }, { 2.0f * thick, 1.35f * thick });
-  form.add(palm, 1.4f, { glm::vec3(27.0f, -4.2f, -2.4f) * m, glm::vec3(16.4f, 0.9f, -2.6f) * m }, { 2.1f * thick, 1.4f * thick });
-  form.add(palm, 1.4f, { glm::vec3(27.4f, -5.0f, -2.8f) * m, glm::vec3(16.8f, -1.2f, -3.4f) * m }, { 2.0f * thick, 1.3f * thick });
-  form.add(palm, 1.4f, { glm::vec3(28.0f, -5.8f, -3.0f) * m, glm::vec3(18.2f, -3.2f, -4.0f) * m }, { 1.8f * thick, 1.15f * thick });
-  form.add(finger, 0.5f, { glm::vec3(17.2f, 2.9f, -1.6f) * m, glm::vec3(12.4f, 5.6f, -1.2f) * m, glm::vec3(9.2f, 4.6f, -0.9f) * m, glm::vec3(7.3f, 2.4f, -0.7f) * m }, { 1.12f * thick, 0.95f * thick, 0.82f * thick, 0.62f * thick });
-  form.add(finger, 0.5f, { glm::vec3(16.4f, 0.9f, -2.6f) * m, glm::vec3(11.6f, 3.4f, -3.6f) * m, glm::vec3(8.6f, 2.9f, -3.2f) * m, glm::vec3(7.6f, 1.4f, -2.4f) * m }, { 1.14f * thick, 0.96f * thick, 0.82f * thick, 0.62f * thick });
-  form.add(finger, 0.5f, { glm::vec3(16.8f, -1.2f, -3.4f) * m, glm::vec3(12.2f, -1.6f, -5.0f) * m, glm::vec3(9.4f, -3.4f, -4.8f) * m, glm::vec3(8.6f, -5.4f, -4.0f) * m }, { 1.08f * thick, 0.9f * thick, 0.78f * thick, 0.58f * thick });
-  form.add(finger, 0.5f, { glm::vec3(18.2f, -3.2f, -4.0f) * m, glm::vec3(14.8f, -5.0f, -5.4f) * m, glm::vec3(13.0f, -7.0f, -5.2f) * m, glm::vec3(12.6f, -8.8f, -4.4f) * m }, { 0.95f * thick, 0.78f * thick, 0.68f * thick, 0.5f * thick });
-  form.add(finger, 0.8f, { glm::vec3(24.5f, -4.0f, 0.2f) * m, glm::vec3(17.4f, -2.6f, 2.2f) * m, glm::vec3(11.8f, -1.0f, 1.8f) * m, glm::vec3(7.8f, 0.6f, 0.5f) * m }, { 1.7f * thick, 1.4f * thick, 1.1f * thick, 0.72f * thick });
+  //Palm and the four fingers. The first finger holds the hinge from above and the thumb from below, the others are raised
+  form.add(palm, 1.4f, { glm::vec3(18.9f, -1.5f, 0.1f) * m, glm::vec3(12.9f, 5.8f, 1.1f) * m }, { 1.9f * thick, 1.2f * thick });
+  form.add(palm, 1.4f, { glm::vec3(18.9f, -1.6f, -0.6f) * m, glm::vec3(13.7f, 6.4f, -1.0f) * m }, { 1.9f * thick, 1.25f * thick });
+  form.add(palm, 1.4f, { glm::vec3(18.8f, -1.8f, -1.3f) * m, glm::vec3(14.5f, 6.0f, -3.0f) * m }, { 1.8f * thick, 1.2f * thick });
+  form.add(palm, 1.4f, { glm::vec3(18.7f, -2.0f, -1.9f) * m, glm::vec3(15.3f, 5.3f, -4.9f) * m }, { 1.6f * thick, 1.05f * thick });
+  form.add(finger, 0.5f, { glm::vec3(12.9f, 5.8f, 1.1f) * m, glm::vec3(8.7f, 4.8f, -0.4f) * m, glm::vec3(6.9f, 2.9f, -1.3f) * m, glm::vec3(6.1f, 2.2f, -1.7f) * m }, { 1.08f * thick, 0.9f * thick, 0.8f * thick, 0.66f * thick });
+  form.add(finger, 0.5f, { glm::vec3(13.7f, 6.4f, -1.0f) * m, glm::vec3(9.5f, 8.7f, -2.4f) * m, glm::vec3(6.6f, 8.6f, -3.5f) * m, glm::vec3(5.2f, 8.3f, -4.1f) * m }, { 1.1f * thick, 0.92f * thick, 0.8f * thick, 0.66f * thick });
+  form.add(finger, 0.5f, { glm::vec3(14.5f, 6.0f, -3.0f) * m, glm::vec3(11.0f, 8.9f, -4.2f) * m, glm::vec3(8.3f, 9.5f, -5.2f) * m, glm::vec3(6.9f, 9.5f, -5.7f) * m }, { 1.04f * thick, 0.87f * thick, 0.76f * thick, 0.62f * thick });
+  form.add(finger, 0.5f, { glm::vec3(15.3f, 5.3f, -4.9f) * m, glm::vec3(12.8f, 8.0f, -5.7f) * m, glm::vec3(10.9f, 8.9f, -6.3f) * m, glm::vec3(9.7f, 9.2f, -6.7f) * m }, { 0.92f * thick, 0.77f * thick, 0.68f * thick, 0.56f * thick });
+  form.add(finger, 0.8f, { glm::vec3(17.6f, -1.4f, 0.9f) * m, glm::vec3(16.4f, -0.8f, 1.2f) * m, glm::vec3(11.9f, -0.6f, -0.1f) * m, glm::vec3(8.5f, -0.6f, -1.0f) * m, glm::vec3(6.8f, -0.6f, -1.4f) * m }, { 1.7f * thick, 1.45f * thick, 1.1f * thick, 0.98f * thick, 0.84f * thick });
 
+  //The forearm comes from the side, a little from below and towards you
+  glm::vec3 wrist = glm::vec3(19.4f, -2.1f, -0.1f);
+  glm::vec3 arm = glm::normalize(glm::vec3(0.95f, -0.20f, 0.28f));
+  form.add(palm, 1.0f, { wrist * m, (wrist + arm * 6.0f) * m }, { 2.3f * thick, 2.5f * thick });
   if (_side < 0)
   {
-    form.add(RING, 0.05f, { glm::vec3(-14.6f, 4.3f, -1.4f), glm::vec3(-14.2f, 4.55f, -1.37f) }, { 1.2f, 1.2f });
-    form.add(CUFF, 0.2f, { glm::vec3(-27.6f, -4.4f, -2.2f), glm::vec3(-31.0f, -6.0f, -2.6f) }, { 3.2f, 3.6f });
-    form.add(HEM, 0.2f, { glm::vec3(-29.4f, -5.2f, -2.4f), glm::vec3(-32.0f, -6.6f, -2.7f) }, { 5.2f, 5.6f });
-    form.add(VELVET, 0.2f, { glm::vec3(-32.0f, -6.6f, -2.7f), glm::vec3(-40.0f, -11.0f, -3.4f), glm::vec3(-52.0f, -17.0f, -4.0f) }, { 5.5f, 7.4f, 9.5f });
+    form.add(RING, 0.05f, { glm::vec3(-11.9f, 7.5f, -1.65f), glm::vec3(-11.5f, 7.7f, -1.78f) }, { 1.2f, 1.2f });
+    form.add(CUFF, 0.2f, { (wrist + arm * 3.2f) * m, (wrist + arm * 6.0f) * m }, { 3.0f, 3.4f });
+    form.add(HEM, 0.2f, { (wrist + arm * 4.6f) * m, (wrist + arm * 8.0f) * m }, { 4.9f, 5.3f });
+    form.add(VELVET, 0.2f, { (wrist + arm * 8.0f) * m, (wrist + arm * 17.0f) * m, (wrist + arm * 34.0f) * m }, { 5.2f, 6.6f, 8.4f });
   }
   else
   {
-    form.add(EDGE, 0.05f, { glm::vec3(28.0f, -4.4f, -2.4f), glm::vec3(29.4f, -5.1f, -2.5f) }, { 3.1f, 3.1f });
-    form.add(LEATHER, 0.4f, { glm::vec3(28.0f, -4.6f, -2.4f), glm::vec3(52.0f, -17.0f, -4.0f) }, { 2.0f, 2.4f });
+    form.add(EDGE, 0.05f, { wrist + arm * 3.0f, wrist + arm * 4.6f }, { 3.1f, 3.1f });
+    form.add(LEATHER, 0.4f, { wrist + arm * 3.0f, wrist + arm * 34.0f }, { 2.2f, 2.6f });
+    glm::vec3 up = glm::normalize(glm::cross(arm, glm::vec3(0.0f, 0.0f, -1.0f)));
+    glm::vec3 across = glm::cross(arm, up);
     for (int i = 0; i < 9; i++)
     {
       float angle = i * 0.698f;
-      glm::vec3 out = glm::vec3(0.3f, std::cos(angle), std::sin(angle));
+      glm::vec3 out = up * std::cos(angle) + across * std::sin(angle);
       int material = CABLE;
       if (i % 3 == 1)
       {
         material = RUBBER;
       }
       float radius = 0.32f + 0.12f * (i % 4);
-      form.add(material, 0.05f, { glm::vec3(29.0f, -5.0f, -2.5f) + out * 2.6f, glm::vec3(35.0f, -8.2f, -3.0f) + out * (3.4f + 0.7f * std::sin(i * 2.4f)), glm::vec3(43.0f, -12.4f, -3.4f) + out * 3.1f, glm::vec3(52.0f, -17.0f, -4.0f) + out * 3.4f }, { radius, radius, radius, radius });
+      form.add(material, 0.05f, { wrist + arm * 4.0f + out * 2.6f, wrist + arm * 11.0f + out * (3.4f + 0.7f * std::sin(i * 2.4f)), wrist + arm * 20.0f + out * 3.1f, wrist + arm * 34.0f + out * 3.4f }, { radius, radius, radius, radius });
     }
-    glm::vec3 ends[5] = { glm::vec3(26.0f, 3.6f, 1.0f), glm::vec3(24.2f, 4.6f, 0.4f), glm::vec3(28.6f, -11.4f, 1.8f), glm::vec3(26.6f, -12.0f, 1.2f), glm::vec3(31.0f, 2.4f, -1.0f) };
+    glm::vec3 ends[5] = { glm::vec3(20.5f, 6.4f, 2.4f), glm::vec3(23.4f, 5.0f, 3.0f), glm::vec3(21.6f, -8.2f, 3.4f), glm::vec3(18.4f, -7.4f, 2.6f), glm::vec3(26.4f, 3.4f, 4.4f) };
     for (int i = 0; i < 5; i++)
     {
-      glm::vec3 start = glm::vec3(34.0f, -7.6f + (i % 2) * 2.0f, -1.6f);
+      glm::vec3 start = wrist + arm * 11.0f + up * (i % 2 * 2.0f - 1.0f) * 1.8f + across * 1.2f;
       glm::vec3 middle = (start + ends[i]) * 0.5f + glm::vec3(1.6f, 0.6f, 1.5f);
       glm::vec3 last = glm::normalize(ends[i] - middle);
       form.add(RUBBER, 0.05f, { start, middle, ends[i] - last * 1.0f }, { 0.34f, 0.32f, 0.3f });
@@ -279,12 +285,12 @@ DuneGeometry DuneStandIn::getHand(int _side)
   }
 
   DuneGeometry geometry;
-  glm::vec3 low = glm::vec3(6.0f, -28.0f, -14.0f);
-  glm::vec3 high = glm::vec3(54.0f, 8.0f, 8.0f);
+  glm::vec3 low = glm::vec3(4.0f, -20.0f, -9.0f);
+  glm::vec3 high = glm::vec3(54.0f, 12.0f, 20.0f);
   if (_side < 0)
   {
     low.x = -54.0f;
-    high.x = -6.0f;
+    high.x = -4.0f;
   }
   DuneClay::addSkin(geometry, form, low, high, 0.24f);
   return geometry;

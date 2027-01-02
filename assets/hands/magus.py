@@ -1,19 +1,22 @@
-# The magus: the kind old hand that holds the Frame on the left of the Journey page.
+# The magus: the kind old hand that holds the Frame on the left of the Journey page. It's his left hand.
 #
-#   blender -b -P assets/hands/magus.py                     the whole thing, a minute or two
+#   blender -b -P assets/hands/magus.py                     the whole thing, about five minutes
 #   blender -b -P assets/hands/magus.py -- --draft          a coarse one, to look at a pose
-#   blender -b -P assets/hands/magus.py -- --fit frame.obj  where the fingertips have to be to rest on that Frame (see TOUCH)
+#   blender -b -P assets/hands/magus.py -- --fit frame.obj  where the fingertips have to be to press on that Frame (see TOUCH)
 #
 # Out come resources/objects/Site/duneMagus.obj, duneHands.magus.txt next to it, and
 # resources/textures/Site/duneMagus*.png. Nothing is loaded: every form is made here.
 #
-# How it works: a skeleton with real bone lengths is posed so that thumb and index meet at the hinge, and the other fingers
-# follow them. Flesh is added up around it as a distance field, which gives one closed skin. Creases are pushed into a dense
-# version of that skin, and baked into a normal map for the light one. The sleeve is a wide tube of cloth that falls over the
-# forearm in Blender's simulation.
+# How he holds it: as you hold your own glasses up to look through them. The index comes from above and the thumb lies underneath,
+# both right at the hinge. The other fingers are raised and touch nothing, so nothing is in front of the Frame.
 #
-# What keeps it kind: full, soft fingers that stay together, bends shared over all joints, round tips, hardly a tendon or a vein.
-# His age is only in the skin: ovals of creases over the joints, fine lines, a few spots.
+# How it works: a skeleton with real bone lengths is posed so that the pads of thumb and index are where they have to be.
+# Flesh is added up around it as a distance field, which gives one closed skin. Creases are pushed into a dense version of
+# that skin, and baked into a normal map for the light one. The sleeve is a wide bell of cloth, longer than the arm in it,
+# that falls until it hangs in folds.
+#
+# What keeps it kind: full, soft fingers that stay together, each raised a little more than the one before and bent a little
+# differently, round tips, hardly a tendon or a vein. His age is only in the skin: ovals of creases over the joints, fine lines, a few spots.
 #
 # The hand is built in its own space, in life-size centimetres: x towards the fingertips, y towards the thumb,
 # z out of the back of the hand, and the wrist at 0. toWorld brings it to the Frame. Hand, cloth and rings are put together
@@ -27,7 +30,7 @@
 #                                              lining, the cord) there is none, and the model's own normal is the right one
 #   duneMagusSkinShade, duneMagusClothShade    red: how much light from around gets there. Green, only cloth: metal thread, 0.55 at most, as silk shines less than metal
 #
-# --draft is coarse. MAGUS_CLOTH=file keeps the fallen cloth for the next time.
+# --draft is coarse. MAGUS_CLOTH=file.npy keeps the fallen cloth for the next time.
 
 import bpy
 import numpy as np
@@ -44,7 +47,7 @@ folder = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__))
 objectFolder = os.path.join(folder, "resources", "objects", "Site")
 textureFolder = os.path.join(folder, "resources", "textures", "Site")
 
-SIDE = 1         # his right hand: he stands behind the Frame and holds it out to you
+SIDE = -1       # his left hand: he stands where you stand, and holds the Frame up as you would hold up your own glasses
 SCALE = 1.35    # the workshop's size, see above. What is written is life size, 1.0
 VOXEL = 0.075 if isDraft else 0.036
 started = time.time()
@@ -144,8 +147,8 @@ SIZE = {"index": 1.14, "middle": 1.16, "ring": 1.10, "little": 0.99}
 CROOK = {"index": (-1.0, -2.0), "middle": (0.5, -1.0), "ring": (1.0, 1.5), "little": (2.0, 3.0)}
 
 # The pose: flex and side at the knuckle, flex at the middle and at the end joint. The index finds its own way to the hinge
-# from here, and the others follow it: they lie beside each other and point the same way
-START = {"index": [44, -2, 44, 16], "middle": [36, 0, 32, 13], "ring": [33, 3.5, 29, 12], "little": [31, 7, 27, 11]}
+# from here. The others have nothing to do: each is raised more than the one before, and no two are bent alike
+START = {"index": [58, -2, 14, -10], "middle": [40, -3, 30, 12], "ring": [24, 2, 29, 12], "little": [9, 6.5, 25, 10]}
 
 
 def makeFinger(name, pose):
@@ -190,27 +193,28 @@ def toWorld(p, frame):
     return (np.asarray(p) * SCALE) @ frame[0].T + frame[1]
 
 
-# Where the pads of thumb and index are, in the world and in life size, and which way they face: the thumb lies on top of
-# the hinge, the index on the corner of the front below it. These were fitted to the real Frame, which isn't in this repo:
+# Where the pads of thumb and index are, in the world and in life size, and which way they face: the index comes from above and
+# presses on the top edge at the hinge, a little behind the front. The thumb lies under the hinge and presses up. Nothing is in
+# front of the Frame. These were fitted to the real one, which isn't in this repo:
 #   blender -b -P assets/hands/magus.py -- --fit frame.obj        prints what to write here
 TOUCH = {
-    "index": (vec(-6.783, 0.183, 0.124), vec(-0.5, 0.5, -0.7)),
-    "thumb": (vec(-6.861, 1.711, -1.92), vec(0.3, -0.95, 0.1)),
+    "index": (vec(-6.56, 1.59, -1.66), vec(0.15, -0.97, 0.1)),
+    "thumb": (vec(-6.92, 0.70, -1.50), vec(0.0, 0.97, -0.2)),
 }
 
 # The spot on the end phalanx that touches: how far along it, and how far from the bone to the palm
-SPOT = {"index": (0.62, 0.80), "thumb": (0.62, 0.95)}
+SPOT = {"index": (0.62, 0.80), "thumb": (0.64, 0.95)}
 
 
 # The hand's own turn, lift and roll in the world, and where its wrist is; then what the thumb would like
-PLACE = [[-18, -8, 100], [-19, 2, -1]]
-THUMB = [22, 42, 0, 10, 4]
+PLACE = [[10, 28, 8], [-20, 0, -0.5]]
+THUMB = [14, 40, 100, 4, -4]
 
 # How far each may go from what it would like
 LOOSE = [[10, 10, 10], [12, 12, 12], [7, 3, 6, 5], [12, 16, 14, 12, 10]]
 
-# Where the forearm comes from: the left, a little below, and a little behind
-ARM = vec(0.93, 0.25, 0.2)
+# Which way the forearm points. It comes from the left, a little from below, and a little from your side
+ARM = vec(0.95, 0.22, -0.28)
 
 
 def solvePose(target):
@@ -224,9 +228,9 @@ def solvePose(target):
         for name in TOUCH:
             end = bones[name][2]
             out.append((toWorld(end.at(SPOT[name][0], 0, -SPOT[name][1]), frame) - target[name] * SCALE) * 25.0)
-            out.append((frame[0] @ -end.w - unit(TOUCH[name][1])) * 0.5)
-        # What the joints of a hand at rest do: nothing bends sharply, and nothing bends back
-        over = [x[6] - 60, 5 - x[6], x[7] - 8, -x[7] - 8, x[8] - 55, 8 - x[8], x[9] - 30, 4 - x[9], x[13] - 40, -x[13] - 5, x[14] - 45, -x[14] - 8]
+            out.append((frame[0] @ -end.w - unit(TOUCH[name][1])) * 3.0)
+        # What joints do without effort. The end of a finger that presses may bend back a little
+        over = [x[6] - 68, 5 - x[6], x[7] - 8, -x[7] - 8, x[8] - 55, 4 - x[8], x[9] - 30, -16 - x[9], x[13] - 40, -x[13] - 5, x[14] - 45, -x[14] - 8]
         out.append(np.maximum(np.array(over), 0) * 0.5)
         return np.concatenate(out)
 
@@ -404,7 +408,7 @@ class Hand:
         self.bones["thumb"] = makeThumb(x[10:15])
         self.meta = {name: Bone(CMC[name], MCP[name] - CMC[name], vec(0, 0, 1), np.linalg.norm(MCP[name] - CMC[name])) for name in FINGERS}
 
-        # The forearm, in the hand's space. In the world it comes from the left and a little down
+        # The forearm, in the hand's space
         arm = unit(ARM)
         arm = arm @ self.frame[0]
         self.arm = Bone(-arm * 9.0, arm, vec(0, 0, 1), 9.0)
@@ -497,10 +501,10 @@ class Hand:
     def buildThumb(self, f):
         meta, first, last = self.bones["thumb"]
         f.tube(meta, [(-0.05, 1.10, 0.92, 1.15), (0.35, 1.05, 0.88, 1.25), (0.75, 1.07, 0.87, 1.15), (1.0, 1.0, 0.80, 0.98)], 0.6, (0.7, 0.6))
-        f.tube(first, [(0.0, 0.99, 0.79, 0.96), (0.35, 1.02, 0.80, 1.05), (0.65, 0.99, 0.75, 0.96), (1.0, 0.94, 0.68, 0.80)], 0.45, (0.6, 0.55))
-        f.tube(last, [(0.0, 0.93, 0.67, 0.80), (0.28, 0.99, 0.64, 0.96), (0.55, 0.96, 0.56, 0.98), (0.72, 0.87, 0.49, 0.85)], 0.28, (0.6, 0.27 * last.length))
+        f.tube(first, [(0.0, 1.02, 0.84, 1.06), (0.32, 0.98, 0.76, 1.06), (0.66, 0.92, 0.66, 0.88), (1.0, 0.94, 0.69, 0.76)], 0.45, (0.6, 0.55))
+        f.tube(last, [(0.0, 0.93, 0.69, 0.76), (0.26, 0.98, 0.62, 0.91), (0.52, 0.96, 0.54, 0.99), (0.72, 0.86, 0.46, 0.84)], 0.28, (0.6, 0.27 * last.length))
         f.ball(meta.at(0.98, 0, 0.20), (meta.u, meta.v, meta.w), (1.2, 0.85, 0.72), 0.7)
-        f.ball(first.at(0.98, 0, 0.12), (first.u, first.v, first.w), (1.0, 0.86, 0.66), 0.55)
+        f.ball(first.at(1.0, 0, 0.14), (first.u, first.v, first.w), (0.85, 0.92, 0.70), 0.5)
         f.ball(meta.at(0.02, 0.05, 0.25), (meta.u, meta.v, meta.w), (0.9, 0.8, 0.62), 0.8)
 
         # Thenar: the short muscles of the thumb, a drop from the wrist to its first joint
@@ -509,14 +513,21 @@ class Hand:
         w = unit(-palm - np.dot(-palm, meta.u) * meta.u)
         f.ball(middle, (meta.u, np.cross(w, meta.u), w), (2.8, 1.55, 1.40), 0.9)
 
-        # The first dorsal interosseous, and the fold of skin that spans from the thumb to the index
+        # Where those muscles begin, at the heel of the hand. Without them there's a step between wrist and thumb
+        ahead = unit(vec(0.82, 0.26, -0.52))
+        side = unit(np.cross(palm, ahead))
+        f.ball(vec(0.9, 1.35, -1.25), (ahead, side, np.cross(ahead, side)), (2.3, 1.1, 1.05), 1.2)
+
+        # The fold of skin that spans from the thumb to the index, and under it the first dorsal interosseous. This is the side of
+        # the hand you see, and where nothing fills it there's a deep furrow beside the index's bone
         hand = self.meta["index"]
-        for t, r in ((0.35, 0.75), (0.55, 0.72), (0.72, 0.62), (0.86, 0.50), (0.98, 0.40)):
-            p, q = meta.at(t, -0.3, -0.3), hand.at(0.3 + t * 0.52, 0.25, -0.55)
+        for t, r in ((0.30, 0.95), (0.50, 0.92), (0.68, 0.80), (0.84, 0.62), (0.98, 0.45), (1.08, 0.36)):
+            p, q = meta.at(t, -0.3, -0.3), hand.at(0.3 + t * 0.56, 0.35, -0.40)
             mid = (p + q) / 2 - unit(meta.u + hand.u) * np.linalg.norm(p - q) * 0.16
             f.rope(curveThrough([p, mid, q], 7), r, 0.6)
         p = (meta.at(0.42) + hand.at(0.45)) / 2
-        f.ball(p + vec(0, 0, 0.1), (unit(meta.u + hand.u), vec(0, 1, 0), vec(0, 0, 1)), (2.0, 0.9, 0.62), 0.8)
+        f.ball(p + vec(0, 0, 0.1), (unit(meta.u + hand.u), vec(0, 1, 0), vec(0, 0, 1)), (2.3, 1.1, 0.80), 0.9)
+        f.ball(hand.at(0.60, 0.80, -0.25), (hand.u, hand.v, hand.w), (2.8, 0.95, 0.90), 1.0)
 
     def top(self, x, y):
         """The height of the back of the hand"""
@@ -669,7 +680,7 @@ def framePoints(path):
 
 
 def fitTouch(path):
-    """Targets for which the fingertips rest on that Frame: a coarse hand is tried, and they move until it neither sinks in nor floats"""
+    """Targets for which the fingertips press on that Frame: a coarse hand is tried, and they move until each skin gives way by a good millimetre"""
     points = framePoints(path)
     target = {name: TOUCH[name][0].copy() for name in TOUCH}
     for step in range(12):
@@ -689,10 +700,10 @@ def fitTouch(path):
         owner = np.argmin(far, axis=0)
         gap = {name: float(d[owner == i].min()) if (owner == i).any() else 1.0 for i, name in enumerate(whose)}
         say("gaps", {name: round(g, 3) for name, g in gap.items()})
-        if all(-0.035 < gap[name] < 0.012 for name in TOUCH):
+        if all(-0.155 < gap[name] < -0.085 for name in TOUCH):
             break
         for name in TOUCH:
-            target[name] = target[name] - unit(TOUCH[name][1]) * np.clip(-0.012 - gap[name], -0.45, 0.45)
+            target[name] = target[name] - unit(TOUCH[name][1]) * np.clip(-0.12 - gap[name], -0.45, 0.45)
     return target
 
 
@@ -740,11 +751,12 @@ def nearLine(p, lines, reach):
     return best
 
 
-def ageSkin(hand, p, n, isCut=False):
-    """How deep every point of the dense skin lies under or over the smooth one, and its colour. isCut gives the rougher skin
-    that the light model's triangles were laid out for: they and their places in the texture stay as they are"""
-    # How much there is of each: folds along the fingers, the net on the back, folds from the thumb, grain, wrist, knuckles, thumb
-    along_, net_, pull_, grain_, wrist_, row_, thumb_ = (1.0,) * 7 if isCut else (0.45, 0.16, 0.08, 0.5, 0.4, 0.30, 0.7)
+# How much there is of what age does to skin, 1 is a lot
+AGE = {"fingers": 0.6, "net": 0.45, "folds": 0.35, "grain": 0.6, "wrist": 0.5, "knuckles": 0.55, "thumb": 0.9}
+
+
+def ageSkin(hand, p, n):
+    """How deep every point of the dense skin lies under or over the smooth one, and its colour"""
     down = np.zeros(len(p))
     red = np.zeros(len(p))
     calm = np.zeros(len(p))
@@ -767,13 +779,12 @@ def ageSkin(hand, p, n, isCut=False):
             r = np.sqrt(y * y + z * z)
             alone = 1 - smooth(1.0, 1.3, r)
             back = smooth(-0.15, 0.45, z / np.maximum(r, 0.05)) * alone
-            front = smooth(-0.05, 0.5, -z / np.maximum(r, 0.05)) * alone
             bent = np.clip(np.degrees(np.arccos(np.clip(a.u @ b.u, -1, 1))) / 70.0, 0, 1)
 
             # Over the joint the skin lies in folds: ovals around its middle, one in the other, like the rings of water.
             # Nothing tells an old and friendly hand sooner. Further out on the finger they're only a few lines across
             long_, deep, gap = {0: (0.74, 0.088, 0.150), 1: (0.40, 0.050, 0.115), 2: (0.70, 0.026, 0.19), 3: (0.60, 0.060, 0.155)}[kind]
-            deep *= {2: row_, 3: thumb_}.get(kind, 1.0)
+            deep *= {2: AGE["knuckles"], 3: AGE["thumb"]}.get(kind, 1.0)
             wide = np.arcsin(np.clip(y / np.maximum(r, 0.05), -1, 1)) * 0.80
             oval = np.sqrt((x / 0.86) ** 2 + ((wide + 0.10 * warp[near]) / 2.05) ** 2)
             bow = x / np.maximum(1 - 0.42 * np.clip(y / 0.95, -1, 1) ** 2, 0.4)
@@ -789,13 +800,12 @@ def ageSkin(hand, p, n, isCut=False):
             # What isn't in a crease swells a little
             down[near] += deep * 0.30 * window * back
 
-            # The creases a finger closes along
-            if kind != 2:
-                lines = [0.0] if kind == 1 else [-0.09, 0.10]
-                for at in lines:
-                    c = (x - at + 0.05 * warp[near] - 0.10 * (y / 0.8) ** 2 * np.sign(at + 0.01)) / 0.045
-                    down[near] -= 0.055 * np.exp(-c * c) * front
-                    down[near] += 0.018 * np.exp(-((np.abs(c) - 2.6) / 1.5) ** 2) * front
+            # The creases a finger closes along. They run out softly on its side, which is what you see of it
+            inside = smooth(0.0, 0.9, -z / np.maximum(r, 0.05)) * alone
+            for at, much in {0: ((-0.09, 1.0), (0.11, 0.5)), 1: ((0.0, 0.8),), 2: (), 3: ((-0.08, 0.5), (0.13, 0.3))}[kind]:
+                c = (x - at + 0.05 * warp[near] - 0.10 * (y / 0.8) ** 2 * np.sign(at + 0.01)) / 0.05
+                down[near] -= 0.052 * much * np.exp(-c * c) * inside
+                down[near] += 0.020 * much * np.exp(-((np.abs(c) - 2.8) / 1.7) ** 2) * inside
             away = np.linalg.norm(q, axis=1)
             red[near] = np.maximum(red[near], np.exp(-(x / 0.95) ** 2) * smooth(-0.5, 0.8, z / np.maximum(r, 0.05)) * alone * (1 - smooth(0.7, 1.65, away)) * (1.0 if kind != 1 else 0.6))
 
@@ -808,7 +818,7 @@ def ageSkin(hand, p, n, isCut=False):
             # Thin skin wrinkles along the bone where nothing fills it any more
             stretched = np.stack([x * 0.9, around * 3.4 + 7 * i, np.full(len(p), s * 11.0)], 1)
             line = 1 - np.abs(noise(stretched, 1.6))
-            down -= along_ * 0.013 * line ** 7 * alone * (1 if i < 2 else 0.4)
+            down -= AGE["fingers"] * 0.013 * line ** 7 * alone * (1 if i < 2 else 0.4)
             if i == 2:
                 # The pad of the fingertip has shrunk, and carries its ridges
                 pad = smooth(0.1, 0.6, -z / np.maximum(r * s, 0.05)) * alone
@@ -821,14 +831,14 @@ def ageSkin(hand, p, n, isCut=False):
     net = np.stack([p[:, 0] * 1.35, p[:, 1] * 2.3, p[:, 2]], 1)
     a = 1 - np.abs(noise(net + warp[:, None] * 0.25, 2.3, 3.0))
     b = 1 - np.abs(noise(net @ np.array([[0.7, 0.7, 0], [-0.7, 0.7, 0], [0, 0, 1]]) + warp[:, None] * 0.2, 4.1, 9.0))
-    down -= net_ * (0.014 * a ** 8 + 0.009 * b ** 7) * (0.2 + 0.8 * back) * smooth(-2.5, 1.5, p[:, 0])
+    down -= AGE["net"] * (0.014 * a ** 8 + 0.009 * b ** 7) * (0.2 + 0.8 * back) * smooth(-2.5, 1.5, p[:, 0])
 
     # And where the thumb pulls at it, long soft folds from the root of the thumb over the back
     long_ = np.stack([p[:, 0] * 0.55 + p[:, 1] * 0.30, p[:, 1] * 1.5 - p[:, 0] * 0.35, p[:, 2] * 0.5], 1)
-    down -= pull_ * 0.018 * (1 - np.abs(noise(long_ + warp[:, None] * 0.15, 1.5, 15.0))) ** (9 if isCut else 4) * back * smooth(8.6, 6.5, p[:, 0])
+    down -= AGE["folds"] * 0.018 * (1 - np.abs(noise(long_ + warp[:, None] * 0.15, 1.5, 15.0))) ** 4 * back * smooth(8.6, 6.5, p[:, 0])
 
     # Everywhere, the grain
-    down += grain_ * (0.0035 * noise(p, 16.0) + 0.0025 * noise(p, 27.0, 4.0))
+    down += AGE["grain"] * (0.0035 * noise(p, 16.0) + 0.0025 * noise(p, 27.0, 4.0))
 
     # The wrist: three lines on the inside, and a few loose folds on the outside
     x, y, z = hand.arm.local(p)
@@ -838,19 +848,18 @@ def ageSkin(hand, p, n, isCut=False):
         c = (x - at + 0.12 * warp + 0.04 * y) / 0.06
         down -= 0.06 * np.exp(-c * c) * inside
     window = np.exp(-((x - 0.7) / 0.9) ** 4) * smooth(0.0, 0.7, z)
-    down -= wrist_ * 0.014 * groove(x / 0.42 + 0.8 * warp + 0.10 * y * y * 0.4, 3.0) * window
+    down -= AGE["wrist"] * 0.014 * groove(x / 0.42 + 0.8 * warp + 0.10 * y * y * 0.4, 3.0) * window
 
     # Flesh between the knuckles, and a little off their tops: a soft row, no bones
-    if not isCut:
-        heads = [MCP[name] for name in FINGERS]
-        for one, two in zip(heads[:-1], heads[1:]):
-            d = (p - (one + two) / 2 - vec(-0.25, 0, 0)) * vec(0.62, 1.0, 0.0)
-            down += 0.100 * np.exp(-(d ** 2).sum(1) / 0.62 ** 2) * smooth(0.1, 0.6, n[:, 2])
-        for head in heads:
-            d = (p - head) * vec(0.9, 1.0, 0.0)
-            down -= 0.045 * np.exp(-(d ** 2).sum(1) / 0.55 ** 2) * smooth(0.1, 0.6, n[:, 2])
-        # And a vein is guessed more than seen
-        down -= 0.032 * np.exp(-(nearLine(p, hand.veins, 0.5) / 0.22) ** 2)
+    heads = [MCP[name] for name in FINGERS]
+    for one, two in zip(heads[:-1], heads[1:]):
+        d = (p - (one + two) / 2 - vec(-0.25, 0, 0)) * vec(0.62, 1.0, 0.0)
+        down += 0.100 * np.exp(-(d ** 2).sum(1) / 0.62 ** 2) * smooth(0.1, 0.6, n[:, 2])
+    for head in heads:
+        d = (p - head) * vec(0.9, 1.0, 0.0)
+        down -= 0.045 * np.exp(-(d ** 2).sum(1) / 0.55 ** 2) * smooth(0.1, 0.6, n[:, 2])
+    # And a vein is guessed more than seen
+    down -= 0.032 * np.exp(-(nearLine(p, hand.veins, 0.5) / 0.22) ** 2)
 
     # The lines of the palm
     palm = smooth(0.1, 0.6, -n[:, 2])
@@ -870,18 +879,23 @@ def ageSkin(hand, p, n, isCut=False):
 
     blotch = fractal(p, 0.75, 3, 31.0)
     tint((0.790, 0.600, 0.490), 0.7 * smooth(-0.1, 0.65, blotch + 0.25 * warp))
-    tint((0.740, 0.415, 0.335), 0.50 * smooth(-0.1, 0.65, -blotch + 0.25 * warp))
+    tint((0.740, 0.415, 0.335), 0.40 * smooth(-0.1, 0.65, -blotch + 0.25 * warp))
     tint((0.740, 0.430, 0.350), smooth(0.0, 0.8, -n[:, 2]) * 0.55)
-    tint((0.735, 0.325, 0.265), red * 0.42)
+    tint((0.735, 0.325, 0.265), red * 0.36)
     tint((0.590, 0.440, 0.430), np.exp(-(nearLine(p, hand.veins, 0.5) / 0.20) ** 2) * 0.40)
-    # The sun's spots: a few dozen, soft, none of them round, most of them small
+    # The sun's spots: a few, soft, none of them round, most of them small. Only where the sun gets: on the back of the hand
+    # and of the thumb, never on the palm, a pad or a fingertip. The page's light is warm and takes half of their colour away
     pick = np.random.default_rng(5)
-    top = np.nonzero((n[:, 2] > 0.35) & (p[:, 0] > -1.0) & (p[:, 0] < 11.0))[0]
+    isSunny = (n[:, 2] > 0.35) & (p[:, 0] > -1.0) & (p[:, 0] < 11.0)
+    for i, bone in enumerate(hand.bones["thumb"]):
+        x, y, z = bone.local(p)
+        isThumb = (np.hypot(y, z) < 1.5) & (x > (0.25 if i == 0 else 0.0) * bone.length)
+        isSunny = np.where(isThumb, (n @ bone.w > 0.25) & (i < 2), isSunny)
     ragged = fractal(p, 5.0, 3, 21.0)
-    for i in pick.choice(top, 74, replace=False):
-        size = 0.05 + 0.24 * pick.random() ** 2.2
+    for i in pick.choice(np.nonzero(isSunny)[0], 42, replace=False):
+        size = 0.09 + 0.24 * pick.random() ** 2.0
         d = np.linalg.norm(p - p[i], axis=1)
-        tint((0.520, 0.285, 0.170), smooth(size * 1.4, size * 0.5, d * (1 + 0.55 * ragged)) * pick.uniform(0.40, 0.80))
+        tint((0.490, 0.275, 0.175), smooth(size * 1.7, size * 0.2, d * (1 + 0.45 * ragged)) * pick.uniform(0.40, 0.80))
     # A crease is warm inside, not dark
     tint((0.560, 0.245, 0.185), smooth(0.006, 0.055, -down) * 0.36)
     colour = colour * (1 + 0.03 * fractal(p, 8.0, 2, 2.0))[:, None]
@@ -1000,41 +1014,42 @@ def makeSkin(hand, count):
     layer = dense.data.color_attributes.new("tone", "FLOAT_COLOR", "POINT")
     layer.data.foreach_set("color", np.concatenate([colour, np.ones((len(colour), 1))], 1).astype(np.float32).ravel())
 
-    cut, _ = ageSkin(hand, points, normals, True)
-    light = toObject("light", points + normals * (cut * 0.8)[:, None], quads)
+    light = toObject("light", points + normals * (down * 0.8)[:, None], quads)
     lighten(light, count)
     unwrapSkin(hand, light)
-    # Cut and laid out, it moves to the skin as it is
-    tree = KDTree(len(points))
-    for i, p in enumerate(points + normals * (cut * 0.8)[:, None]):
-        tree.insert(p, i)
-    tree.balance()
-    at = getPoints(light.data)
-    near = np.array([tree.find(p)[1] for p in at])
-    light.data.vertices.foreach_set("co", (at + normals[near] * ((down - cut)[near] * 0.8)[:, None]).astype(np.float32).ravel())
-    light.data.update()
     return dense, light
 
 
 def unwrapSkin(hand, light):
-    """Every finger is cut along its sides, so each has a back and a front, and so has the hand"""
+    """Every finger is cut into the half you see and the half you don't, and so is the hand. Then no cut runs through the picture"""
     mesh = light.data
     centers = np.array([p.center[:] for p in mesh.polygons])
     turned = np.array([p.normal[:] for p in mesh.polygons])
-    # The hand has more sides than a finger: back, palm, both edges, and the webs that face forward
-    sides = np.stack([turned[:, 2] * 1.5, -turned[:, 2] * 1.4, turned[:, 1], -turned[:, 1], turned[:, 0], -turned[:, 0]], 1)
-    label = np.array([0, 1, 12, 13, 14, 15])[sides.argmax(1)]
+    # The page looks along the world's z. In the hand's space that is the thumb's side and a little of the back
+    seen = hand.frame[0].T @ vec(0, 0, 1)
+    out = unit(vec(0, 0, 1) - seen[2] * seen)
+    ahead = np.cross(seen, out)
+    # The hand has more sides than a finger: the one you see, the one behind it, the back, the palm, and the webs that face forward
+    sides = np.stack([turned @ seen * 2.4, turned @ -seen * 1.5, turned @ out, turned @ -out, turned @ ahead], 1)
+    label = np.array([0, 1, 12, 13, 14])[sides.argmax(1)]
     best = np.full(len(centers), 1.35)
+    # Where a finger is cut off the hand: under a ring, behind its neighbour, or along the thumb's crease
+    roots = {"index": RINGS["stone"][1], "middle": 0.15, "ring": RINGS["band"][1], "little": 0.4, "thumb": 0.05}
     for i, (name, bones) in enumerate(hand.bones.items()):
         for j, bone in enumerate(bones):
             if name == "thumb" and j == 0:
                 continue
             x, y, z = bone.local(centers)
-            t = np.clip(x / bone.length, 0.4 if j == (1 if name == "thumb" else 0) else -0.1, 1.2)
+            isFirst = j == (1 if name == "thumb" else 0)
+            t = np.clip(x / bone.length, roots[name] if isFirst else -0.1, 1.2)
             d = np.sqrt((x - t * bone.length) ** 2 + y * y + z * z)
-            mine = (d < best) & (x / bone.length > (0.4 if j == (1 if name == "thumb" else 0) else -0.2))
+            mine = (d < best) & (x / bone.length > (roots[name] if isFirst else -0.2))
             best = np.where(mine, d, best)
-            label = np.where(mine, 2 + i * 2 + (z < 0.0), label)
+            label = np.where(mine, 2 + i * 2 + ((centers - bone.start) @ (seen - seen @ bone.u * bone.u) < 0.0), label)
+
+    # The cut end of the arm is never seen
+    isEnd = (np.minimum(centers - hand.field.low, hand.field.low + hand.field.size * hand.field.voxel - centers) < hand.field.voxel * 2.5).any(1)
+    label[isEnd] = 15
 
     # Straighten the borders
     edges = {}
@@ -1097,16 +1112,16 @@ def unwrapSkin(hand, light):
             break
     else:
         raise RuntimeError("No way of laying out the skin keeps all of it")
-    # The cut end of the arm is never seen
-    hidden = [k for p in mesh.polygons if label[p.index] == 15 and p.center.x < centers[:, 0].min() + 1.2 for k in p.loop_indices]
-    if hidden:
-        middle = np.mean([mesh.uv_layers[0].data[k].uv[:] for k in hidden], axis=0)
-        for k in hidden:
-            mesh.uv_layers[0].data[k].uv = middle + (np.array(mesh.uv_layers[0].data[k].uv[:]) - middle) * 0.12
+    # What you see gets most of the texture, what you hardly see less, and the end of the arm next to nothing. Each piece shrinks as a whole
+    uv = np.empty(len(mesh.loops) * 2, dtype=np.float32)
+    mesh.uv_layers[0].data.foreach_get("uv", uv)
+    size = np.where(label == 15, 0.1, np.where((label == 0) | (label == 12) | ((label % 2 == 0) & (label < 12)), 1.0, 0.72))
+    uv = uv.reshape(-1, 3, 2) * size[:, None, None]
+    mesh.uv_layers[0].data.foreach_set("uv", uv.astype(np.float32).ravel())
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.select_all(action="SELECT")
-    bpy.ops.uv.pack_islands(margin=0.006, rotate=True)
+    bpy.ops.uv.pack_islands(margin=0.010, rotate=True)
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # No place may be used twice
@@ -1212,38 +1227,49 @@ def crescent(size, count=10):
     return np.concatenate([outer, inner]) * size
 
 
+# Which finger each ring is on, how far along its first bone, and how far it has turned to the thumb's side, in degrees
+RINGS = {"stone": ("index", 0.46, 34), "band": ("ring", 0.52, 0)}
+
+
 def makeRings(hand):
     parts = []
 
     def add(material, thing):
         parts.append(Part(material, toWorld(thing[0], hand.frame), thing[1]))
 
-    # The ring finger's: an old silver band that grows into two crescent moons. They hold a pale, round-backed stone between
-    # their horns, and nothing else does: no claws
-    t = 0.45
-    fit = fitRing(hand, "ring", t)
+    # On the index, where you see it: an old silver band that grows into two crescent moons. They hold a pale, round-backed stone
+    # between their horns, and nothing else does: no claws. It's heavy, so it has slipped a little to the side
+    name, t, turned = RINGS["stone"]
+    fit = fitRing(hand, name, t)
     bone, around, a, b, middle = fit
-    top = lambda s: np.maximum(np.cos(s), 0) ** 3
+    turned = np.radians(turned)
+
+    def spot(angle, lift=0.0, along=0.0):
+        """A place on the band, and which way is out there"""
+        high = unit(bone.v * np.sin(angle) / a + bone.w * np.cos(angle) / b)
+        return bone.at(t, np.sin(angle) * a, middle + np.cos(angle) * b) + high * lift + bone.u * along, high
+
+    top = lambda s: np.maximum(np.cos(s - turned), 0) ** 3
     add("ring", makeBand(fit, t, [(-0.17, -0.03), (-0.20, 0.045), (-0.15, 0.085), (-0.08, 0.070), (0, 0.095), (0.08, 0.070), (0.15, 0.085), (0.20, 0.045), (0.17, -0.03)],
                          width=lambda s: 1 + 0.75 * top(s), height=lambda s: 1 + 0.3 * top(s)))
-    center = bone.at(t, 0, middle + b)
-    add("ring", makeDome(center, bone.u, bone.v, bone.w, ellipse(0.50, 0.44, 28), [(0.80, -0.12), (0.98, 0.04), (1.05, 0.10), (1.03, 0.17), (0.97, 0.205), (0.90, 0.19), (0.86, 0.12)]))
-    add("stone", makeDome(center, bone.u, bone.v, bone.w, ellipse(0.445, 0.385, 24), [(0.96, 0.06), (1.0, 0.165), (0.95, 0.24), (0.82, 0.315), (0.60, 0.375), (0.32, 0.41)]))
+    center, high = spot(turned)
+    aside = np.cross(high, bone.u)
+    add("ring", makeDome(center, bone.u, aside, high, ellipse(0.50, 0.44, 28), [(0.80, -0.12), (0.98, 0.04), (1.05, 0.10), (1.03, 0.17), (0.97, 0.205), (0.90, 0.19), (0.86, 0.12)]))
+    add("stone", makeDome(center, bone.u, aside, high, ellipse(0.445, 0.385, 24), [(0.96, 0.06), (1.0, 0.165), (0.95, 0.24), (0.82, 0.315), (0.60, 0.375), (0.32, 0.41)]))
     for way in (-1, 1):
         # A moon is a bent wire, thick in the middle, that lies against the setting and sinks with the band
         bow = np.linspace(-1.25, 1.25, 15)
-        aside = np.cos(bow) * 0.545
-        line = center + (np.sin(bow) * 0.60)[:, None] * bone.u + (way * aside)[:, None] * bone.v + (0.075 - 0.30 * aside ** 2)[:, None] * bone.w
+        far = np.cos(bow) * 0.545
+        line = center + (np.sin(bow) * 0.60)[:, None] * bone.u + (way * far)[:, None] * aside + (0.075 - 0.30 * far ** 2)[:, None] * high
         add("ring", makeRope(line, 0.018 + 0.088 * np.cos(bow / 1.25 * np.pi / 2) ** 1.3, 8))
         for along in (-0.23, 0.0, 0.23):
             # Three grains of silver beyond it
-            place = bone.start + bone.u * (bone.length * t + along * 0.55) + bone.w * (middle + np.cos(1.02) * (b + 0.10)) + bone.v * way * np.sin(1.02) * (a + 0.10)
-            high = unit(bone.w * np.cos(1.02) + bone.v * way * np.sin(1.02))
-            add("ring", makeDome(place, bone.u, np.cross(high, bone.u), high, ellipse(0.062, 0.062, 8), [(1.0, -0.03), (0.92, 0.03), (0.55, 0.06)]))
+            place, out = spot(turned + way * 1.02, 0.095, along * 0.55)
+            add("ring", makeDome(place, bone.u, np.cross(out, bone.u), out, ellipse(0.062, 0.062, 8), [(1.0, -0.03), (0.92, 0.03), (0.55, 0.06)]))
 
-    # The little finger's: three wires plaited into a band
-    t = 0.44
-    fit = fitRing(hand, "little", t, 72)
+    # On the ring finger, as a wedding ring: three wires plaited into a band
+    name, t, turned = RINGS["band"]
+    fit = fitRing(hand, name, t, 72)
     bone, around, a, b, middle = fit
     for turn in (0, 2 * np.pi / 3, 4 * np.pi / 3):
         s = np.linspace(0, 2 * np.pi, 4, endpoint=False)
@@ -1280,10 +1306,15 @@ def makeRope(line, radii, sides, isClosed=False):
 # ------------------------------------------------------------------------------------------------- cloth
 
 ROUND = 96      # threads of cloth around the sleeve
-LONG = 98       # and along it, from the opening to the elbow
-OPENING = 0.3   # where the opening is on the forearm, behind the wrist
-SLEEVE = 62.0
-HEM = 6.4       # the broad border
+LONG = 82       # and along it, from the opening to the elbow
+OPENING = -0.6  # where the opening is on the forearm, seen from the wrist
+SLEEVE = 52.0
+HEM = 5.2       # the broad border
+BELL = (6.1, 3.4)       # how wide the sleeve is cut at the hem, and at the elbow. Wider, and it lies on the sand
+CUT = 5.2       # how far its opening is cut back on the side you see, and longer on the other. So you look into it
+RISE = 0.0024   # the forearm rises a little inside the sleeve, or the cloth at the elbow would lie on the sand too
+GATHERS = (1.7, 5.5)    # how deep the velvet is gathered on the arm, and how far apart. They turn into its folds
+WAVES = (1.1, 0.7, 9.0)     # the folds the hem stands in: how deep, how far its edge goes with them, and how far up they reach
 
 
 def armFrame(hand):
@@ -1294,84 +1325,141 @@ def armFrame(hand):
 
 
 def letFall(hand):
-    """The sleeve: a tube wider than any arm, longer than the way it has to go, that falls until it hangs"""
+    """The sleeve: a bell of heavy cloth, longer than the arm in it, that falls until it hangs. What is too long turns into folds.
+    It is a net of points with threads between them. In many short steps the points fall, and every thread pulls its two ends back"""
     saved = os.environ.get("MAGUS_CLOTH")
     if saved and os.path.exists(saved):
         return np.load(saved)
     wrist, back, up, side = armFrame(hand)
-    M = 0.02
-    scene = bpy.context.scene
-    around = np.linspace(0, 2 * np.pi, ROUND, endpoint=False)
-    along = np.linspace(0, 1, LONG)
-    a, t = np.meshgrid(around, along, indexing="ij")
-    radius = 7.6 - 0.9 * smooth(0.0, 34.0, t * SLEEVE)
-    # Longer below than above, as such sleeves are cut
-    start = OPENING - 2.2 * (0.5 - 0.5 * np.cos(a)) * np.clip(1 - t * SLEEVE / 40, 0, 1) ** 2
-    s = start + (SLEEVE - start) * t
-    center = wrist + s[..., None] * back - ((radius - 4.2 - 2.0 * smooth(0.0, 32.0, t * SLEEVE))[..., None] * up)
-    points = center + (np.cos(a) * radius)[..., None] * up + (np.sin(a) * radius)[..., None] * side
-    flat = points.reshape(-1, 3)
-    flat = flat + 0.35 * np.stack([noise(flat, 0.23, k) for k in (1.0, 20.0, 40.0)], 1) * smooth(0, 0.1, 1 - t).reshape(-1, 1)
-    faces = [(i * LONG + j, i * LONG + j + 1, (i + 1) % ROUND * LONG + j + 1, (i + 1) % ROUND * LONG + j) for i in range(ROUND) for j in range(LONG - 1)]
-    cloth = toObject("sleeve", flat * M, faces)
+    a, t = np.meshgrid(np.linspace(0, 2 * np.pi, ROUND, endpoint=False), np.linspace(0, SLEEVE, LONG), indexing="ij")
+    # Widest at the hem and narrower towards the elbow, so that its lower line is level although the arm goes down
+    radius = BELL[1] + (BELL[0] - BELL[1]) * (1 - smooth(0.0, 17.0, t))
+    under = 0.5 - 0.5 * np.cos(a)
+    # The hem stands in a few soft waves. There are none where it lies on the arm, and none right below it: there it hangs round
+    swing, lean, reach = WAVES
+    uneven = noise(np.stack([np.cos(a) * 1.1, np.sin(a) * 1.1, a * 0 + 14.0], 2).reshape(-1, 3), 1.0, 51.0).reshape(a.shape)
+    phase = 6.0 * np.minimum(a, 2 * np.pi - a) + 1.6 * np.pi * uneven + np.where(np.sin(a) > 0, 2.0, 0.0) * under
+    fade = np.exp(-(t / reach) ** 2) * smooth(0.06, 0.45, under) * (1 - smooth(0.75, 1.0, under))
+    wave = swing * fade * np.cos(phase)
+    # The opening is cut at a slant. On top it begins behind the wrist, where the hand doesn't bend up yet
+    start = OPENING - CUT * np.sin(a) + 0.3 * np.cos(a) + 0.8 * np.cos(a) ** 2
+    s = start + t * (1 - start / SLEEVE) + lean * fade * np.sin(phase)
+    # The gathers run down like the folds of a curtain. No two are alike. There are hardly any on top of the arm and in the hem,
+    # and the velvet next to it few: what is too long there hangs down as a bag
+    place = np.stack([np.cos(a) * 1.3, np.sin(a) * 1.3, s * 0.16], 2).reshape(-1, 3)
+    deep = GATHERS[0] * (1 + 0.8 * noise(place, 1.1, 31.0).reshape(a.shape)) * (1 - 0.85 * (1 - under) ** 2)
+    deep = deep * (0.1 + 0.9 * smooth(HEM * 0.5, 24.0, t)) * smooth(0, 3.0, SLEEVE - t)
+    deep = deep * (1 - 0.75 * smooth(0.5, 1.0, under) * (1 - smooth(12.0, 26.0, t)))
+    gathered = radius + deep * np.sin(2 * np.pi * (s / GATHERS[1] + 0.9 * np.cos(a) + 0.9 * noise(place, 1.0, 9.0).reshape(a.shape))) + wave
+    top = 3.75 + 0.4 * smooth(0.0, 32.0, t) + RISE * np.maximum(s, 0) ** 2
+    x = wrist + s[..., None] * back + (top - radius + np.cos(a) * gathered)[..., None] * up + (np.sin(a) * gathered)[..., None] * side
+    x = x.reshape(-1, 3)
+    sewn = x.copy()
 
-    group = cloth.vertex_groups.new(name="held")
-    for j, weight in ((LONG - 1, 1.0), (LONG - 2, 1.0), (LONG - 3, 0.6)):
-        group.add([i * LONG + j for i in range(ROUND)], weight, "REPLACE")
-    # A tailor's stitch: the top of the opening is caught on the cuff
-    group.add([i % ROUND * LONG + 1 for i in range(-4, 5)], 1.0, "REPLACE")
+    # Threads around it, along it and across, and weak ones past the next point, which make it stiff. In each set no two share a point
+    at = np.arange(ROUND * LONG).reshape(ROUND, LONG)
+    ring = np.hypot(2 * np.pi / ROUND * radius, (np.roll(wave, -1, 0) - np.roll(wave, 1, 0)) / 2)
+    row = (SLEEVE - start) / (LONG - 1) * (1 + (np.pi * deep / GATHERS[1]) ** 2)
+    gives = np.where(t < HEM * 1.1, 20.0, 25.0)
+    threads = []
 
-    # What it falls on: the forearm, the wrist with the shirt's cuff on it, and the root of the hand
-    n = 20
-    body = []
-    for s in np.linspace(-7.5, SLEEVE + 3, 33):
-        w = np.interp(s, [-7.5, -3, 0, 4, 12, 62], [2.6, 3.9, 4.15, 4.35, 4.8, 5.6])
-        h = np.interp(s, [-7.5, -3, 0, 4, 12, 62], [1.6, 2.5, 2.95, 3.25, 3.8, 5.0])
-        wide = hand.frame[0] @ hand.arm.v
-        turn = np.arctan2(wide @ up, wide @ side)
-        c, d = np.cos(np.linspace(0, 2 * np.pi, n, endpoint=False)) * w, np.sin(np.linspace(0, 2 * np.pi, n, endpoint=False)) * h
-        y, z = c * np.cos(turn) - d * np.sin(turn), c * np.sin(turn) + d * np.cos(turn)
-        body.append(wrist + s * back + z[:, None] * up + y[:, None] * side)
-    # Outside must be outside, or the cloth is pulled in. Part sees to that
-    solid = Part("skin", np.concatenate(body) * M, sweep((33, n), False))
-    limb = toObject("limb", solid.points, solid.faces)
-    limb.modifiers.new("hit", "COLLISION")
-    limb.collision.thickness_outer = 0.004
-    limb.collision.cloth_friction = 30
+    def weave(i, j, di, dj, length, give):
+        i, j = [k.ravel() for k in np.meshgrid(i, j, indexing="ij")]
+        one, two = at[i, j], at[(i + di) % ROUND, j + dj]
+        length = np.linalg.norm(sewn[one] - sewn[two], axis=1) if length is None else length[i, j]
+        threads.append((one, two, length, np.broadcast_to(give, a.shape)[i, j]))
 
-    scene.gravity = (0, -9.81, 0)
-    modifier = cloth.modifiers.new("fall", "CLOTH")
-    q = modifier.settings
-    q.quality = 6
-    q.mass = 0.7
-    q.air_damping = 1.5
-    q.tension_stiffness = q.compression_stiffness = 25
-    q.shear_stiffness = 8
-    q.bending_stiffness = 14
-    q.tension_damping = q.compression_damping = 12
-    q.bending_damping = 2.0
-    q.vertex_group_mass = "held"
-    q.shrink_min = -0.09
-    hits = modifier.collision_settings
-    hits.distance_min = 0.006
-    hits.collision_quality = 2
-    hits.use_self_collision = True
-    hits.self_distance_min = 0.007
-    last = 60 if isDraft else 120
-    scene.frame_start, scene.frame_end = 1, last
-    modifier.point_cache.frame_end = last
-    for frame in range(1, last + 1):
-        scene.frame_set(frame)
-        if frame % 25 == 0:
-            say("falling", frame)
-    fallen = cloth.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-    grid = getPoints(fallen).reshape(ROUND, LONG, 3) / M
-    bpy.data.objects.remove(cloth)
-    bpy.data.objects.remove(limb)
-    for i in range(6):
+    i, j = np.arange(ROUND), np.arange(LONG)
+    for odd in (0, 1):
+        weave(i[odd::2], j, 1, 0, ring, 0.0)
+        weave(i, j[odd:-1:2], 0, 1, row, 0.0)
+        for way in (1, -1):
+            weave(i, j[odd:-1:2], way, 1, np.hypot(ring, row), 1.5)
+        weave(i[i // 2 % 2 == odd], j, 2, 0, ring * 2, gives * 1.5)
+        weave(i, j[:-2][j[:-2] // 2 % 2 == odd], 0, 2, row * 2, gives)
+    # The border is wool on wool, felted and stiff: it keeps the shape it was sewn in. From there to the velvet it gets softer bit by
+    # bit, over 12 cm. If it did so at once, the velvet would crumple there
+    along = t[0]
+    softer = 12 * np.clip((t - reach) / 12, 0, 1)
+    for step in range(3):
+        weave(i[i // 4 % 3 == step], j[along < reach * 1.3 + 12], 4, 0, None, 0.1 + 12 * np.clip((t - reach * 1.3) / 12, 0, 1))
+    for step in (0, 1):
+        weave(i[i // 8 % 2 == step], j[along < reach + 12], 8, 0, None, 0.3 + softer)
+        weave(i[i // 16 % 2 == step], j[along < reach], 16, 0, None, 0.3)
+        weave(i, j[:-4][(j[:-4] // 4 % 2 == step) & (along[:-4] < reach + 12)], 0, 4, None, 0.5 + softer)
+
+    # The last rows are held, and the top of the opening is caught on the cuff with a tailor's stitch
+    free = np.ones(len(x))
+    free[at[:, -2:]] = 0
+    free[at[np.arange(-4, 5), 1]] = 0
+
+    wide = hand.frame[0] @ hand.arm.v
+    wide = unit(wide - wide @ back * back)
+    high = np.cross(back, wide)
+
+    def layOnArm(x, before):
+        """Nothing goes into the forearm, the shirt's cuff or the root of the hand, and what lies on them hardly slides"""
+        d = x - wrist
+        s = d @ back
+        d = d - (RISE * np.maximum(s, 0) ** 2)[:, None] * up
+        y, z = d @ wide, d @ high
+        w = np.interp(s, [-7.5, -3, 0, 4, 12], [2.8, 4.1, 4.35, 4.5, 4.0])
+        h = np.interp(s, [-7.5, -3, 0, 4, 12], [1.8, 2.7, 3.15, 3.4, 3.1])
+        deep = np.hypot(y / w, z / h)
+        hit = np.nonzero((deep < 1) & (s > -7.5) & (free > 0))[0]
+        out = (1 / np.maximum(deep[hit], 0.05) - 1)[:, None]
+        x[hit] += y[hit, None] * out * wide + z[hit, None] * out * high
+        x[hit] += (before[hit] - x[hit]) * 0.97
+
+    def keepApart(x, thick=0.55):
+        """Where the cloth meets itself it doesn't go through. Points are sorted into boxes, and looked for in those next to them"""
+        box = np.floor((x - x.min(0)) / thick).astype(np.int64) + 1
+        size = box.max(0) + 2
+        key = (box[:, 0] * size[1] + box[:, 1]) * size[2] + box[:, 2]
+        order = np.argsort(key, kind="stable")
+        for shift in range(14):
+            dx, dy, dz = (shift + 13) // 9 - 1, (shift + 13) // 3 % 3 - 1, (shift + 13) % 3 - 1
+            wanted = key + (dx * size[1] + dy) * size[2] + dz
+            first, last = [np.searchsorted(key[order], wanted, end) for end in ("left", "right")]
+            count = last - first
+            one = np.repeat(np.arange(len(x)), count)
+            two = order[np.repeat(first - np.cumsum(count) + count, count) + np.arange(len(one))]
+            i, j = np.abs(one // LONG - two // LONG), np.abs(one % LONG - two % LONG)
+            isNew = ((np.minimum(i, ROUND - i) > 2) | (j > 2)) & ((shift > 0) | (one < two))
+            one, two = one[isNew], two[isNew]
+            d = x[two] - x[one]
+            far = np.maximum(np.linalg.norm(d, axis=1), 1e-3)
+            d *= (np.maximum(thick - far, 0) / far * 0.5)[:, None]
+            np.add.at(x, one, -d * free[one, None])
+            np.add.at(x, two, d * free[two, None])
+
+    beat, steps = 1 / 480, 900
+    speed = np.zeros_like(x)
+    for step in range(steps):
+        before = x.copy()
+        # A fifth less than a stone falls: the air carries a little of it
+        speed[:, 1] -= 784 * beat
+        x += speed * beat * free[:, None]
+        for one, two, length, give in threads:
+            d = x[two] - x[one]
+            far = np.sqrt((d * d).sum(1))
+            d *= ((far - length) / (np.maximum(far, 1e-6) * (free[one] + free[two] + give + 1e-9)))[:, None]
+            x[one] += d * free[one, None]
+            x[two] -= d * free[two, None]
+        layOnArm(x, before)
+        if step % 3 == 0:
+            keepApart(x)
+        speed = (x - before) / beat * np.exp(-3 * beat * (1 + 6 * step / steps))
+        fast = np.linalg.norm(speed, axis=1)
+        speed *= np.minimum(1, 120 / np.maximum(fast, 1e-6))[:, None]
+        if step % 300 == 299:
+            say("falling", step + 1, "fastest %.0f, lowest %.1f" % (fast.max(), x[:, 1].min()))
+    grid = x.reshape(ROUND, LONG, 3)
+    for i in range(4):
         grid[:, 1:-1] = grid[:, 1:-1] * 0.5 + (np.roll(grid, 1, 0) + np.roll(grid, -1, 0))[:, 1:-1] * 0.125 + (grid[:, 2:] + grid[:, :-2]) * 0.125
         grid[:, 0] = grid[:, 0] * 0.6 + 0.2 * (np.roll(grid, 1, 0) + np.roll(grid, -1, 0))[:, 0]
-    say("cloth has fallen", np.round(grid.min((0, 1)), 1).tolist(), np.round(grid.max((0, 1)), 1).tolist())
+    low = grid.reshape(-1, 3) / SCALE
+    say("cloth has fallen", np.round(low.min(0), 1).tolist(), np.round(low.max(0), 1).tolist(), "lowest to the hem's end %.2f, to x -40 %.2f. The sand is at -10" % (low[low[:, 0] > -26, 1].min(), low[low[:, 0] > -40, 1].min()))
     if saved:
         np.save(saved, grid)
     return grid
@@ -1509,6 +1597,8 @@ class Stitching:
         self.lay(d, high, colour, np.arctan2(ay, ax) + 0.7, 0.09, half)
 
 
+STRIP = 1008    # the hem lies in the texture as three strips, each so many texels long, and goes on for 8 more at both ends. The page mixes those in
+
 # Old thread: gold that has gone dull, silver that has gone warm
 GOLD = (0.690, 0.520, 0.270)
 OLDGOLD = (0.540, 0.395, 0.205)
@@ -1516,7 +1606,7 @@ SILVER = (0.640, 0.640, 0.640)
 MIDNIGHT = (0.082, 0.086, 0.185)
 
 
-def drawHem(length, columns=3072, rows=256):
+def drawHem(length, columns=3 * STRIP, rows=256):
     """The whole border in one, y 0 at the opening. It closes around"""
     h = Stitching(length, HEM, columns, rows, MIDNIGHT)
     pick = np.random.default_rng(77)
@@ -1573,7 +1663,7 @@ def drawHem(length, columns=3072, rows=256):
         y = pick.uniform(1.65, 1.95)
         for k in range(4):
             way.append((x + (k - 1.5) * 0.30 + pick.uniform(-0.24, 0.24), y))
-            y += pick.uniform(0.66, 0.92)
+            y += pick.uniform(0.66, 0.92) * (HEM - 3.0) / 3.4
         for shift in (-length, 0, length):
             for (x0, y0), (x1, y1) in zip(way[:-1], way[1:]):
                 h.line(x0 + shift, y0, x1 + shift, y1, 0.030, SILVER, 0.04, 0.21)
@@ -1623,9 +1713,10 @@ def drawCuff(length, tall, columns=1024, rows=120):
 # Where things lie in the cloth's texture, in rows of 1024: the hem in three pieces, the frill, the velvet
 FRILL_ROW, FRILL_ROWS = 768, 120
 VELVET_ROW, VELVET_ROWS = 896, 104
-PLAIN_ROW = 1002            # three plain patches: linen, lining, gold thread
+PLAIN_ROW = 1002            # three plain patches: linen, lining, gold thread. From row to row the lining gets darker, as it does from the opening inwards
 PLAIN = {"linen": 170, "lining": 510, "gold": 850}
-FRILL = 3.6
+FRILL = 5.4
+DARK = 6.5      # how far in the sleeve is dark
 AROUND = 132    # points around the light sleeve. The hem has twice as many
 
 
@@ -1734,6 +1825,9 @@ def makeKeeper(outside):
     def keepInside(p, room):
         for step in range(3):
             for i in range(len(p)):
+                # In front of the opening there is no cloth to stay under
+                if tree.find(p[i])[1] % len(heights) == 0:
+                    continue
                 # Everything near counts, the other side of a fold too
                 for q, k, far in tree.find_range(p[i], room * 1.6):
                     high = (p[i] - shell[k]) @ out[k]
@@ -1762,7 +1856,7 @@ def makeSleeve(grid):
     n = AROUND * 2
     u = np.arange(n) / n
     rings = []
-    rows = np.linspace(0, HEM, 12)
+    rows = np.linspace(0, HEM, 10)
     for v in rows:
         p = outside.at(u, np.full(n, v))
         if v == HEM:
@@ -1776,7 +1870,7 @@ def makeSleeve(grid):
     def onHem(c):
         piece = np.floor(c[:, 0].min() * 3 + 1e-6)
         row = piece * 256 + np.clip(c[:, 1] / HEM, 0.003, 0.997) * 256
-        return np.stack([np.clip(c[:, 0] * 3 - piece, 0.0006, 0.9994), 1 - row / 1024], 1)
+        return np.stack([((c[:, 0] * 3 - piece) * STRIP + 8) / 1024, 1 - row / 1024], 1)
 
     border = wall.points[-1], wall.normals[-1], u
     parts.append(wall.part("hem", onHem))
@@ -1785,15 +1879,18 @@ def makeSleeve(grid):
     wall = Wall()
     u = np.arange(AROUND) / AROUND
     rings = [wall.ring(border[0], border[1], border[2], HEM)]
-    rows = HEM + (end - HEM) * np.linspace(0, 1, 29) ** 1.7
+    # Its folds run around the arm. So there are few points around it and many rows, most of them where you look
+    few = np.arange(AROUND // 2) / (AROUND // 2)
+    rows = HEM + (end - HEM) * np.linspace(0, 1, 58) ** 1.25
     for v in rows[1:]:
-        rings.append(wall.ring(outside.at(u, np.full(AROUND, v)), outside.normal(u, np.full(AROUND, v)), u, v))
+        w = u if v == rows[1] else few
+        rings.append(wall.ring(outside.at(w, np.full(len(w), v)), outside.normal(w, np.full(len(w), v)), w, v))
     for a, b in zip(rings[:-1], rings[1:]):
         wall.join(a, b)
-    center = outside.at(u, np.full(AROUND, end)).mean(0)
-    lid = wall.ring(center[None], unit(center - outside.at(u, np.full(AROUND, end - 2)).mean(0))[None], np.array([0.5]), end)
-    for i in range(AROUND):
-        wall.face((rings[-1][0], i, AROUND), (rings[-1][0], i + 1, AROUND), (lid[0], 0, 1))
+    center = outside.at(few, np.full(len(few), end)).mean(0)
+    lid = wall.ring(center[None], unit(center - outside.at(few, np.full(len(few), end - 2)).mean(0))[None], np.array([0.5]), end)
+    for i in range(len(few)):
+        wall.face((rings[-1][0], i, len(few)), (rings[-1][0], i + 1, len(few)), (lid[0], 0, 1))
     parts.append(wall.part("velvet", lambda c: np.stack([np.clip(c[:, 0], 0.001, 0.999), 1 - (VELVET_ROW + 2 + np.clip((c[:, 1] - HEM) / (end - HEM), 0, 1) ** 0.6 * (VELVET_ROWS - 4)) / 1024], 1)))
 
     # The lining, as far in as light gets, and a lid there
@@ -1818,10 +1915,10 @@ def makeSleeve(grid):
     for a, b in zip(rings[:-1], rings[1:]):
         wall.join(a, b)
     last = outside.at(u, np.full(AROUND, depth[-1]))
-    lid = wall.ring(last.mean(0)[None], unit(outside.at(u, np.full(AROUND, 5.0)).mean(0) - last.mean(0))[None], np.array([0.5]), 0)
+    lid = wall.ring(last.mean(0)[None], unit(outside.at(u, np.full(AROUND, 5.0)).mean(0) - last.mean(0))[None], np.array([0.5]), depth[-1])
     for i in range(AROUND):
         wall.face((rings[-1][0], i, AROUND), (rings[-1][0], i + 1, AROUND), (lid[0], 0, 1))
-    lining = wall.part("velvet", lambda c: plainAt("lining", len(c)))
+    lining = wall.part("velvet", lambda c: np.stack([np.full(len(c), PLAIN["lining"] / 1024), 1 - (PLAIN_ROW + 2 + 18 * np.clip(c[:, 1] / DARK, 0, 1)) / 1024], 1))
     lining.normals = None
     parts.append(lining)
 
@@ -1880,10 +1977,24 @@ def makeCuff(hand, outside):
     # Everything a little smoother than measured
     for i in range(4):
         grid = (np.roll(grid, 1, 0) + np.roll(grid, -1, 0) + 2 * grid) / 4
+    # Under the velvet the wool is pressed in. It begins softly, or you'd see a dent next to the hem
     keepInside = makeKeeper(outside)
+    pressed = np.zeros((n, len(along)))
     for j, t in enumerate(along):
-        if t > 2.2:
-            grid[:, j] = keepInside(grid[:, j], 0.30)
+        if t > 0.9:
+            pressed[:, j] = np.linalg.norm(grid[:, j] - keepInside(grid[:, j].copy(), 0.30), axis=1)
+    for i in range(8):
+        wide = np.pad(pressed, ((1, 1), (0, 0)), mode="wrap")
+        if i < 3:
+            pressed = np.maximum(pressed, np.maximum(wide[:-2], wide[2:]) * 0.9)
+        else:
+            pressed = (wide[:-2] + wide[2:] + 2 * pressed) / 4
+            pressed[:, 1:-1] = pressed[:, 1:-1] / 2 + (pressed[:, 2:] + pressed[:, :-2]) / 4
+    grid -= pressed[..., None] * ways[:, None]
+    for i in range(3):
+        # But never into the skin
+        high = hand.field.sample(fromWorld(grid.reshape(-1, 3), hand.frame)).reshape(pressed.shape) * SCALE
+        grid += (np.maximum(0.07 - high, 0) * (along < FRILL + 1))[..., None] * ways[:, None]
     sheet = Sheet(grid)
     girth = np.interp(FRILL / 2, sheet.reach, sheet.girth)
     drawing = drawCuff(girth, FRILL, rows=FRILL_ROWS)
@@ -1891,7 +2002,7 @@ def makeCuff(hand, outside):
     wall = Wall()
     u = np.arange(n) / n
     rings = []
-    for v in list(np.linspace(0, FRILL, 9)):
+    for v in FRILL * np.linspace(0, 1, 10) ** 1.2:
         rings.append(wall.ring(sheet.at(u, np.full(n, v)), sheet.normal(u, np.full(n, v)), u, v))
     for a, b in zip(rings[:-1], rings[1:]):
         wall.join(a, b)
@@ -1902,8 +2013,12 @@ def makeCuff(hand, outside):
     end = sheet.reach[-1] - 0.3
     for v in np.linspace(FRILL, end, 5):
         rings.append(wall.ring(sheet.at(u, np.full(n, v)), sheet.normal(u, np.full(n, v)), u, v))
+    for a, b in zip(rings[:-1], rings[1:]):
+        wall.join(a, b)
+    # It has an inner side too, as far as you can look under its edge
     thin = 0.13
-    for v in [end, FRILL + 0.8, FRILL - 0.3, FRILL * 0.55, FRILL * 0.25, 0.0]:
+    rings = []
+    for v in (1.3, 0.8, 0.4, 0.0):
         q = np.full(n, v)
         rings.append(wall.ring(sheet.at(u, q) - sheet.normal(u, q) * thin, -sheet.normal(u, q), u, v))
     rings.append(wall.ring(sheet.at(u, np.zeros(n)), unit(sheet.at(u, np.zeros(n)) - sheet.at(u, np.full(n, 0.3))), u, 0))
@@ -1961,6 +2076,20 @@ def bakeInto(thing, size, kind, samples=1, dense=None):
     out = readImage(image)
     bpy.data.images.remove(image)
     return out
+
+
+def fillGaps(image, isPiece):
+    """Between the pieces of skin lies nothing. From far away the page draws smaller copies of a texture, and they would mix
+    that into the seams as fine dark lines. So it gets the colours from around it, the wider the gap the softer"""
+    if isPiece.all():
+        return image
+    weight = isPiece[..., None].astype(np.float64)
+    four = lambda a: a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]
+    count = four(weight)
+    small = fillGaps(four(image * weight) / np.maximum(count, 1), count[..., 0] > 0)
+    wide = np.pad(small.repeat(2, 0).repeat(2, 1), ((1, 1), (1, 1), (0, 0)), mode="edge")
+    soft = (4 * wide[1:-1, 1:-1] + wide[:-2, 1:-1] + wide[2:, 1:-1] + wide[1:-1, :-2] + wide[1:-1, 2:]) / 8
+    return np.where(isPiece[..., None], image, soft)
 
 
 def withoutFlecks(shadow, reach=9):
@@ -2109,6 +2238,9 @@ def main():
     for i, name in enumerate(NAILS):
         cut = slice(0, NAIL_ROWS), slice(i * 200, i * 200 + 200)
         colour[cut], normal[cut], shadow[cut] = paintNail(hand, name)
+    isPiece = colour.max(2) > 0.02
+    colour, shadow = fillGaps(colour, isPiece), fillGaps(shadow, isPiece)
+    normal = unit(fillGaps(normal * 2 - 1, isPiece)) * 0.5 + 0.5
     writeImage("duneMagusSkin", colour)
     writeImage("duneMagusSkinNormal", normal)
     # Shadows are soft: half the size is enough
@@ -2129,7 +2261,7 @@ def main():
     metal = np.zeros((size, size))
     turned = turnThread(outside, hem, 0.0, HEM) * 0.5 + 0.5
     for i in range(3):
-        rows, columns = slice(i * 256, i * 256 + 256), slice(i * 1024, i * 1024 + 1024)
+        rows, columns = slice(i * 256, i * 256 + 256), np.arange(i * STRIP - 8, i * STRIP + 1016) % (3 * STRIP)
         colour[rows], normal[rows], metal[rows] = hem.colour[:, columns], turned[:, columns], hem.thread[:, columns] * 0.55
     rows = slice(FRILL_ROW, FRILL_ROW + FRILL_ROWS)
     colour[rows], normal[rows] = frill.colour, turnThread(sheet, frill, 0.0, FRILL) * 0.5 + 0.5
@@ -2139,7 +2271,8 @@ def main():
     crushed = fractal(np.stack([np.cos(x) * 7, np.sin(x) * 7, y], 2).reshape(-1, 3), 0.32, 3).reshape(x.shape)
     colour[VELVET_ROW:VELVET_ROW + VELVET_ROWS + 2] = vec(0.172, 0.100, 0.185) * (1 + 0.24 * crushed)[..., None]
     colour[PLAIN_ROW:, :340] = (0.175, 0.152, 0.245)
-    colour[PLAIN_ROW:, 340:680] = (0.150, 0.075, 0.110)
+    deep = np.clip((np.arange(size - PLAIN_ROW) - 1.5) / 18, 0, 1)[:, None, None]
+    colour[PLAIN_ROW:, 340:680] = vec(0.250, 0.120, 0.160) * (1 - deep) ** 1.5 + vec(0.030, 0.014, 0.024)
     colour[PLAIN_ROW:, 680:] = (0.600, 0.450, 0.235)
     metal[PLAIN_ROW:, 680:] = 0.55
     shadow[PLAIN_ROW:] = 0.85

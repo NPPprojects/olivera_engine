@@ -69,6 +69,7 @@ void DuneScene::sceneSetup()
   std::shared_ptr<DuneArcs> arcs = arcEntity->addComponent<DuneArcs>(camera);
   std::shared_ptr<DuneSparks> sparks = sparkEntity->addComponent<DuneSparks>(camera, wind, hold, lights);
   sparks->setPlace(arcs, landComponent);
+  landComponent->setHold(hold);
 
   //Sand
   std::shared_ptr<DuneSand> sand = sandEntity->addComponent<DuneSand>(camera, wind, hold, landComponent);

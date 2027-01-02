@@ -1,21 +1,25 @@
 # The two hands and the Frame, seen from where you stand in the Journey room of the picture, as flat layers that
 # picture.frag engraves. Run with
-#   blender -b -P assets/hands/room.py -- --out ~/Software/website/src/engine [--frame frame.obj] [--only-frame] [--draft]
+#   blender -b -P assets/hands/room.py -- --out <folder> [--frame frame.obj] [--only-frame] [--draft]
 # Out come two files that the picture loads once it is up:
 #   roomHands.js   the hands, without the Frame
 #   roomFrame.js   the part of the same layers around the Frame, with it. The Frame's model stays out of this repo: it is
-#                  given with --frame, and without it a stand-in with the right sizes is used
+#                  given with --frame, and without it a plain stand-in is used
 # --only-frame leaves roomHands.js as it is, for another Frame between the same hands. Needs ffmpeg and cwebp.
+# After another pose or another place in the room, follow.py brings the shader and the engine after them.
 #
 # The layers, all with y down:
 #   lines  how covered a pixel is (alpha), and a drawing: lighter than the middle is a light line, darker a dark one
 #   form   the normal's x and y, and how much of the flame gets there
 #   depth  z in the room, coarse, then the same as a zigzag that says it 12 times as finely, and how bright the material is
 #   kind   how much it shines, which way the lines go, and the colour of its light: 0 cold, 1 warm
-import base64, json, math, os, subprocess, sys, tempfile
+import base64, json, math, os, resource, shutil, subprocess, sys, tempfile, time
 import bpy
 import numpy as np
-from mathutils import Vector
+
+sys.dont_write_bytecode = True
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import follow
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -35,11 +39,9 @@ SCALE, PLACE = 0.093, (0.0, 1.03, 1.50)   # a centimetre of the models, and wher
 # it who stands further back, and gets less deep for that: this far away and this much higher, in centimetres
 STAND, ABOVE, DEEP = 90.0, 2.0, 0.5
 FLAME = (0.0, 0.33, 2.12)
-BOX = (-1.08, -0.72, 1.00, 0.42)          # what the layers show, in units of the picture on the wall
+LEFT, RIGHT = -1.08, 1.00                 # what the layers show, in units of the picture on the wall. How high they are is up to the hands
 FAR, NEAR, FOLDS = 0.60, 3.00, 12         # depth is measured between these
 UNIT = 640 if DRAFT else 1280             # pixels in a unit: a little less than a screen of 1440 x 900 has, twice
-WIDTH, HEIGHT = int(round((BOX[2] - BOX[0]) * UNIT / 32)) * 32, int(round((BOX[3] - BOX[1]) * UNIT / 32)) * 32
-BOX = (BOX[0], BOX[1], BOX[0] + WIDTH / UNIT, BOX[1] + HEIGHT / UNIT)
 
 NAMES = ['acetate', 'lens', 'hinge', 'skin', 'nail', 'ring', 'stone', 'velvet', 'hem', 'cuff', 'plate', 'edge', 'leather', 'cable', 'copper', 'rubber', 'board', 'glow', 'bolt', 'pad', 'mark']
 #          bright shine lines warm.  lines: 1 across an arm or a cable, so that they wind around it, 0 along it
@@ -52,12 +54,15 @@ LOOK = {
 
 
 # The magus is a kind old man: his skin is full mid-tones. How much of its wrinkles the light sees, how dark their lines are,
-# and how much of its spots there is
-SOFT = {'wrinkles': 1.25, 'creases': 0.45, 'spots': 0.35, 'strokes': 0.92}
+# how much of its spots there is, and how dark it gets where little of the sky comes in
+SOFT = {'wrinkles': 1.25, 'creases': 0.45, 'spots': 0.35, 'strokes': 0.92, 'hollows': 0.60}
+ROUND = 0.42                              # how dark the far side of a finger gets
+# Lines have no room on skin that turns far away from you. So it turns only this far (the cosine), and its depth falls no faster
+TURN = 0.55
 MAGUS = ('skin', 'nail', 'ring', 'stone', 'velvet', 'hem', 'cuff')
 # The flame stands beside him and would leave the back of his hand in the dark. So he gets less of it, and a soft warm light
 # from the front left: from where, how far it reaches around, how much of it, and how much of the flame is left
-FRONT = (-0.50, 0.35, 0.79), 0.30, 0.18, 0.50
+FRONT = (-0.50, 0.35, 0.79), 0.60, 0.15, 0.95
 
 
 def say(*words):
@@ -190,8 +195,22 @@ def trueNormal(place, normal):
     for axis in range(3):
         d = np.zeros(3)
         d[axis] = step
-        out.append(((toRoom(p + d) - toRoom(p - d)) * normal).sum(-1))
+        out.append(((toRoom(p + d) - toRoom(p - d)) * normal).sum(-1).astype(np.float32))
     return unit(np.stack(out, -1))
+
+
+def measure(corners):
+    """Everything of the hands has to be on the layers, as far as the picture shows it"""
+    global BOX, WIDTH, HEIGHT
+    x, y = ((corners[:, k] - EYE[k]) / W * D / (EYE[2] - corners[:, 2]) for k in (0, 1))
+    here = (x > LEFT) & (x < RIGHT)
+    y, z = y[here], corners[here, 2]
+    low, high = max(float(y.min()) - 0.01, -0.80), float(y.max()) + 0.01
+    if z.min() < FAR or z.max() > NEAR:
+        say('SOME OF IT IS TOO CLOSE OR TOO FAR for the depth, which goes from %.2f to %.2f: %.2f to %.2f' % (FAR, NEAR, z.min(), z.max()))
+    WIDTH, HEIGHT = int(round((RIGHT - LEFT) * UNIT / 32)) * 32, math.ceil((high - low) * UNIT / 32) * 32
+    BOX = LEFT, high - HEIGHT / UNIT, LEFT + WIDTH / UNIT, high
+    say('the layers are %d x %d and reach from %.3f to %.3f' % (WIDTH, HEIGHT, BOX[1], BOX[3]))
 
 
 def points(thing):
@@ -279,7 +298,7 @@ def fitFrame(things, path):
 
 
 def standIn():
-    """Plain glasses with the sizes in HANDS.md, until there is a model"""
+    """Plain glasses, about like the stand-in in DuneStandIn.cpp, until there is a model"""
     corners, faces = [], []
 
     def tube(path, wide, high, closed):
@@ -333,15 +352,20 @@ def standIn():
 
 # ---- Pictures out of Blender, as arrays with y down
 
-FOLDER = tempfile.mkdtemp(prefix='room-hands-')
+def look(box):
+    """What the next pictures show, in pixels of the layers: from the left, from the top, to the right, to the bottom"""
+    global BOX, WIDTH, HEIGHT
+    BOX, WIDTH, HEIGHT = (BOX[0] + box[0] / UNIT, BOX[3] - box[3] / UNIT, BOX[0] + box[2] / UNIT, BOX[3] - box[1] / UNIT), box[2] - box[0], box[3] - box[1]
+    scene, camera = bpy.context.scene, bpy.data.cameras['eye']
+    wide = (BOX[2] - BOX[0]) * W / D
+    camera.sensor_fit, camera.sensor_width, camera.lens = 'HORIZONTAL', 36, 36 / wide
+    camera.shift_x, camera.shift_y = (BOX[0] + BOX[2]) / 2 * W / D / wide, (BOX[1] + BOX[3]) / 2 * W / D / wide
+    scene.render.resolution_x, scene.render.resolution_y = WIDTH, HEIGHT
 
 
 def prepare():
     scene = bpy.context.scene
     camera = bpy.data.cameras.new('eye')
-    wide = (BOX[2] - BOX[0]) * W / D
-    camera.sensor_fit, camera.sensor_width, camera.lens = 'HORIZONTAL', 36, 36 / wide
-    camera.shift_x, camera.shift_y = (BOX[0] + BOX[2]) / 2 * W / D / wide, (BOX[1] + BOX[3]) / 2 * W / D / wide
     camera.clip_start, camera.clip_end = 0.05, 50
     thing = bpy.data.objects.new('eye', camera)
     thing.location = EYE
@@ -360,17 +384,18 @@ def prepare():
     scene.cycles.max_bounces = 0
     scene.cycles.use_adaptive_sampling = False
     scene.render.film_transparent = True
-    scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = WIDTH, HEIGHT, 100
     scene.view_settings.view_transform = 'Raw'
     scene.render.image_settings.file_format = 'OPEN_EXR'
     scene.render.image_settings.color_mode = 'RGBA'
     scene.render.image_settings.color_depth = '32'
     scene.cycles.pixel_filter_type = 'BOX'
+    look((0, 0, WIDTH, HEIGHT))
 
 
-def take(what, count=1, soft=False, denoise=False):
-    """count 1 without soft looks through the middle of every pixel"""
+def take(what, count=1, soft=False, denoise=False, less=1):
+    """count 1 without soft looks through the middle of every pixel. less is 2 for what goes into the files at half the size"""
     scene = bpy.context.scene
+    scene.render.resolution_percentage = 100 // less
     show(what)
     scene.cycles.samples = count
     scene.cycles.use_denoising = denoise
@@ -379,10 +404,10 @@ def take(what, count=1, soft=False, denoise=False):
     bpy.ops.render.render(write_still=True)
     picture = bpy.data.images.load(scene.render.filepath, check_existing=False)
     picture.colorspace_settings.name = 'Non-Color'
-    data = np.empty(WIDTH * HEIGHT * 4, np.float32)
+    data = np.empty(WIDTH * HEIGHT * 4 // less ** 2, np.float32)
     picture.pixels.foreach_get(data)
     bpy.data.images.remove(picture)
-    data = data.reshape(HEIGHT, WIDTH, 4)[::-1].copy()
+    data = data.reshape(HEIGHT // less, WIDTH // less, 4)[::-1].repeat(less, 0).repeat(less, 1)
     say('rendered', what)
     return data[..., :3], np.clip(data[..., 3], 0, 1)
 
@@ -403,8 +428,8 @@ def blur(a, radius):
     for axis in (0, 1):
         out = np.zeros_like(a)
         padded = np.pad(a, [(n, n) if i == axis else (0, 0) for i in range(a.ndim)], mode='edge')
-        for i, w in enumerate(k):
-            out += w * np.take(padded, range(i, i + a.shape[axis]), axis)
+        for i, w in enumerate(k.tolist()):
+            out += w * padded[(slice(None),) * axis + (slice(i, i + a.shape[axis]),)]
         a = out
     return a
 
@@ -462,15 +487,9 @@ def kindly(room, normal, shade):
 
 
 # What an engraver knows about his hand, and the soft skin of the model only hints at. In the hand's own centimetres, as in
-# magus.py: x towards the fingertips, y towards the thumb, z out of its back. Where that is on the model, and then for every
-# finger where its three bones start, where it ends, which way the back of each bone faces, and how thick it is
-HAND = np.array([(0.811, 0.169, -0.561), (-0.269, 0.958, -0.100), (0.520, 0.232, 0.822)]), np.array((-24.971, -0.631, 0.396)) / 1.35
-BONES = {
-    'thumb': ([(1.75, 2.05, -0.75), (4.676, 3.299, -4.209), (6.844, 4.015, -6.928), (8.476, 4.622, -8.926)], [(0.146, 0.885, 0.443), (0.190, 0.901, 0.389), (0.171, 0.895, 0.412)], 1.12),
-    'index': ([(9.2, 2.62, 0.1), (11.643, 2.714, -3.797), (10.661, 2.648, -6.311), (9.351, 2.519, -7.883)], [(0.846, 0.033, 0.531), (0.931, 0.022, -0.364), (0.768, 0.002, -0.640)], 1.14),
-    'middle': ([(9.45, 0.32, 0.3), (13.495, 0.303, -2.639), (14.638, 0.321, -5.467), (14.966, 0.298, -7.542)], [(0.588, -0.002, 0.809), (0.927, 0.001, 0.375), (0.988, -0.002, 0.156)], 1.16),
-    'ring': ([(8.95, -1.86, 0.12), (12.891, -1.922, -2.44), (14.253, -1.899, -5.0), (14.819, -1.829, -6.970)], [(0.545, -0.009, 0.839), (0.883, -0.005, 0.470), (0.961, 0.002, 0.276)], 1.10),
-    'little': ([(8.1, -3.78, -0.35), (11.355, -3.886, -2.307), (12.495, -3.857, -4.13), (13.157, -3.733, -5.852)], [(0.515, -0.017, 0.857), (0.848, -0.012, 0.530), (0.933, 0.001, 0.359)], 0.99)}
+# magus.py: x towards the fingertips, y towards the thumb, z out of its back. HAND is where that is on the model, and BONES has for
+# every finger where its three bones start, where it ends, which way the back of each bone faces, and how thick it is
+HAND, BONES = follow.magus()[1:]
 VEINS = [[(8.1, 1.35), (7.2, 1.55), (6.3, 1.25), (5.2, 1.65), (4.0, 1.95), (2.9, 1.80)], [(7.8, -0.75), (6.9, -1.10), (6.1, -0.85), (5.2, -1.20), (4.2, -1.30)]]
 SPOTS = [(5.9, 0.30, 0.17), (5.45, 0.02, 0.09), (4.3, 0.75, 0.13), (6.6, -2.10, 0.12), (3.5, -0.35, 0.10), (7.5, 2.35, 0.10)]
 
@@ -483,6 +502,8 @@ def anatomy(place, seen):
     best, finger, how = np.full(len(p), 1e9), np.zeros(len(p), int), np.zeros(len(p))
     light, lines = np.ones(len(p)), np.zeros(len(p))
     bell = lambda d, size: np.exp(-(d / size) ** 2)
+    # Which way it is from the fire to him
+    shady = unit(toRoom(HAND[1]) - FLAME) @ HAND[0]
     for number, (ends, backs, thick) in enumerate(BONES.values(), 1):
         ends, backs = np.array(ends), np.array(backs)
         for i in range(3):
@@ -492,9 +513,9 @@ def anatomy(place, seen):
             closer = away < best
             best = np.where(closer, away, best)
             finger = np.where(closer, number if i else np.where(t > (0.50 if number == 1 else 0.36), number, 0), finger)
-            # Round: the side away from the light is a soft half-tone
-            across = (p - ends[i] - t[:, None] * d) @ np.cross(backs[i], unit(d)) / thick
-            how = np.where(closer, across, how)
+            # Round: the side away from the light is a soft half-tone, and it starts softly in the palm
+            across = (p - ends[i] - t[:, None] * d) @ unit(shady - d * (shady @ d) / (d @ d)) / thick
+            how = np.where(closer, smooth(0.10, 1.0, across) * (1 if i else smooth(0, 0.8, t)), how)
     for number, (ends, backs, thick) in enumerate(BONES.values(), 1):
         ends, backs = np.array(ends), np.array(backs)
         on = finger == number
@@ -502,7 +523,7 @@ def anatomy(place, seen):
             u, w = unit(unit(ends[i] - ends[i - 1]) + unit(ends[i + 1] - ends[i])), unit(backs[i - 1] + backs[i])
             q = (p - ends[i]) / thick
             x, y, z = q @ u, q @ np.cross(w, u), q @ w
-            wide = np.arctan2(y, z)
+            wide, inner = np.arctan2(y, z), np.arctan2(y, -z)
             # Ovals, one in the other, each drawn as two bows that get thin towards their ends. At the last joint only bows
             main = i == 1 and number > 1
             rows = ((0.19, 0.62, 1.0), (0.45, 1.00, 1.0), (0.74, 0.95, 0.65)) if main else ((0.15, 0.75, 0.9),) if number > 1 else ((0.17, 0.70, 1.0), (0.45, 0.85, 0.75))
@@ -514,10 +535,14 @@ def anatomy(place, seen):
                     thin = np.clip(1 - a * a, 0, 1) ** 0.7
                     mark = bell(x - bow, 0.022 + 0.030 * thin) * np.where(np.abs(a) < 1, thin, 0) * strong * (1.0 if i == 1 else 0.7)
                     lines = np.maximum(lines, np.where(on & (z > 0), mark, 0))
+            # From the other side, where it bends, a crease or two come around it
+            for far, strong in ((-0.11, 1.0), (0.10, 0.8)) if main else ((0.02, 0.9),):
+                thin = np.clip(1 - (inner / 1.5) ** 2, 0, 1) ** 0.7
+                mark = bell(x - far - 0.05 * (inner / 1.5) ** 2 - 0.018 * np.sin(inner * 4 + number), 0.020 + 0.030 * thin) * thin * strong
+                lines = np.maximum(lines, np.where(on & (z < 0), mark, 0))
             if main:
                 light += np.where(on, 0.12 * bell(np.hypot(x, wide * 0.8), 0.5) - 0.16 * bell(np.abs(x) - 1.05, 0.32), 0)
-    # A finger's far side, away from the light
-    light *= 1 - np.where(finger > 0, 0.42 * smooth(0.10, 1.0, -how), 0)
+    light *= 1 - ROUND * how
     # The back: lightest at the knuckles of index and middle, and a soft half-tone towards the little finger's side and the wrist
     back = 1 - smooth(8.5, 11.0, p[:, 0])
     edge = smooth(0.8, -4.6, p[:, 1] + 0.12 * (p[:, 0] - 6))
@@ -548,6 +573,39 @@ def anatomy(place, seen):
     return which, tone, stroke
 
 
+def turnLess(place, normal, z, skin):
+    """Skin turns away from you only as far as TURN: its normal, and with it its depth"""
+    if not skin.any():
+        return normal, z
+    view = unit(np.array(EYE, np.float32) - place[skin])
+    so = (normal[skin] * view).sum(-1, keepdims=True)
+    less = np.clip(TURN + 0.06 * np.logaddexp(0, (so - TURN) / 0.06), 0, 1)
+    normal = normal.copy()
+    normal[skin] = unit(normal[skin] - so * view) * np.sqrt(1 - less ** 2) + less * view
+    # From wherever it faces you more, the depth goes on so steeply at most. But not from one finger to another behind it
+    rows, columns = np.nonzero(skin)
+    part = slice(max(rows.min() - 1, 0), rows.max() + 2), slice(max(columns.min() - 1, 0), columns.max() + 2)
+    here, on, from_ = z[part].astype(np.float32), skin[part], (place[part] - np.array(EYE, np.float32))
+    flat = np.hypot(from_[..., 0], from_[..., 1])
+    cos = 1 / np.sqrt(1 + (flat / from_[..., 2]) ** 2)
+    step = W / UNIT * -from_[..., 2] / D
+    ways = []
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        joined = on & np.roll(on, (dy, dx), (0, 1)) & (np.abs(np.roll(here, (dy, dx), (0, 1)) - here) < 0.05)
+        outwards = (dx * from_[..., 0] - dy * from_[..., 1]) / np.maximum(flat, 1e-6)
+        fall = step * cos * (cos * math.hypot(dx, dy) * math.sqrt(1 - TURN ** 2) / TURN - np.sqrt(1 - cos ** 2) * outwards)
+        ways.append((dx, dy, np.where(joined, fall, 1e6).astype(np.float32)))
+    for _ in range(200):
+        before = here.copy()
+        for dx, dy, fall in ways:
+            np.maximum(here, np.roll(here, (dy, dx), (0, 1)) - fall, out=here)
+        if np.abs(here - before)[on].max() < 1e-4:
+            break
+    z = z.copy()
+    z[part] = np.where(on, here, z[part])
+    return normal, z
+
+
 def layers():
     """Everything the shader needs, at full size for the drawing and half for the rest"""
     few, many = (4, 16) if DRAFT else (12, 48)
@@ -557,25 +615,31 @@ def layers():
     detail, cover = take('detail', few, True)
     color, _ = take('color', few, True)
     surface, _ = take('surface', few, True)
-    open_, _ = take('open', few, True, True)
+    open_, around = take('open', few, True, True, 2)
     lamp = bpy.data.objects['flame'].data
-    lit, _ = take('light', many, True, True)
+    lit, _ = take('light', many, True, True, 2)
     lamp.use_shadow = False
-    bare, _ = take('light', few, True, True)
+    bare, _ = take('light', few, True, True, 2)
     lamp.use_shadow = True
 
     say('drawing')
-    seen = (seen > 0.5).astype(np.float32)
-    number = np.round(kind[..., 0] * 32).astype(int) * (seen > 0)
+    some = seen > 0.5
+    seen = some.astype(np.float32)
+    number = np.round(kind[..., 0] * 32).astype(np.int8) * some
     is_ = lambda *names: np.isin(number, [NAMES.index(n) for n in names]) & (seen > 0)
     edge = np.maximum(cover, 1e-3)[..., None]
-    detail, color, surface, open_ = detail / edge, color / edge, surface / edge, open_[..., 0] / edge[..., 0]
-    room = np.where(seen[..., None] > 0, place, np.array(PLACE))
-    normal = trueNormal(room, unit(normal))
+    detail, color, surface, open_ = detail / edge, color / edge, surface / edge, open_[..., 0] / np.maximum(around, 1e-3)
+
+    def onModel(v):
+        """Only where there is something, which needs much less memory"""
+        out = np.zeros_like(v)
+        out[some] = trueNormal(place[some], v[some])
+        return out
+    normal = onModel(unit(normal))
     # What was painted on the back of a cloth has its own side, and where nothing was painted there is no direction
     bad = np.linalg.norm(detail, axis=-1) < 0.45
     # The magus's are painted in the model's own directions, the others lie on what is drawn
-    detail = np.where(is_('skin', 'nail', 'velvet', 'hem', 'cuff')[..., None], detail, trueNormal(room, detail))
+    detail = np.where(is_('skin', 'nail', 'velvet', 'hem', 'cuff')[..., None], detail, onModel(detail))
     detail = np.where(bad[..., None], normal, unit(detail))
     against = (detail * normal).sum(-1, keepdims=True)
     detail = np.where(against < 0, detail - 2 * against * normal, detail)
@@ -585,7 +649,7 @@ def layers():
 
     shade = np.clip(lit[..., 0] / np.maximum(bare[..., 0], 1e-4), 0, 1)
     shade = np.where(bare[..., 0] < 2e-3, 0.5, shade)
-    light = color @ np.array([0.299, 0.587, 0.114])
+    light = color @ np.array([0.299, 0.587, 0.114], np.float32)
     # Silk thread is written as 0.55 metal
     thread = np.where(is_('hem', 'velvet'), np.clip(surface[..., 1] / 0.55, 0, 1), 0)
 
@@ -607,7 +671,7 @@ def layers():
     finger, tone, stroke = anatomy(place, is_('skin'))
     bright *= tone
     # Where little of the sky gets in it is darker, but on his skin never dark
-    bright = bright * np.where(is_('skin', 'nail'), 0.62 + 0.38 * open_, 0.22 + 0.78 * open_ ** 1.2)
+    bright = bright * np.where(is_('skin', 'nail'), 1 - SOFT['hollows'] * (1 - open_), 0.22 + 0.78 * open_ ** 1.2)
 
     # The drawing. Dark: behind an edge, in folds and between parts. Light: thread, stitches, wire, and worn corners
     z = np.where(seen > 0, place[..., 2], np.nan)
@@ -638,7 +702,7 @@ def layers():
     dark = np.maximum(dark, 0.85 * smooth(0.055, 0.20, -turn) * np.where(is_('skin', 'nail'), SOFT['creases'], np.where(is_('velvet'), 1.0, 0.9)))
     # Skin that is seen from its side gets a contour: lines can't keep their distance there
     side = blur(np.where(is_('skin'), normal[..., 2], 1), 1.0 * size)
-    dark = np.maximum.reduce([dark, SOFT['strokes'] * stroke, np.where(is_('skin'), 0.75 * smooth(0.34, 0.12, side), 0) * np.where(finger == 2, 0.35, 1)])
+    dark = np.maximum.reduce([dark, SOFT['strokes'] * stroke, np.where(is_('skin'), 0.75 * smooth(0.34, 0.12, side), 0)])
     worn = smooth(0.08, 0.26, turn) * np.where(is_('plate', 'edge', 'bolt', 'ring', 'hinge', 'board'), 0.75, np.where(is_('leather', 'cable', 'rubber', 'hem', 'velvet', 'acetate'), 0.35, 0.0))
     stitch = np.where(is_('leather'), smooth(0.10, 0.24, light - blur(light, 5 * size)), 0)
     clear_ = np.maximum.reduce([worn, 0.95 * smooth(0.25, 0.75, thread), stitch, 0.9 * is_('glow'), 0.55 * is_('copper')])
@@ -652,14 +716,15 @@ def layers():
 
     his = is_(*MAGUS)
     # How far apart the lines are goes by the normal too, and every little wrinkle would put a nick in them
-    calm = lambda a, radius: blur(np.where(his[..., None], a, 0), radius * size) / np.maximum(blur(his.astype(float), radius * size), 1e-3)[..., None]
-    softer, lighter = kindly(room, unit(calm(detail, 3.0)), calm(shade[..., None], 3.0)[..., 0])
-    detail, shade = np.where(his[..., None], softer, detail), np.where(his, lighter, shade)
+    calm = lambda a, radius: blur(np.where(his[..., None], a, 0), radius * size) / np.maximum(blur(his.astype(np.float32), radius * size), 1e-3)[..., None]
+    z = np.nan_to_num(z)
+    less, z = turnLess(place, unit(calm(detail, 3.0)), z, is_('skin'))
+    detail[his], shade[his] = kindly(place[his], less[his], calm(shade[..., None], 3.0)[his][:, 0])
 
     # The zigzag of the depth never quite gets to its ends once it is packed, and there every line would have a nick
     folds = np.where(his, 1, 0)
     # And from one finger to the next it jumps faster than half the size can say. The lines run more calmly if it doesn't
-    z = np.where(his, calm(np.nan_to_num(z)[..., None], 4.5)[..., 0], z)
+    z = np.where(his, calm(z[..., None], 4.5)[..., 0], z)
 
     big = {'lines': lines, 'cover': cover}
     half = {}
@@ -675,14 +740,15 @@ def pictures(big, half):
     deep = np.clip((half['z'] - FAR) / (NEAR - FAR), 0, 1)
     fold = deep * FOLDS
     zigzag = 1 - np.abs(2 * (fold - np.floor(fold)) - 1)
-    zigzag = np.where(half['folds'] > 0.5, np.clip((zigzag - 0.09) / 0.82, 0, 1), zigzag)
+    zigzag = np.where(half['folds'] > 0.5, np.clip((zigzag - ENDS) / (1 - 2 * ENDS), 0, 1), zigzag)
     rgb = lambda *c: np.clip(np.stack(c, 2) * 255 + 0.5, 0, 255).astype(np.uint8)
     n = half['normal'] * 0.5 + 0.5
     return {'lines': np.clip(np.dstack([big['lines']] * 3 + [big['cover']]) * 255 + 0.5, 0, 255).astype(np.uint8),
             'form': rgb(n[..., 0], n[..., 1], half['shade']), 'depth': rgb(deep, zigzag, half['bright']), 'kind': rgb(half['shine'], half['across'], half['warm'])[::2, ::2]}
 
 
-QUALITY = {'form': 5, 'depth': 7, 'kind': 8, 'lines': 60}
+QUALITY = {'form': 5, 'depth': 5, 'kind': 8, 'lines': 60}
+ENDS = 0.12                               # how much of each end the zigzag of his depth leaves out
 
 
 def pack(name, data, finer=0):
@@ -713,9 +779,11 @@ def write(path, name, what, numbers, images):
 
 
 def main():
-    out = option('--out')
+    global FOLDER
+    start, out = time.time(), option('--out')
     if not out:
         sys.exit('Say where to with --out')
+    FOLDER = tempfile.mkdtemp(prefix='room-hands-')
     os.makedirs(out, exist_ok=True)
     clear()
     hands = [t for name in ('duneMagus', 'duneSmith') for t in bring(os.path.join(ROOT, 'resources/objects/Site', name + '.obj'))]
@@ -736,6 +804,7 @@ def main():
                     mine = [v for f in thing.data.polygons if f.material_index == i for v in f.vertices]
                     glass.append(corners[sorted(set(mine))])
         move(thing, toRoom(corners))
+    measure(np.concatenate([points(thing) for thing in hands]))
     for material in bpy.data.materials:
         paint(material)
     for thing in frame:
@@ -812,14 +881,17 @@ def main():
         write(os.path.join(out, 'roomHands.js'), 'ROOM_HANDS', 'The two hands', {k: v for k, v in numbers.items() if k != 'lens'}, {name: pack(name, data) for name, data in bare.items()})
         for thing in frame:
             thing.hide_render = False
-    whole = pictures(*layers())
-    if keep:
-        np.savez(os.path.join(keep, 'whole.npz'), **whole)
+    # With the Frame only the part around it counts, and a margin for what looks around itself
+    wider = [int(v) for v in (max(cut[0] - 96, 0), max(cut[1] - 96, 0), min(cut[2] + 96, WIDTH), min(cut[3] + 96, HEIGHT))]
+    look(wider)
     part = {}
-    for name, data in whole.items():
+    for name, data in pictures(*layers()).items():
         less = WIDTH // data.shape[1]
-        part[name] = pack(name, np.ascontiguousarray(data[cut[1] // less:cut[3] // less, cut[0] // less:cut[2] // less]), 2)
+        part[name] = pack(name, np.ascontiguousarray(data[(cut[1] - wider[1]) // less:(cut[3] - wider[1]) // less, (cut[0] - wider[0]) // less:(cut[2] - wider[0]) // less]), 2)
     write(os.path.join(out, 'roomFrame.js'), 'ROOM_FRAME', 'The Frame between the two hands', {'cut': [int(v) for v in cut], 'lens': numbers['lens']}, part)
+    shutil.rmtree(FOLDER)
+    say('ready after %d s, with %.1f GB of memory at most' % (time.time() - start, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6))
 
 
-main()
+if __name__ == '__main__':
+    main()
