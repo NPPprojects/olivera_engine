@@ -187,6 +187,8 @@ void SkySigns::addReticle()
   float closed = sky->getClosed();
   float radius = sky->getRadius() * (1.0f - 0.16f * closed);
   bool isLocked = sky->getIsLocked();
+  //What stands under it has to stay in the picture, which is low on a phone on its side
+  float lowest = sky->getSize().y - 24.0f;
 
   float width = 1.5f;
   if (isLocked == true)
@@ -219,7 +221,7 @@ void SkySigns::addReticle()
 
   if (isLocked == true)
   {
-    glm::vec2 position = center + glm::vec2(0.0f, sky->getRadius() + 38.0f);
+    glm::vec2 position = glm::vec2(center.x, std::min(center.y + sky->getRadius() + 38.0f, lowest));
     if (words.at(FOUND).width > 0.0f)
     {
       addPlate(position, glm::vec2(words.at(FOUND).width + 20.0f, 32.0f));
@@ -251,7 +253,7 @@ void SkySigns::addReticle()
 
   if (!sky->getIsTouched() && words.at(DRAG).width > 0.0f)
   {
-    glm::vec2 below = center + glm::vec2(0.0f, radius + 42.0f);
+    glm::vec2 below = glm::vec2(center.x, std::min(center.y + radius + 42.0f, lowest));
     addPlate(below, glm::vec2(words.at(DRAG).width + 20.0f, 32.0f));
     addWord(DRAG, below + glm::vec2(0.0f, 6.5f), false);
   }

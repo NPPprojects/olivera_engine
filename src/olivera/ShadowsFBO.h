@@ -45,6 +45,23 @@ namespace olivera
       *****************************************************************/
         void bindFace(unsigned int _face);
 
+      /****************************************************************
+      @brief Setter for whether the shadows are still those of an
+      earlier frame. Nobody has to draw them then
+
+      @param bool false unless this is called
+
+      *****************************************************************/
+        void setIsKept(bool _isKept);
+
+      /****************************************************************
+      @brief Getter for whether nobody has to draw the shadows
+
+      @return bool
+
+      *****************************************************************/
+        bool getIsKept();
+
       /*************************************************
       @brief Getter for the transformation of a face
 
@@ -87,6 +104,7 @@ namespace olivera
 
       unsigned int depthCubemap = 0;                                                           //</ Texture CubeMap for Shadows
       unsigned int FBO = 0;                                                                             //</ Framebuffer Object
+      bool isKept = false;                                                       //</ The shadows of an earlier frame still do
 
       const float farPlane = 100.f;                                                              //</ Far plane for shadows
       const float nearPlane = 0.1f;                                                             //</ Near plane for shadpws

@@ -33,8 +33,16 @@ namespace olivera
     private:
     /************************************************************************************************************/
 
+      /*****************************************************
+      @brief Getter for the time, which has no fixed start
+
+      @return double seconds
+
+      ******************************************************/
+        static double getSeconds();
+
       float deltaTime;                //!<Time value that would be equal to make movement the same on any system
-      float lastTime;                 //!<Initially set to the amount of milisecond's since SDL's initialisation
+      double lastTime;                                                         //!<When the last tick was, in seconds
       float idealTime;                                                 //!<Ideal frame rate set on initilisation
 
     /************************************************************************************************************/

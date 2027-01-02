@@ -9,7 +9,10 @@ namespace olivera
   // constructor, expects a filepath to a 3D model.
   Model::Model(std::string const &_path, bool _textureFlip, bool _gamma) : textureFlip(_textureFlip), gammaCorrection(_gamma)
   {
-    loadModel(_path);
+    if (_path.empty() == false)
+    {
+      loadModel(_path);
+    }
   }
 
   // draws the model, and thus all its meshes
@@ -31,16 +34,34 @@ namespace olivera
   // loads a model with supported ASSIMP extensions from file and stores the resulting meshes in the meshes vector.
   void Model::loadModel(std::string const &_path)
   {
+    while (loadStep(_path) == false)
+    {
+    }
+  }
 
-
+  bool Model::loadStep(std::string const &_path)
+  {
     // read file via ASSIMP
-    Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(_path, aiProcess_Triangulate | aiProcess_FlipUVs | aiProcess_CalcTangentSpace);
+    if (importer == nullptr)
+    {
+      importer = std::make_shared<Assimp::Importer>();
+      importer->ReadFile(_path, aiProcess_Triangulate | aiProcess_FlipUVs);
+      return false;
+    }
+    const aiScene* scene = importer->GetScene();
+    if (scene != nullptr && hasTangents == false)
+    {
+      hasTangents = true;
+      importer->ApplyPostProcessing(aiProcess_CalcTangentSpace);
+      return false;
+    }
+
     // check for errors
     if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode) // if is Not Zero
     {
-      std::cout << "ERROR::ASSIMP:: " << importer.GetErrorString() << std::endl;
-      return;
+      std::cout << "ERROR::ASSIMP:: " << importer->GetErrorString() << std::endl;
+      importer = nullptr;
+      return true;
     }
     // retrieve the directory path of the filepath
     directory = _path.substr(0, _path.find_last_of('/'));
@@ -51,6 +72,8 @@ namespace olivera
     // shadows don't need textures, so they can use all the meshes as one
     if (!shadowIndices.empty())
       shadowMesh = std::make_shared<Mesh>(shadowVertices, shadowIndices, std::vector<Textures>());
+    importer = nullptr;
+    return true;
   }
 
   // processes a node in a recursive fashion. Processes each individual mesh located at the node and repeats this process on its children nodes (if any).
@@ -150,7 +173,12 @@ namespace olivera
 
     // add the mesh to the one used for shadows, its indices have to skip the vertices that are already there
     unsigned int firstVertex = shadowVertices.size();
-    shadowVertices.insert(shadowVertices.end(), vertices.begin(), vertices.end());
+    for (Vertex vertex : vertices)
+    {
+      // no shadow needs these, and without them more triangles share their points
+      vertex.Tangent = vertex.Bitangent = glm::vec3(0.0f);
+      shadowVertices.push_back(vertex);
+    }
     // models can contain loose edges, leave out an incomplete last triangle or it would shift all the ones after it
     unsigned int completeIndices = indices.size() - indices.size() % 3;
     for (unsigned int i = 0; i < completeIndices; i++)

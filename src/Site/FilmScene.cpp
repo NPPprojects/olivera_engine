@@ -34,5 +34,6 @@ void FilmScene::sceneSetup()
   std::shared_ptr<olivera::Entity> screenEntity = engine->addEntity();
   std::shared_ptr<FilmScreen> screen = screenEntity->addComponent<FilmScreen>("filmScreenShader", "PostProcessingSquare");
 
+  engine->prepareShaders();
   engine->start();
 }

@@ -46,5 +46,6 @@ void MazeScene::sceneSetup()
     std::shared_ptr<MazeBoard> board = boardEntity->addComponent<MazeBoard>(i, walls, camera, table);
   }
 
+  engine->prepareShaders();
   engine->start();
 }

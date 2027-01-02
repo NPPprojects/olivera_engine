@@ -15,7 +15,8 @@ uniform vec4 magic;     // where its light is, how far it reaches and how strong
 
 float random(vec2 p)
 {
-    p = fract(p * vec2(123.34, 456.21));
+    // whole numbers again: two neighbours work out their shared corner in two ways, and a hair's difference here can turn 1 into 0 below
+    p = fract(floor(p + 0.5) * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
     return fract(p.x * p.y);
 }

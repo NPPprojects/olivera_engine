@@ -50,13 +50,17 @@ public:
   //One small picture of a room, so the first real one is quick
   void warm(int _room);
 
-  //The whole loop as plain brightness, for the terminal
-  unsigned char* getTones(int _width, int _height);
+  //The whole loop as plain brightness, for the terminal. While it is turning this can be the one before
+  unsigned char* getTones(int _width, int _height, bool _isTurning);
 
   //The page has another picture of the desktop. Returns true if it needs a frame to show it
   bool changeDesk();
 
-  //The page has the drawn hands of the Journey room: load them, and let them take the place of the plain ones.
+  //The page has the drawn hands of the Journey room. Load them in eight parts, one in each frame, because all of them
+  //together would hold it up
+  void loadHandPart(int _part);
+
+  //Then let them take the place of the plain ones.
   //The box is what they show, left, bottom, width and height, and the lens is the right one's middle and half its size
   //Returns true if they can be seen from here, then the picture has to be drawn again
   bool loadHands(glm::vec4 _box, glm::vec4 _lens);
@@ -73,6 +77,11 @@ public:
   //Its corners on the page, from the top left and clockwise. The depth is counted as in PictureWalk::getMonitor
   std::vector<glm::dvec2> getEngine(int _depth);
 
+  //How much this machine can draw in one frame, which the page finds out: how sharp the picture is while it moves, in how
+  //many frames the light of the flame goes around it, and whether even the least is too much
+  void setEffort(float _quality, int _flameParts, bool _isWeak);
+
+  //1 when the picture is as sharp as the page while it moves
   float getQuality();
 
   float getScale();
@@ -111,6 +120,14 @@ private:
 
   void drawTones(int _width, int _height, PictureWalk::View _view);
 
+  void startTones(int _width, int _height, PictureWalk::View _view);
+
+  //Everything that has to be there before the picture opens
+  void prepareSheets();
+
+  //What was compiled in the background, if that worked
+  std::shared_ptr<olivera::ShaderProgram> takePrepared(GLuint _program);
+
   void drawText();
 
   void drawMoving(float _quality);
@@ -118,8 +135,14 @@ private:
   //With a ball. If all of it is text, only what shows through the gap
   void drawBall();
 
-  //Average a few slightly shifted pictures, one more every time
+  //Average a few slightly shifted pictures, one more every time. On a slow chip one of them takes longer than a frame,
+  //and the page moves on top of it. So each gets a few frames, one part after the other
   void drawStill();
+
+  void beginStill();
+
+  //How many parts, so that one is as much to draw as a frame while you move
+  int getParts();
 
   void addStill(int _shift, float _weight);
 
@@ -146,24 +169,19 @@ private:
 
   void uploadEngine();
 
-  void tune(double _frameTime);
-
 #ifdef __EMSCRIPTEN__
   bool compileInBackground(GLuint &_program, std::string _path);
 
   void addShader(GLuint _program, std::string _path, GLenum _type);
 #endif
 
-  //How coarse the picture can get, step by step
-  static const std::vector<float> COARSE;
-
   static const float BALL_QUALITY;
 
   //How long the plain hands take to turn into the drawn ones, in seconds
   const float HANDS_SECONDS = 0.7f;
 
-  //In how many frames the light of the flame goes around the picture
-  const int FLAME_PARTS = 4;
+  //How long the picture takes to follow the light of the flame
+  const float FLAME_SECONDS = 0.15f;
 
   //How finely findLive looks
   const int LIVE_COLUMNS = 40;
@@ -184,6 +202,9 @@ private:
   std::weak_ptr<olivera::ShaderProgram> shader;
   std::weak_ptr<olivera::ShaderProgram> ballShader;
   std::weak_ptr<olivera::ShaderProgram> liveShader;
+  std::shared_ptr<olivera::ShaderProgram> ownShader;
+  std::shared_ptr<olivera::ShaderProgram> ownBall;
+  std::shared_ptr<olivera::ShaderProgram> ownLive;
   std::weak_ptr<olivera::ShaderProgram> copyShader;
   std::weak_ptr<olivera::VertexArray> mesh;
   std::shared_ptr<olivera::CurrentCamera> cameraContext;
@@ -192,8 +213,13 @@ private:
   std::shared_ptr<PictureBuffer> moving;
   std::shared_ptr<PictureBuffer> still;
   std::shared_ptr<PictureBuffer> tones;
+  std::shared_ptr<PictureBuffer> characters;
   std::weak_ptr<PictureBuffer> shown;
   std::vector<unsigned char> tonePixels;
+  GLuint toneBuffer;
+  size_t toneBytes;
+  GLsync toneFence;
+  double toneTime;
 
   GLuint preparedProgram;
   GLuint preparedBall;
@@ -225,15 +251,12 @@ private:
 
   int stillFrames;
   int passes;
+  int stillPart;
+  int stillParts;
   float scale;
 
-  //A slower machine gets a coarser picture while it moves
-  std::vector<double> recent;
-  int level;
-  int blame;
-  int good;
-  int climbs;
-  double test;
+  float movingQuality;
+  int flameParts;
   bool isWeak;
 };
 

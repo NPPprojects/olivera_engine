@@ -124,6 +124,10 @@ float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.0)/k; ret
 
 void add(inout vec2 r, float d, float id){ if (d < r.x) r = vec2(d, id); }
 
+// Which of the boxes around the furniture matter now, a bit for each, see BC. map() leaves out what is in the others
+int  gOn = 63;
+bool on(int boxes){ return (gOn & boxes) != 0; }
+
 // Heights are measured from the floor, z from the far wall towards the viewer.
 
 // The library: stairs, books and readers, but not everybody agrees on which way is down. Everything in it is made of blocks,
@@ -305,7 +309,8 @@ vec2 mapGym(vec3 p){
   vec2 r = vec2(1e3, 0.0);
   // Where the bench press, the squat rack and the rings are is also in docs/GYM.md of the website.
   // Far away from one of them, the distance to a box around it will do.
-  float away = sdBox(p - vec3(-0.70, 0.57, 1.62), vec3(0.72, 0.60, 0.72));
+  float away = 1e3;
+  if (on(33)) away = sdBox(p - vec3(-0.70, 0.57, 1.62), vec3(0.72, 0.60, 0.72));
   if (away > 0.30) add(r, away, 12.0);
   else {
   // the bench press: x along the bar, z from the head to the feet
@@ -323,7 +328,7 @@ vec2 mapGym(vec3 p){
   bn = min(bn, sdBox(q - vec3(0.0, 0.028, 0.80), vec3(0.220, 0.026, 0.030)));
   add(r, bn, 12.0);
   }
-  away = sdBox(p - vec3(1.35, 1.08, 1.72), vec3(0.65, 1.09, 0.46));
+  away = 1e3; if (on(2)) away = sdBox(p - vec3(1.35, 1.08, 1.72), vec3(0.65, 1.09, 0.46));
   if (away > 0.30) add(r, away, 12.0);
   else {
   // the squat rack: x along the bar, z towards the one who squats
@@ -340,7 +345,7 @@ vec2 mapGym(vec3 p){
   add(r, rk, 12.0);
   }
   // dumbbells on the left wall
-  away = sdBox(p - vec3(-1.78, 0.65, 1.26), vec3(0.26, 0.69, 0.62));
+  away = 1e3; if (on(4)) away = sdBox(p - vec3(-1.78, 0.65, 1.26), vec3(0.26, 0.69, 0.62));
   if (away > 0.30) add(r, away, 12.0);
   else {
   vec3 s = p - vec3(-1.78, 0.0, 1.26);
@@ -358,14 +363,18 @@ vec2 mapGym(vec3 p){
   add(r, dd, 11.0);
   }
   // kettlebells
+  if (on(8)){
   add(r, kettle(p - vec3(0.88, 0.0, 0.30), 1.25), 13.0);
   add(r, kettle(p - vec3(0.50, 0.0, 0.34), 0.95), 13.0);
+  }
   // rings on straps
+  if (on(16)){
   vec3 g = p - vec3(-0.12, 1.98, 1.90); g.x = abs(g.x) - 0.29;
   vec3 h = vec3(g.x*0.955 + g.z*0.296, g.y, g.z*0.955 - g.x*0.296);
   add(r, sdTorus(h.xy, h.z, 0.150, 0.021), 14.0);
   add(r, sdBox(h - vec3(0.0, 0.62, 0.0), vec3(0.020, 0.45, 0.006)), 12.0);
   add(r, sdBox(h - vec3(0.0, 0.33, 0.012), vec3(0.030, 0.024, 0.014)), 11.0);     // the buckle
+  }
   return r;
 }
 
@@ -411,10 +420,13 @@ float armour(vec3 q){
 
 vec2 mapWorkshop(vec3 p){
   vec2 r = vec2(1e3, 0.0);
+  if (on(1)){
   vec3 q = p - vec3(-1.20, 0.0, 1.22); q.xz = rot(-0.34)*q.xz;
   float bs = length(q - vec3(0,0.95,0)) - 1.02;
   if (bs < 0.12) add(r, armour(q)*0.9, 21.0); else add(r, bs, 21.0);
+  }
   // bench
+  if (on(2)){
   vec3 b = p - vec3(1.38, 0.0, 1.02);
   float t = sdBox(b - vec3(0,0.80,0), vec3(0.42, 0.040, 0.90));
   t = min(t, sdBox(vec3(abs(b.x) - 0.36, b.y - 0.38, abs(b.z) - 0.82), vec3(0.042, 0.38, 0.042)));
@@ -428,13 +440,17 @@ vec2 mapWorkshop(vec3 p){
   vec3 br = b - vec3(0.16, 1.02, -0.10);
   add(r, sdCaps(br, vec3(0.0), vec3(0.05,0.20,0.03), 0.010), 22.0);
   add(r, sdCaps(br, vec3(0.01,0,0), vec3(-0.06,0.17,-0.02), 0.009), 22.0);
+  }
   // shield and sword on the right wall
+  if (on(4)){
   vec3 h = vec3(RX - p.x, p.y - 1.95, p.z - 0.98);
   float sd = max(length(h - vec3(-0.52,0,0)) - 0.66, length(h.yz) - 0.365);
   sd = max(sd, -(h.x - 0.0));
   float rim = sdTorus(h.yz, h.x - 0.05, 0.355, 0.026);
   add(r, sd, 24.0); add(r, rim, 21.0);
   add(r, length(h - vec3(0.12,0,0)) - 0.080, 21.0);
+  }
+  if (on(16)){
   vec3 w = p - vec3(1.735, 1.72, 0.060);
   float tp = 0.046*clamp((w.y + 0.58)/0.20, 0.0, 1.0);
   float bl = max(sdBox(w, vec3(0.050, 0.58, 0.022)), (abs(w.x) + abs(w.z)*2.2 - tp)/2.42);
@@ -442,13 +458,16 @@ vec2 mapWorkshop(vec3 p){
   bl = min(bl, sdCaps(w, vec3(0,0.62,0), vec3(0,0.80,0), 0.021));
   bl = min(bl, length(w - vec3(0,0.845,0)) - 0.042);
   add(r, bl, 21.0);
+  }
   // lamp
+  if (on(8)){
   vec3 l = p - vec3(0.10, 2.46, 1.05);
   float cone = max(abs(length(l.xz) - (0.255 - 0.75*(l.y + 0.02))) - 0.010, abs(l.y - 0.10) - 0.135);
   add(r, cone*0.72, 25.0);
   add(r, sdCyl(l.xz, l.y - 0.34, 0.034, 0.110), 21.0);
   add(r, sdCyl(l.xz, l.y - 0.50, 0.007, 0.32), 21.0);
   add(r, length(l - vec3(0,-0.005,0)) - 0.062, 26.0);
+  }
   return r;
 }
 
@@ -459,6 +478,7 @@ const float PILE[7] = float[7](11.0, 7.0, 14.0, 5.0, 9.0, 3.0, 6.0);
 
 vec2 mapWork(vec3 p){                 // a hen, a table of poker chips, and a phone held up to the stars
   vec2 r = vec2(1e3, 0.0);
+  if (on(1)){
   vec3 c = p - vec3(-1.30, 0.0, 1.28); c.xz = rot(-0.35)*c.xz;
   float cr = sdBox(c - vec3(0.0, 0.235, 0.0), vec3(0.31, 0.235, 0.27));
   cr = max(cr, -sdBox(vec3(abs(c.x) - 0.0, abs(c.y - 0.235) - 0.075, c.z - 0.27), vec3(0.262, 0.045, 0.022)));
@@ -479,6 +499,8 @@ vec2 mapWork(vec3 p){                 // a hen, a table of poker chips, and a ph
     k = min(k, sdCaps(w, vec3(0.0, 0.006, 0.055), vec3(0.065, 0.006, 0.075), 0.009));
     add(r, k*1.30*0.9, 52.0);
   } else add(r, (length(h - vec3(0.02, 0.30, 0.0)) - 0.42)*1.30, 51.0);
+  }
+  if (on(2)){
   vec3 t = p - vec3(1.27, 0.0, 1.18);
   float tb = sdCyl(t.xz, t.y - 0.70, 0.52, 0.028) - 0.006;
   tb = min(tb, sdCyl(t.xz, t.y - 0.35, 0.050, 0.34)); tb = min(tb, sdCyl(t.xz, t.y - 0.022, 0.27, 0.018) - 0.006);
@@ -490,7 +512,8 @@ vec2 mapWork(vec3 p){                 // a hen, a table of poker chips, and a ph
     ch = min(ch, sdCyl(q, t.y - 0.735 - H, 0.094, H));
   } else ch = length(t - vec3(0.0, 0.88, 0.0)) - 0.60;
   add(r, ch, 53.0);
-  vec2 b2; vec3 q = toPhone(p, b2); add(r, phone(q, b2), 44.0);
+  }
+  if (on(4)){ vec2 b2; vec3 q = toPhone(p, b2); add(r, phone(q, b2), 44.0); }
   return r;
 }
 
@@ -504,6 +527,7 @@ vec3 toMonitor(vec3 p){ vec3 q = p - MON; q.xz = mat2(0.955336, 0.295520, -0.295
 
 vec2 mapControl(vec3 p){
   vec2 r = vec2(1e3, 0.0);
+  if (on(3)){
   vec3 m = toMonitor(vec3(-abs(p.x), p.yz));                  // the glass is exactly at z = 0
   float ms = sdRBox(m + vec3(0.0, 0.0, 0.018), vec3(MONB + 0.020, 0.018), 0.008);
   add(r, ms, p.x < 0.0 ? 60.0 : 61.0);
@@ -513,14 +537,19 @@ vec2 mapControl(vec3 p){
     st = min(st, sdRBox(m - vec3(0.0, -0.700, 0.010), vec3(0.235, 0.010, 0.125), 0.008));
     add(r, st, 12.0);
   }
+  }
+  if (!on(60)) return r;
   if (p.x > 0.0) add(r, p.x + 0.40, 58.0);                    // everything on the other side is at least this far away
   else {
   add(r, 0.62 - p.x, 54.0);
+  if (on(32)){
   vec2 b; vec3 q = toScreen(p, b);
   add(r, sdRBox(q, vec3(b + 0.018, 0.022), 0.012), 54.0);
   add(r, sdCaps(q, vec3(0.0, 0.0, -0.03), vec3(0.0, 0.0, -0.55), 0.024), 12.0);              // on an arm from the wall
-  add(r, sdCyl(p.xz - vec2(-1.74, 1.50), p.y - 0.815, 0.043, 0.055), 23.0);
+  }
+  if (on(4)) add(r, sdCyl(p.xz - vec2(-1.74, 1.50), p.y - 0.815, 0.043, 0.055), 23.0);
   // the chair, pushed back, and low enough to see all of the monitor over it
+  if (on(16)){
   vec3 c = p - vec3(-0.78, 0.0, 1.98); float far = length(c - vec3(0.0, 0.48, 0.0)) - 0.62;
   if (far > 0.10) add(r, far, 58.0);
   else {
@@ -535,6 +564,8 @@ vec2 mapControl(vec3 p){
     add(r, cs, 12.0);
   }
   }
+  }
+  if (!on(12)) return r;
   vec3 d = vec3(abs(p.x), p.yz);                              // a desk along both walls
   float ds = sdRBox(d - vec3(1.50, 0.735, 1.20), vec3(0.50, 0.026, 1.00), 0.012);
   ds = min(ds, sdBox(vec3(d.x - 1.07, d.y - 0.36, abs(d.z - 1.20) - 0.93), vec3(0.030, 0.35, 0.030)));
@@ -652,18 +683,37 @@ const vec3 BH[ROOMS*6] = vec3[ROOMS*6](
 vec2 mapAll(vec3 P){ return gRoom == LIBRARY ? mapGallery(vec3(P.x, P.y - Y0, -P.z)) : map(P); }   // map() leaves the library out, see marchGallery()
 
 // The stretch of a ray worth walking along, or nothing
-bool span(vec3 ro, vec3 rd, inout float t0, inout float t1){
+bool span(vec3 ro, vec3 rd, float margin, inout float t0, inout float t1){
   vec3 o = vec3(ro.x, ro.y - Y0, -ro.z), d = vec3(rd.xy, -rd.z);
   vec3 inv = 1.0/(d + vec3(lessThan(abs(d), vec3(1e-6)))*1e-5);
-  float a = 1e9, b = -1e9;
+  float a = 1e9, b = -1e9; gOn = 0;
   for (int i = 0; i < 6; i++){
     if (gRoom == JOURNEY && (gHands ? i != 3 : i > 3)) continue;
     vec3 m = (BC[gRoom*6 + i] - o)*inv, k = abs(inv)*BH[gRoom*6 + i];
     float n = max(max(m.x - k.x, m.y - k.y), m.z - k.z), f = min(min(m.x + k.x, m.y + k.y), m.z + k.z);
     if (f > max(n, 0.0)){ a = min(a, n); b = max(b, f); }
+    // a line around something can be a little outside of its box
+    k += abs(inv)*margin; n = max(max(m.x - k.x, m.y - k.y), m.z - k.z); f = min(min(m.x + k.x, m.y + k.y), m.z + k.z);
+    if (f > max(n, 0.0)) gOn |= 1 << i;
   }
   t0 = max(t0, a); t1 = min(t1, b);
   return t1 > t0;
+}
+
+// Only what is this close to a point
+void around(vec3 P, float far){
+  vec3 p = vec3(P.x, P.y - Y0, -P.z); gOn = 0;
+  for (int i = 0; i < 6; i++) if (all(lessThan(abs(p - BC[gRoom*6 + i]), BH[gRoom*6 + i] + far))) gOn |= 1 << i;
+}
+// Only what a ray passes, or nearly. Returns where it has passed all of it
+float along(vec3 P, vec3 l, float far){
+  vec3 o = vec3(P.x, P.y - Y0, -P.z), d = vec3(l.xy, -l.z), inv = 1.0/(d + vec3(lessThan(abs(d), vec3(1e-6)))*1e-5); float end = 0.0; gOn = 0;
+  for (int i = 0; i < 6; i++){
+    vec3 m = (BC[gRoom*6 + i] - o)*inv, k = abs(inv)*(BH[gRoom*6 + i] + far);
+    float n = max(max(m.x - k.x, m.y - k.y), m.z - k.z), f = min(min(m.x + k.x, m.y + k.y), m.z + k.z);
+    if (f > max(n, 0.0)){ gOn |= 1 << i; end = max(end, f); }
+  }
+  return end;
 }
 
 vec3 normalAt(vec3 p, float e){
@@ -771,7 +821,7 @@ float shadowGallery(vec3 P, vec3 l){
 float march(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
   if (gRoom == LIBRARY) return marchGallery(ro, rd, L, t0, t1, edge);
   edge = 1e9;
-  if (!span(ro, rd, t0, t1)) return -1.0;
+  if (!span(ro, rd, 4.0*W*gPx, t0, t1)) return -1.0;
   float t = t0, prev = 1e9, low = 1e9;
   float k = W/D*gPx;
   for (int i = 0; i < 84; i++){
@@ -789,6 +839,7 @@ float march(vec3 ro, vec3 rd, float L, float t0, float t1, out float edge){
 
 float shadow(vec3 p, vec3 l, float maxd){
   float t = 0.03, s = 1.0;
+  if (uBake > 0.5 || gRoom == JOURNEY) gOn = 63; else maxd = min(maxd, along(p, l, 0.02 + 0.112*maxd));
   for (int i = 0; i < 26; i++){
     float d = map(p + l*t).x;
     s = min(s, 9.0*d/t);
@@ -871,6 +922,7 @@ void findBall(){
 }
 
 float ballShadow(vec3 P, vec3 l, float L){   // as soft as a light of that size makes it
+  if (gRoom == JOURNEY) gOn = 63; else along(P, l, 0.16);
   float t1 = L - 0.11, s = 1.0, wide = 0.085/L, t = 0.02, was = 0.0, went = 0.0;
   // where the ray goes through the boxes around the furniture, the rest of the way is empty
   vec3 o = vec3(P.x, P.y - Y0, -P.z), d = vec3(l.xy, -l.z), inv = 1.0/(d + vec3(lessThan(abs(d), vec3(1e-6)))*1e-5);
@@ -1676,15 +1728,16 @@ Px lookAt(vec2 w, bool objectsOnly, out bool hit){
     hit = true; gT = t;
     P = C + r*t;
     gThing = gRoom == GYM && all(lessThan(abs(vec3(P.x, P.y - Y0, -P.z) - uThing), uThingHalf)) ? 1.0 : 0.0;
+    float fine = max(0.0007, 0.6*W/D*gPx*t); if (gRoom != LIBRARY) around(P, 0.05 + 3.0*fine);
     float id = gRoom == LIBRARY ? gKind : map(P).y; int group = gGroup;
     if (gRoom == CONTROL && id > 59.8 && id < 61.2){ if (!monitor(C, r, id > 60.5, o)){ gGround = INK; o.ink = 0.0; o.tone = 0.9; } return o; }
-    n = gRoom == LIBRARY ? gReadN : normalAt(P, max(0.0007, 0.6*W/D*gPx*t));
+    n = gRoom == LIBRARY ? gReadN : normalAt(P, fine);
     if (BALL && gBallAt < 9) gLit = ballLit(P, n, gTo);
     if (gRoom == JOURNEY) return nightThing(P, n, r, t, id);
     float ndv = max(dot(n, -r/L), 0.0);
     vec3 ld = normalize(lightPos() - P);
-    float sh = gRoom == LIBRARY ? shadowGallery(P, ld) : shadow(P + n*0.012, ld, 2.2);
-    float ao = gRoom == LIBRARY ? 0.92 : clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
+    float sh = gRoom == LIBRARY ? shadowGallery(P, ld) : (dot(n, ld) > 0.0 ? shadow(P + n*0.012, ld, 2.2) : 0.0);      // what is turned away gets none of that light anyway
+    float ao = 0.92; if (gRoom != LIBRARY){ around(P, 0.21); ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0); }
     float I = lit(P, n, sh)*ao; if (gRoom == CONTROL) I += spill(P, n)*ao;
     float alb = 1.0;
     a1 = abs(n.y) > 0.80 ? vec3(0,0,1) : vec3(0,1,0); a2 = abs(n.y) > 0.80 ? vec3(1,0,0) : normalize(vec3(n.z, 0.35, -n.x) + 1e-4);
@@ -1912,7 +1965,8 @@ void main(){
   vec2 p = (fc - uPlate.xy)/uPlate.w;
 
   float hr = 1e3, torn = 0.0;
-  if (uHole.z > 0.0){ hr = beyondHole(p, torn); if (hr < -0.5){ outColor = vec4(0.0); return; } }
+  // the torn edge doesn't reach further than this
+  if (uHole.z > 0.0 && length(p - uHole.xy) < uHole.z*1.32 + 16.0*uPxr/uPlate.w){ hr = beyondHole(p, torn); if (hr < -0.5){ outColor = vec4(0.0); return; } }
 
   vec3 paper = PAPER;
   float grain = noise(gl_FragCoord.xy/uPxr*0.9) - 0.5, fibre = noise(gl_FragCoord.xy/uPxr*vec2(0.035, 0.21)) - 0.5;

@@ -42,6 +42,25 @@ namespace olivera
 
       ************************************************/
         ShaderProgram(std::string _path);
+
+      /***********************************************************
+      @brief Take a program that is compiled and linked already
+
+      *A browser can do that in the background, while the page
+      goes on
+
+      @param GLuint ID of the program
+
+      ************************************************************/
+        ShaderProgram(GLuint _program);
+
+      /***********************************************************
+      @brief Ask whether it is compiled, without waiting for that
+
+      @return true if it is, or if this graphics card can't say
+
+      ************************************************************/
+        bool getIsCompiled();
     
       // utility uniform functions
       // ------------------------------------------------------------------------
@@ -112,6 +131,15 @@ namespace olivera
     
       *************************************************************************************/
         void checkCompileErrors(GLuint, std::string);
+
+      /************************************************************
+      @brief Wait until the program is linked, and say what went
+      wrong with it. Called when it is used for the first time
+
+      *************************************************************/
+        void finish();
+
+        std::vector<std::pair<GLuint, std::string>> shaders;                  //!<Shaders of a program that isn't finished
 
       /************************************************************
       @brief Swap the first line, #version 330 core, for the one of

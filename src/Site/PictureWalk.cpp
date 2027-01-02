@@ -70,8 +70,8 @@ void PictureWalk::onStart()
 double PictureWalk::getTime()
 {
 #ifdef __EMSCRIPTEN__
-  //When this frame began, which is steadier than the time it is now
-  return EM_ASM_DOUBLE({ return document.timeline.currentTime ?? performance.now(); }) / 1000.0;
+  //When this frame began, which is steadier than the time it is now. The page may know it even better
+  return EM_ASM_DOUBLE({ return Module['frameTime'] ?? document.timeline.currentTime ?? performance.now(); }) / 1000.0;
 #else
   return (double)SDL_GetPerformanceCounter() / SDL_GetPerformanceFrequency();
 #endif
@@ -115,11 +115,19 @@ void PictureWalk::onTick()
     hasSlept = false;
   }
 
-  //60 a second is plenty
+#ifdef __EMSCRIPTEN__
+  //The same moment as before, so there is nothing to do
+  if (now <= lastTime)
+  {
+    return;
+  }
+#else
+  //60 a second is plenty. The page sees to that itself, see engine.js there
   if (now - lastTime < 1.0 / 75.0)
   {
     return;
   }
+#endif
 
   frameTime = now - lastTime;
   lastTime = now;
@@ -504,6 +512,11 @@ glm::dvec3 PictureWalk::getHole()
 glm::dvec4 PictureWalk::getPlate()
 {
   return plate;
+}
+
+glm::dvec2 PictureWalk::getWindow()
+{
+  return window;
 }
 
 glm::dvec2 PictureWalk::toPlate(glm::dvec2 _page)

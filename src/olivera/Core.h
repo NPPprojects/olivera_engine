@@ -6,6 +6,8 @@
 
 #include <glm/glm.hpp>
 
+#include <functional>
+#include <list>
 #include <memory>
 #include <vector>
 
@@ -130,6 +132,28 @@ namespace olivera
       ******************************************************************************************/
         void start();
     
+      /******************************************************************
+      @brief Something that has to be done before the first frame
+
+      *In a browser a little of it is done in every frame, so that the
+      page goes on meanwhile. They are done in the order they came, and
+      then the entities tick and display for the first time.
+      When they begin, the page finds isPreparing in the Module, and
+      they call its prepared at the end
+
+      @param std::function<bool()> part, which returns true when it's
+      finished and is called again in the next frame until then
+
+      *******************************************************************/
+        void prepare(std::function<bool()> _part);
+
+      /******************************************************************
+      @brief Wait for all the shader programs there are by then, before
+      the next part. Without this the first frame waits for them
+
+      *******************************************************************/
+        void prepareShaders();
+
       /****************************
       @brief Stops the main loop.
     
@@ -206,9 +230,20 @@ namespace olivera
       ***********************************************/
         void frame();
 
+      /*****************************************************************
+      @brief Go on with what has to be done before the first frame
+
+      @param float seconds after which to stop, and do the rest later
+
+      ******************************************************************/
+        void prepareStep(float _seconds);
+
 #ifdef __EMSCRIPTEN__
       /***********************************************
       @brief Called by the browser to draw every frame
+
+      *The page can have a frameStart in the Module, which leaves out
+      this frame when it returns false, and a frameDrawn after it
 
       @param void* core
 
@@ -221,6 +256,7 @@ namespace olivera
 
     
     
+      std::list<std::function<bool()>> preparations;                                               //!<What is left to do before the first frame
       std::vector<std::shared_ptr<Entity>> entities;                                               //!<Vector of all entities
     
     

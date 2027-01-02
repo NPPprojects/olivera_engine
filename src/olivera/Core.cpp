@@ -171,6 +171,45 @@ namespace olivera
     return environment;
   }
 
+  void Core::prepare(std::function<bool()> _part)
+  {
+    preparations.push_back(_part);
+  }
+
+  void Core::prepareShaders()
+  {
+    prepare([this]()
+    {
+      for (auto it : resources->getResources())
+      {
+        std::shared_ptr<ShaderProgram> shader = std::dynamic_pointer_cast<ShaderProgram>(it);
+        if (shader != nullptr && shader->getIsCompiled() == false)
+        {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  void Core::prepareStep(float _seconds)
+  {
+    Uint64 begin = SDL_GetPerformanceCounter();
+    while (preparations.empty() == false)
+    {
+      //It can add others, a list keeps its place meanwhile
+      bool isFinished = preparations.front()();
+      if (isFinished == true)
+      {
+        preparations.pop_front();
+      }
+      if (isFinished == false || (SDL_GetPerformanceCounter() - begin) / (float)SDL_GetPerformanceFrequency() > _seconds)
+      {
+        return;
+      }
+    }
+  }
+
   void Core::start()
   {
     running = true;
@@ -182,8 +221,16 @@ namespace olivera
 
 #ifdef __EMSCRIPTEN__
     //The browser calls every frame itself, a loop that doesn't return would freeze the page
+    if (preparations.empty() == false)
+    {
+      EM_ASM({ Module['isPreparing'] = true; });
+    }
     emscripten_set_main_loop_arg(browserFrame, this, 0, true);
 #else
+    while (preparations.empty() == false)
+    {
+      prepareStep(1.0f);
+    }
     while (running)
     {
       frame();
@@ -199,6 +246,23 @@ namespace olivera
   void Core::browserFrame(void* _core)
   {
     Core* core = (Core*)_core;
+
+    if (core->preparations.empty() == false)
+    {
+      core->prepareStep(0.005f);
+      if (core->preparations.empty() == true)
+      {
+        EM_ASM({ if (Module['prepared']) Module['prepared'](); });
+      }
+      return;
+    }
+
+    //The page can leave out frames, for example on a screen that shows more of them than anyone needs. The canvas keeps
+    //the last one until something else is drawn
+    if (EM_ASM_INT({ return Module['frameStart'] ? Module['frameStart']() !== false : true; }) == false)
+    {
+      return;
+    }
     core->frame();
 
     if (!core->running)
@@ -247,8 +311,7 @@ namespace olivera
     
    
     
-  glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
 
     for (auto it : entities)
     {
@@ -270,7 +333,12 @@ namespace olivera
 
 
 
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    //A camera with a framebuffer clears the window when it is done with that, and a phone's chip takes long to come back to
+    //the window for nothing
+    if (cameraContext->getCameraList().empty() == true || cameraContext->getCameraList().at(0)->getFrameBuffer() == nullptr)
+    {
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    }
 
     //The window isn't always the size the game asked for, so fit the picture inside it
     glm::vec4 area = getPictureArea();
@@ -293,10 +361,15 @@ namespace olivera
         glViewport(border.x, border.y, windowWidth * scale, windowHeight * scale);
       }
 
+      if (cameraContext->getCameraList().at(i)->getIsSeen() == true)
+      {
+        cameraContext->getCameraList().at(i)->usePart();
         for (auto it : entities)
         {
           (it)->display();
         }
+        cameraContext->getCameraList().at(i)->endPart();
+      }
 
       cameraContext->getCameraList().at(i)->clear();
      
@@ -313,7 +386,10 @@ namespace olivera
       int top = std::round(border.y + viewport.y + viewport.w);
       glViewport(left, bottom, right - left, top - bottom);
 
-      cameraContext->getCameraList().at(i)->useFrameBuffer();
+      if (cameraContext->getCameraList().at(i)->getIsSeen() == true)
+      {
+        cameraContext->getCameraList().at(i)->useFrameBuffer();
+      }
       
     }
 

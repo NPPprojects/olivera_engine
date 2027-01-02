@@ -1,8 +1,7 @@
 #include <olivera/olivera.h>
+#include "SkyNoise.h"
 
 class SkyView;
-
-class SkyNoise;
 
 class SkyDome : public olivera::Component
 {
@@ -21,9 +20,12 @@ private:
     float magnitude;
   };
 
-  void createTextures(SkyNoise &_noise);
+  //A few more rows of the Milky Way, true after the last
+  bool createGalaxy();
 
-  void createStars(SkyNoise &_noise);
+  void createClouds();
+
+  void createStars();
 
   int createTexture(int _width, int _height, std::vector<unsigned char> &_data);
 
@@ -41,6 +43,10 @@ private:
   std::weak_ptr<olivera::VertexArray> mesh;
 
   std::vector<Star> stars;
+
+  SkyNoise noise;
+  std::vector<unsigned char> galaxy;
+  int row;
 
   GLuint VAO;
   GLuint VBO;

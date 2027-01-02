@@ -33,7 +33,15 @@ namespace olivera
       *************************************************************/
         void onTick();
 
+      /************************************************************
+      @brief Only draw the shadows again when the light has moved
 
+      *For a scene where nothing else that has a shadow ever moves
+
+      @param bool false unless this is called
+
+      *************************************************************/
+        void setIsStill(bool _isStill);
 
     private: 
       /********************************************************************************************************************/
@@ -43,6 +51,10 @@ namespace olivera
 
 
       std::weak_ptr<ResourceManager> shadowResources;
+
+      bool isStill = false;                                     //!<Only the light moves, if anything
+      bool isDrawn = false;                                          //!<There are shadows to keep
+      glm::vec3 drawnFrom = glm::vec3(0.0f);                  //!<Where the light was for those shadows
 
       /************************************************************************************************************************/
   };

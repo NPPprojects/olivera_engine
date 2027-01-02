@@ -7,6 +7,9 @@ public:
   void sceneSetup();
 
 private:
+  //Once the model is loaded
+  void addEverything();
+
   //What a visitor can't walk through
   void addThings();
 

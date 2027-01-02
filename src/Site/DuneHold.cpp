@@ -34,27 +34,9 @@ void DuneHold::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   shadowFrame = 0;
   isSettling = false;
 
-  //What the shader writes has to be known before it is linked, so link it again
-  std::shared_ptr<olivera::ShaderProgram> bakeShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneBakeShader");
-  const char* written[1] = { "seen" };
-  glTransformFeedbackVaryings(bakeShader->getID(), 1, written, GL_INTERLEAVED_ATTRIBS);
-  glLinkProgram(bakeShader->getID());
-
-  //The page brings the real Frame along, it is never one of the engine's own files
   geometries.resize(3);
-  hasFrame = false;
-  if (geometries.at(0).loadFile("/frame.obj", ACETATE))
-  {
-    geometries.at(0).fitFrame("/frame.obj");
-    hasFrame = true;
-  }
-  else
-  {
-    geometries.at(0) = DuneStandIn::getFrame();
-  }
   solids.resize(3);
-  solids.at(0) = std::make_shared<DuneSolid>(geometries.at(0));
-  solids.at(0)->bakeOcclusion(depthShader.lock(), bakeShader, 72);
+  hasFrame = false;
   for (int i = 0; i < 3; i++)
   {
     gather[i] = 0.0f;
@@ -64,13 +46,59 @@ void DuneHold::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   hasCloth = false;
   hasMetal = false;
   loadingStep = -1;
-  createTextures();
   pageHold = getEntity()->getComponent<DuneHold>();
+
+  core.lock()->prepareShaders();
+  core.lock()->prepare([this]() { linkAgain(); return true; });
+  core.lock()->prepare([this]() { loadFrame(); return true; });
+  core.lock()->prepare([this]()
+  {
+    if (hasFrame == true)
+    {
+      geometries.at(0).fitFrame("/frame.obj");
+    }
+    return true;
+  });
+  core.lock()->prepareShaders();
+  core.lock()->prepare([this]()
+  {
+    solids.at(0) = std::make_shared<DuneSolid>(geometries.at(0));
+    createTextures();
+    return true;
+  });
+
+  //From 72 sides, a few of them in every frame
+  core.lock()->prepare([this]()
+  {
+    return solids.at(0)->bakeOcclusion(depthShader.lock(), core.lock()->getResources()->load<olivera::ShaderProgram>("duneBakeShader"), 8);
+  });
 
 #ifndef __EMSCRIPTEN__
   //Only a page has them somewhere else
   loadHands();
 #endif
+}
+
+void DuneHold::linkAgain()
+{
+  //What the shader writes has to be known before it is linked, so link it again
+  std::shared_ptr<olivera::ShaderProgram> bakeShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneBakeShader");
+  const char* written[1] = { "seen" };
+  glTransformFeedbackVaryings(bakeShader->getID(), 1, written, GL_INTERLEAVED_ATTRIBS);
+  glLinkProgram(bakeShader->getID());
+}
+
+void DuneHold::loadFrame()
+{
+  //The page brings the real Frame along, it is never one of the engine's own files
+  if (geometries.at(0).loadFile("/frame.obj", ACETATE))
+  {
+    hasFrame = true;
+  }
+  else
+  {
+    geometries.at(0) = DuneStandIn::getFrame();
+  }
 }
 
 void DuneHold::setSand(std::shared_ptr<DuneSand> _sand)

@@ -81,6 +81,17 @@ namespace olivera
     private:
     /************************************************************************************************************/
 
+      /**************************************************************
+      @brief Lets triangles that meet share their points, so that the
+      graphics chip works each out once. Files often have them again
+      for every triangle
+
+      *Only points that are the same in everything, so the picture
+      doesn't change
+
+      ***************************************************************/
+        void joinPoints();
+
       /**************************************************
       @brief Initalise all VAO/VBO/EBO the mesh contains
 
@@ -92,9 +103,11 @@ namespace olivera
                                                                         
       unsigned int VAO;                                                                 //!< Vertex Array Object
       unsigned int VBO;                                                                //!<Element Buffer Object 
+      unsigned int placeVBO;                                //!<Only the positions, all that many shaders need
       unsigned int EBO;                                                                 //!<Vertex Buffer Object  
                                                        
       std::vector<unsigned int> indices;                   //!<Store vertex indicies in models where EBO is used
+      unsigned int indexType;                                        //!<Two bytes for each index, if that's enough
 
     /************************************************************************************************************/
   };

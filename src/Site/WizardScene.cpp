@@ -59,6 +59,7 @@ void WizardScene::sceneSetup()
   std::shared_ptr<olivera::Entity> fireEntity = engine->addEntity();
   std::shared_ptr<WizardFire> fire = fireEntity->addComponent<WizardFire>(camera, spell, "wizardInkShader");
 
+  engine->prepareShaders();
   engine->start();
 }
 

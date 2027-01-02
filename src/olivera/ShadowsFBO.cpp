@@ -81,6 +81,16 @@ namespace olivera
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X + _face, depthCubemap, 0);
   }
 
+  void ShadowsFBO::setIsKept(bool _isKept)
+  {
+    isKept = _isKept;
+  }
+
+  bool ShadowsFBO::getIsKept()
+  {
+    return isKept;
+  }
+
   glm::mat4 ShadowsFBO::getShadowTransform(unsigned int _face)
   {
     return shadowTransforms.at(_face);

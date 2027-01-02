@@ -81,6 +81,33 @@ namespace olivera
     ************************************/
       void setViewport(glm::vec4 _viewport);
 
+    /*****************************************************************
+    @brief Setter for the part of its view that somebody gets to see.
+    Nothing is drawn in the rest, and with no part left nothing at all
+
+    *All of it, unless this is called
+
+    @param glm::vec4 left, bottom, width and height, each from 0 to 1
+
+    ******************************************************************/
+      void setPart(glm::vec4 _part);
+
+    /*****************************************************
+    @brief Getter for whether anybody sees some of it.
+
+    @return bool
+
+    ******************************************************/
+      bool getIsSeen();
+
+    /*****************************************************************
+    @brief Keep the drawing that follows to the part that is seen, in
+    the viewport that is set. Afterwards, let it go everywhere again
+
+    ******************************************************************/
+      void usePart();
+      void endPart();
+
 
     /*********************************************
     @brief Setter for camera's framebuffer.
@@ -121,6 +148,7 @@ namespace olivera
       glm::mat4 view;                                                    //!<Camera's view matrix
       glm::mat4 projection;                                        //!<Camera's projection matrix
       glm::vec4 viewport;                                      //!< Camera's viewport coordinates
+      glm::vec4 part = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);          //!< Part of its view that is seen
     
       std::shared_ptr<PostProcessing> framebuffer;                      //!< Camera's framebuffer
 

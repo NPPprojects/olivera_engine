@@ -1,5 +1,9 @@
 #include "ShaderProgram.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5.h>
+#endif
+
 namespace olivera
 
 {
@@ -167,15 +171,12 @@ namespace olivera
     vertex = glCreateShader(GL_VERTEX_SHADER);
     glShaderSource(vertex, 1, &vShaderCode, NULL);
     glCompileShader(vertex);
-    checkCompileErrors(vertex, "VERTEX");
-
 
     // fragment Shader
     fragment = glCreateShader(GL_FRAGMENT_SHADER);
     glShaderSource(fragment, 1, &fShaderCode, NULL);
     glCompileShader(fragment);
-    checkCompileErrors(fragment, "FRAGMENT");
-    
+
     // if geometry shader is given, compile geometry shader
 
     unsigned int geometry;
@@ -185,7 +186,6 @@ namespace olivera
       geometry = glCreateShader(GL_GEOMETRY_SHADER);
       glShaderSource(geometry, 1, &gShaderCode, NULL);
       glCompileShader(geometry);
-      checkCompileErrors(geometry, "GEOMETRY");
     }
 #endif
     // shader Program
@@ -198,13 +198,11 @@ namespace olivera
     }
 
     glLinkProgram(ID);
-    checkCompileErrors(ID, "PROGRAM");
-    // delete the shaders as they're linked into our program now and no longer necessery
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
+    // asking how it went waits until it is done, so do that when it is used. All the programs of a scene compile at the same time then
+    shaders = { { vertex, "VERTEX" }, { fragment, "FRAGMENT" } };
     if (isGeometryShader == true)
     {
-      glDeleteShader(geometry);
+      shaders.push_back({ geometry, "GEOMETRY" });
     }
     //Reset shader state
     glUseProgram(0);
@@ -215,6 +213,11 @@ namespace olivera
     loadShaderProgram(_path);
   }
 
+  ShaderProgram::ShaderProgram(GLuint _program)
+  {
+    ID = _program;
+  }
+
  
 
   void ShaderProgram::convertToES(std::string &_code)
@@ -223,13 +226,51 @@ namespace olivera
     _code = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp samplerCube;" + _code.substr(lineEnd);
   }
 
+  void ShaderProgram::finish()
+  {
+    if (shaders.empty())
+    {
+      return;
+    }
+
+    GLint isLinked = 0;
+    glGetProgramiv(ID, GL_LINK_STATUS, &isLinked);
+    for (auto it : shaders)
+    {
+      if (!isLinked)
+      {
+        checkCompileErrors(it.first, it.second);
+      }
+      // delete the shaders as they're linked into our program now and no longer necessery
+      glDeleteShader(it.first);
+    }
+    shaders.clear();
+    checkCompileErrors(ID, "PROGRAM");
+  }
+
+  bool ShaderProgram::getIsCompiled()
+  {
+#ifdef __EMSCRIPTEN__
+    const GLenum COMPLETION_STATUS = 0x91B1;
+    if (emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "KHR_parallel_shader_compile"))
+    {
+      GLint isCompiled = 0;
+      glGetProgramiv(ID, COMPLETION_STATUS, &isCompiled);
+      return isCompiled != 0;
+    }
+#endif
+    return true;
+  }
+
   void ShaderProgram::useShader()
   {
+    finish();
     glUseProgram(ID);
   }
 
   GLuint ShaderProgram::getID()
   {
+    finish();
     return ID;
   }
 

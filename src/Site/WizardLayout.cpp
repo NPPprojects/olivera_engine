@@ -48,6 +48,30 @@ void WizardLayout::setSize(float _width, float _height)
     moonRadius = 34.0f * size;
     horizon = height * 0.70f;
   }
+  if (height < 400.0f)
+  {
+    //A phone on its side has no height: the wizard, the rune and the screen stand beside each other, and the tower looks out above the screen
+    isTall = true;
+    size = height * 0.00165f;
+    unit = 100.0f * size;
+    hand = glm::vec2(width * 0.20f, height * 0.60f);
+    orb = hand + glm::vec2(25.0f, -248.0f) * size;
+    runeRadius = height * 0.18f;
+    rune = glm::vec2(hand.x + 86.0f * size + runeRadius, height * 0.36f);
+    frame = glm::vec2(std::round(width - frameSize.x - 12.0f), height - frameSize.y - 12.0f);
+    if (rune.x + runeRadius > frame.x - 8.0f)
+    {
+      //No room beside the screen, so it goes above it. Its arrow is as high as the circle is wide
+      runeRadius = (frame.y - 14.0f) / 3.0f;
+      rune.y = 2.0f * runeRadius + 6.0f;
+    }
+    tower = glm::vec2(width * 0.86f, height * 0.42f);
+    towerSize = height * 0.0017f;
+    target = tower - glm::vec2(width * 0.02f, 178.0f * towerSize);
+    moon = glm::vec2(width * 0.62f, height * 0.14f);
+    moonRadius = 18.0f;
+    horizon = height * 0.42f;
+  }
   screen = frame + 10.0f;
 
   //The camera stands as high as the horizon, so the land gets flatter towards it

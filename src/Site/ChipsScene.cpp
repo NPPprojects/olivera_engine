@@ -30,5 +30,6 @@ void ChipsScene::sceneSetup()
   std::shared_ptr<ChipsRenderer> renderer = tableEntity->addComponent<ChipsRenderer>(camera, table);
   std::shared_ptr<ChipsInput> input = tableEntity->addComponent<ChipsInput>(camera, table, renderer);
 
+  engine->prepareShaders();
   engine->start();
 }

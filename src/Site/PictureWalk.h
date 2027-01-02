@@ -148,6 +148,9 @@ public:
 
   glm::dvec4 getPlate();
 
+  //The size of the page
+  glm::dvec2 getWindow();
+
   bool getIsTall();
 
   View getView();

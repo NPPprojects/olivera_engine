@@ -1,6 +1,9 @@
 #include "Mesh.h"
 #include "ShaderProgram.h"
 
+#include <cstdint>
+#include <cstring>
+
 namespace olivera
 {
   Mesh::Mesh(std::vector<Vertex> vertices, std::vector<unsigned int> indices, std::vector<Textures> textures)
@@ -9,8 +12,53 @@ namespace olivera
     this->indices = indices;
     this->textures = textures;
 
+    joinPoints();
+
     // now that we have all the required data, set the vertex buffers and its attribute pointers.
     setupMesh();
+  }
+
+  void Mesh::joinPoints()
+  {
+    //A table with room for twice as many, where a point's place comes from its numbers
+    const unsigned int NOBODY = 0xFFFFFFFF;
+    size_t size = 1;
+    while (size < vertices.size() * 2)
+    {
+      size *= 2;
+    }
+    std::vector<unsigned int> table(size, NOBODY);
+    std::vector<unsigned int> newIndex(vertices.size());
+    std::vector<Vertex> different;
+    for (size_t i = 0; i < vertices.size(); i++)
+    {
+      uint32_t numbers[sizeof(Vertex) / 4];
+      std::memcpy(numbers, &vertices[i], sizeof(Vertex));
+      uint32_t hash = 2166136261u;
+      for (uint32_t number : numbers)
+      {
+        hash = (hash ^ number) * 16777619u;
+        hash ^= hash >> 15;
+      }
+
+      size_t place = hash & (size - 1);
+      while (table[place] != NOBODY && std::memcmp(&different[table[place]], &vertices[i], sizeof(Vertex)) != 0)
+      {
+        place = (place + 1) & (size - 1);
+      }
+      if (table[place] == NOBODY)
+      {
+        table[place] = different.size();
+        different.push_back(vertices[i]);
+      }
+      newIndex[i] = table[place];
+    }
+
+    for (unsigned int& index : indices)
+    {
+      index = newIndex[index];
+    }
+    vertices = different;
   }
 
   // render the mesh
@@ -51,7 +99,7 @@ namespace olivera
 
     // draw mesh
     glBindVertexArray(VAO);
-    glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
+    glDrawElements(GL_TRIANGLES, indices.size(), indexType, 0);
     glBindVertexArray(0);
 
     // always good practice to set everything back to defaults once configured.
@@ -61,7 +109,7 @@ namespace olivera
   {
     // draw mesh
     glBindVertexArray(VAO);
-    glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_INT, 0);
+    glDrawElements(GL_TRIANGLES, indices.size(), indexType, 0);
 
     // always good practice to set everything back to defaults once configured.
     glActiveTexture(GL_TEXTURE0);
@@ -73,9 +121,23 @@ namespace olivera
     // create buffers/arrays
     glGenVertexArrays(1, &VAO);
     glGenBuffers(1, &VBO);
+    glGenBuffers(1, &placeVBO);
     glGenBuffers(1, &EBO);
 
     glBindVertexArray(VAO);
+
+    // the chips of phones work out where a triangle is before anything else, and then don't have to read the rest
+    std::vector<glm::vec3> places;
+    for (const Vertex& vertex : vertices)
+    {
+      places.push_back(vertex.Position);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, placeVBO);
+    glBufferData(GL_ARRAY_BUFFER, places.size() * sizeof(glm::vec3), places.data(), GL_STATIC_DRAW);
+    // vertex Positions
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
+
     // load data into vertex buffers
     glBindBuffer(GL_ARRAY_BUFFER, VBO);
     // A great thing about structs is that their memory layout is sequential for all its items.
@@ -84,12 +146,20 @@ namespace olivera
     glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vertex), &vertices[0], GL_STATIC_DRAW);
 
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), &indices[0], GL_STATIC_DRAW);
+    // 65535 is taken: it starts a new strip
+    if (vertices.size() <= 65535)
+    {
+      std::vector<unsigned short> shortIndices(indices.begin(), indices.end());
+      indexType = GL_UNSIGNED_SHORT;
+      glBufferData(GL_ELEMENT_ARRAY_BUFFER, shortIndices.size() * sizeof(unsigned short), shortIndices.data(), GL_STATIC_DRAW);
+    }
+    else
+    {
+      indexType = GL_UNSIGNED_INT;
+      glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
+    }
 
     // set the vertex attribute pointers
-    // vertex Positions
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)0);
     // vertex normals
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, Normal));

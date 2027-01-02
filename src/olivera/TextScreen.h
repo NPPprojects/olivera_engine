@@ -82,6 +82,15 @@ namespace olivera
         void setDivider(float _divider);
 
       /**********************************************************************
+      @brief Setter for the camera that shows left of the divider. Both then
+      only draw what is on their side
+
+      @param std::shared_ptr<CurrentCamera> camera without a framebuffer
+
+      ***********************************************************************/
+        void setNeighbour(std::shared_ptr<CurrentCamera> _neighbour);
+
+      /**********************************************************************
       @brief Setter for the part of the window that can turn into text
 
       *The whole window, unless this is called
@@ -117,6 +126,7 @@ namespace olivera
 
       std::weak_ptr<Core> core;                                                 //!< Weak pointer to core
       std::shared_ptr<CurrentCamera> camera;                             //!< Camera that turns into text
+      std::shared_ptr<CurrentCamera> neighbour;                 //!< Camera that shows left of the divider
       std::weak_ptr<ShaderProgram> shader;                                    //!< Weak pointer to shader
 
       glm::vec2 characterSize;                              //!< Size of a character before the pixel ratio

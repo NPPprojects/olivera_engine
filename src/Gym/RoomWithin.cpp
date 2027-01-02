@@ -21,7 +21,7 @@ void RoomWithin::onInitialise(std::string _model, std::string _shader, std::stri
 
 void RoomWithin::onTick()
 {
-  isText = true;
+  isText = core.lock()->getCameraList()->getCameraList().at(0)->getIsSeen();
 }
 
 void RoomWithin::onDisplay()

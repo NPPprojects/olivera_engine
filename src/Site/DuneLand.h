@@ -35,6 +35,9 @@ private:
 
   float getMoonlight(glm::vec3 _position);
 
+  //A few more of them, true after the last
+  bool addRows();
+
   void buildMesh();
 
   void buildHeightMap();
@@ -56,4 +59,9 @@ private:
   GLuint EBO;
   GLuint heightMap;
   int indexCount;
+
+  static const int COLUMNS = 300;
+  static const int ROWS = 340;
+  int row;
+  std::vector<float> vertices;
 };

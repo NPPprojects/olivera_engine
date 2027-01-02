@@ -14,8 +14,6 @@
 #include <emscripten.h>
 #endif
 
-const std::vector<float> PicturePainter::COARSE = { 1.0f, 0.84f, 0.70f, 0.58f, 0.48f, 0.40f };
-
 //The ball's light has shadows that move, and those cost half as much again
 const float PicturePainter::BALL_QUALITY = 0.84f;
 
@@ -31,12 +29,17 @@ void PicturePainter::onInitialise(std::shared_ptr<PictureWalk> _walk)
   moving = std::make_shared<PictureBuffer>(false);
   still = std::make_shared<PictureBuffer>(true);
   tones = std::make_shared<PictureBuffer>(false);
+  characters = std::make_shared<PictureBuffer>(false);
 
   preparedProgram = 0;
   preparedBall = 0;
   preparedLive = 0;
   hasLive = false;
   hasBall = false;
+  toneBuffer = 0;
+  toneBytes = 0;
+  toneFence = 0;
+  toneTime = -1.0;
 
   //One pixel, until there is a desktop
   unsigned char pixel[4] = { 0, 0, 0, 255 };
@@ -72,12 +75,11 @@ void PicturePainter::onInitialise(std::shared_ptr<PictureWalk> _walk)
 
   stillFrames = 0;
   passes = 0;
+  stillPart = 0;
+  stillParts = 1;
   scale = 1.0f;
-  level = 0;
-  blame = 0;
-  good = 0;
-  climbs = 0;
-  test = 0.0;
+  movingQuality = 1.0f;
+  flameParts = 4;
   isWeak = false;
 }
 
@@ -170,9 +172,29 @@ bool PicturePainter::prepareBall()
 }
 #endif
 
+std::shared_ptr<olivera::ShaderProgram> PicturePainter::takePrepared(GLuint _program)
+{
+  GLint isLinked = 0;
+  if (_program != 0)
+  {
+    glGetProgramiv(_program, GL_LINK_STATUS, &isLinked);
+  }
+  if (!isLinked)
+  {
+    //Compile it again from the files, that also says what is wrong with it
+    return nullptr;
+  }
+  return std::make_shared<olivera::ShaderProgram>(_program);
+}
+
 bool PicturePainter::loadShaders()
 {
-  shader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureNoBallShader"), writeShader("pictureNoBall", "NO_BALL") + "Shader.txt");
+  ownShader = takePrepared(preparedProgram);
+  if (ownShader == nullptr)
+  {
+    ownShader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureNoBallShader"), writeShader("pictureNoBall", "NO_BALL") + "Shader.txt");
+  }
+  shader = ownShader;
   if (preparedLive == 0)
   {
     loadLive();
@@ -183,22 +205,37 @@ bool PicturePainter::loadShaders()
   glGetProgramiv(shader.lock()->getID(), GL_LINK_STATUS, &isLinked);
   GLint isCopyLinked = 0;
   glGetProgramiv(copyShader.lock()->getID(), GL_LINK_STATUS, &isCopyLinked);
-  if (preparedProgram != 0)
-  {
-    glDeleteProgram(preparedProgram);
-  }
   return isLinked && isCopyLinked;
 }
 
 void PicturePainter::loadLive()
 {
-  liveShader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureLiveShader"), writeShader("pictureLive", "LIVE") + "Shader.txt");
+  ownLive = takePrepared(preparedLive);
+  if (ownLive == nullptr)
+  {
+    ownLive = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureLiveShader"), writeShader("pictureLive", "LIVE") + "Shader.txt");
+  }
+  liveShader = ownLive;
   GLint isLinked = 0;
   glGetProgramiv(liveShader.lock()->getID(), GL_LINK_STATUS, &isLinked);
   hasLive = isLinked;
+  if (hasLive == true)
+  {
+    //Its first use on the window takes a while. That gets the picture again in every frame, so one pixel doesn't matter
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, 1, 1);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_DST_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    liveShader.lock()->useShader();
+    drawSquare();
+    glDisable(GL_BLEND);
+    glDisable(GL_SCISSOR_TEST);
+    glFlush();
+  }
 
   //Until now the flame was a part of the picture
-  passes = 0;
+  beginStill();
 }
 
 bool PicturePainter::loadBall()
@@ -207,34 +244,26 @@ bool PicturePainter::loadBall()
   {
     return hasBall;
   }
-  ballShader = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureShader"), std::string("../resources/shaders/pictureShader.txt"));
+  ownBall = takePrepared(preparedBall);
+  if (ownBall == nullptr)
+  {
+    ownBall = core.lock()->getResources()->create<olivera::ShaderProgram>(std::string("pictureShader"), std::string("../resources/shaders/pictureShader.txt"));
+  }
+  ballShader = ownBall;
   GLint isLinked = 0;
   glGetProgramiv(ballShader.lock()->getID(), GL_LINK_STATUS, &isLinked);
   hasBall = isLinked;
-  if (preparedBall != 0)
-  {
-    glDeleteProgram(preparedBall);
-  }
   if (!hasBall)
   {
     return false;
   }
 
-  //The first use of a program on each kind of sheet takes a while. The text's own is cleared before it is drawn again
+  //The first use of a program on each kind of sheet takes a while, and everything with a ball is drawn on this kind
   Sheet sheet;
   sheet.plate = glm::vec4(48.0f, 30.0f, 48.0f, 30.0f);
   tones->resize(96, 60);
-  for (int i = 0; i < 2; i++)
-  {
-    sheet.isTone = i == 1;
-    tones->bind();
-    if (i == 1)
-    {
-      glBindFramebuffer(GL_FRAMEBUFFER, textContext.lock()->getFrameBuffer()->getFBO());
-      glViewport(0, 0, 8, 8);
-    }
-    drawWith(ballShader.lock(), walk.lock()->getStraightView(1, 0.0), glm::dvec3(0.0), sheet);
-  }
+  tones->bind();
+  drawWith(ballShader.lock(), walk.lock()->getStraightView(1, 0.0), glm::dvec3(0.0), sheet);
   glFlush();
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   return true;
@@ -535,13 +564,60 @@ void PicturePainter::bake()
 void PicturePainter::warm(int _room)
 {
   drawTones(96, 60, walk.lock()->getStraightView(_room, 0.0));
+  if (_room == PictureWalk::ROOMS - 1)
+  {
+    prepareSheets();
+#ifdef __EMSCRIPTEN__
+    //Now if it's ready, while nobody sees the picture yet
+    if (liveShader.expired() && compileInBackground(preparedLive, "/tmp/pictureLive.frag") == true)
+    {
+      loadLive();
+    }
+#endif
+  }
+}
+
+void PicturePainter::prepareSheets()
+{
+  //Making a sheet, and the first use of a program on each kind of them, holds up the page. So not when it opens
+  //The canvas may still be hidden and have no size, but the page has told how big it will be
+  glm::dvec2 window = walk.lock()->getWindow() * (double)core.lock()->getPixelRatio();
+  int width = std::round(window.x);
+  int height = std::round(window.y);
+  if (width < 2 || height < 2)
+  {
+    return;
+  }
+  if (isDeskOld == true)
+  {
+    uploadDesk();
+  }
+  moving->fit(width, height, width, height);
+  still->resize(width, height);
+  glEnable(GL_SCISSOR_TEST);
+  glScissor(0, 0, 8, 8);
+  if (still->getIsComplete() == true)
+  {
+    still->bind();
+    addStill(0, 1.0f);
+  }
+  glDisable(GL_SCISSOR_TEST);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glFlush();
 }
 
 void PicturePainter::drawTones(int _width, int _height, PictureWalk::View _view)
 {
+  startTones(_width, _height, _view);
+  tonePixels.resize(_width * _height * 4);
+  glReadPixels(0, 0, _width, _height, GL_RGBA, GL_UNSIGNED_BYTE, tonePixels.data());
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void PicturePainter::startTones(int _width, int _height, PictureWalk::View _view)
+{
   tones->resize(_width, _height);
   tones->bind();
-  tonePixels.resize(_width * _height * 4);
 
   Sheet sheet;
   sheet.plate = glm::vec4(_width, _height, _width, _height) / 2.0f;
@@ -549,17 +625,60 @@ void PicturePainter::drawTones(int _width, int _height, PictureWalk::View _view)
   sheet.line = 3.0f;
   sheet.isTone = true;
   draw(_view, glm::dvec3(0.0), sheet);
-  glReadPixels(0, 0, _width, _height, GL_RGBA, GL_UNSIGNED_BYTE, tonePixels.data());
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-unsigned char* PicturePainter::getTones(int _width, int _height)
+unsigned char* PicturePainter::getTones(int _width, int _height, bool _isTurning)
 {
   if (isDeskOld == true)
   {
     uploadDesk();
   }
   PictureWalk::View view = walk.lock()->getPlainView(glm::dvec2(_width, _height));
+#ifdef __EMSCRIPTEN__
+  //Reading a picture right after it was drawn holds up the page until the graphics chip is done with everything. While it
+  //turns nobody sees the difference, so then take the last one that is there, and leave this one for later
+  double now = SDL_GetTicks() / 1000.0;
+  bool isGoingOn = _isTurning == true && now - toneTime < 0.5 && tonePixels.size() == _width * _height * 4;
+  toneTime = now;
+  if (isGoingOn == true)
+  {
+    if (toneFence != 0)
+    {
+      GLenum status = glClientWaitSync(toneFence, 0, 0);
+      if (status == GL_TIMEOUT_EXPIRED)
+      {
+        return tonePixels.data();
+      }
+      glDeleteSync(toneFence);
+      toneFence = 0;
+      glBindBuffer(GL_PIXEL_PACK_BUFFER, toneBuffer);
+      EM_ASM({ GLctx.getBufferSubData(GLctx.PIXEL_PACK_BUFFER, 0, HEAPU8, $0, $1); }, tonePixels.data(), tonePixels.size());
+      glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    }
+    if (toneBuffer == 0)
+    {
+      glGenBuffers(1, &toneBuffer);
+    }
+    startTones(_width, _height, view);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, toneBuffer);
+    if (toneBytes != tonePixels.size())
+    {
+      toneBytes = tonePixels.size();
+      glBufferData(GL_PIXEL_PACK_BUFFER, toneBytes, NULL, GL_STREAM_READ);
+    }
+    glReadPixels(0, 0, _width, _height, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    toneFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    glFlush();
+    return tonePixels.data();
+  }
+  if (toneFence != 0)
+  {
+    glDeleteSync(toneFence);
+    toneFence = 0;
+  }
+#endif
   drawTones(_width, _height, view);
   return tonePixels.data();
 }
@@ -582,7 +701,7 @@ PicturePainter::Sheet PicturePainter::getSheet(float _quality)
 
 void PicturePainter::drawText()
 {
-  if (shader.expired() || !text.lock()->getIsOn())
+  if (shader.expired() || (!text.lock()->getIsOn() && characters->getIsComplete()))
   {
     return;
   }
@@ -590,6 +709,15 @@ void PicturePainter::drawText()
   //The text screen has chosen the size, and it isn't exactly the shape of the window
   GLint viewport[4];
   glGetIntegerv(GL_VIEWPORT, viewport);
+  GLint textFBO;
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &textFBO);
+  characters->resize(viewport[2], viewport[3]);
+  if (!text.lock()->getIsOn())
+  {
+    //Only made in time, so that turning the text on doesn't have to
+    glBindFramebuffer(GL_FRAMEBUFFER, textFBO);
+    return;
+  }
   glm::vec2 window = glm::vec2(core.lock()->getScreenWidth(), core.lock()->getScreenHeight()) / core.lock()->getPixelRatio();
   glm::vec2 perPixel = glm::vec2(viewport[2], viewport[3]) / window;
   glm::vec4 plate = glm::vec4(walk.lock()->getPlate());
@@ -598,7 +726,15 @@ void PicturePainter::drawText()
   sheet.plate = glm::vec4((plate.x + plate.z / 2.0f) * perPixel.x, (window.y - plate.y - plate.w / 2.0f) * perPixel.y, plate.z / 2.0f * perPixel.x, plate.w / 2.0f * perPixel.y);
   sheet.pixelRatio = perPixel.y;
   sheet.isTone = true;
+
+  //The text has another kind of sheet, and the first use of a program on that takes up to a second. So draw it on one like
+  //the others and copy it
+  characters->bind();
   draw(walk.lock()->getView(), glm::dvec3(0.0), sheet);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, textFBO);
+  glBlitFramebuffer(0, 0, viewport[2], viewport[3], viewport[0], viewport[1], viewport[0] + viewport[2], viewport[1] + viewport[3], GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  glBindFramebuffer(GL_FRAMEBUFFER, textFBO);
+  glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
   if (walk.lock()->getIsTimeRunning() == true)
   {
     drawLive(sheet);
@@ -608,7 +744,9 @@ void PicturePainter::drawText()
 void PicturePainter::drawMoving(float _quality)
 {
   Sheet sheet = getSheet(_quality);
-  moving->resize(std::round(core.lock()->getScreenWidth() * _quality), std::round(core.lock()->getScreenHeight() * _quality));
+  int width = core.lock()->getScreenWidth();
+  int height = core.lock()->getScreenHeight();
+  moving->fit(std::round(width * _quality), std::round(height * _quality), width, height);
   moving->bind();
   draw(walk.lock()->getView(), walk.lock()->getHole(), sheet);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -646,7 +784,7 @@ void PicturePainter::drawStill()
 {
   if (still->resize(core.lock()->getScreenWidth(), core.lock()->getScreenHeight()) == true)
   {
-    passes = 0;
+    beginStill();
   }
   if (isWeak == true || !still->getIsComplete())
   {
@@ -660,16 +798,44 @@ void PicturePainter::drawStill()
     return;
   }
 
-  if (passes == 0)
+  if (stillPart == 0)
   {
-    isMonitorOld = false;
-    isEngineOld = false;
+    stillParts = getParts();
+    if (passes == 0)
+    {
+      isMonitorOld = false;
+      isEngineOld = false;
+    }
   }
+
+  //From top to bottom, like the flame
+  int from = still->getHeight() * (stillParts - 1 - stillPart) / stillParts;
+  int to = still->getHeight() * (stillParts - stillPart) / stillParts;
   still->bind();
+  glEnable(GL_SCISSOR_TEST);
+  glScissor(0, from, still->getWidth(), to - from);
   addStill(passes, 1.0f / (passes + 1));
+  glDisable(GL_SCISSOR_TEST);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  stillPart++;
+  if (stillPart < stillParts)
+  {
+    return;
+  }
+  stillPart = 0;
   shown = still;
   passes++;
+}
+
+void PicturePainter::beginStill()
+{
+  passes = 0;
+  stillPart = 0;
+}
+
+int PicturePainter::getParts()
+{
+  return std::ceil(1.0f / (0.1f + 0.9f * movingQuality * movingQuality) - 0.01f);
 }
 
 void PicturePainter::addStill(int _shift, float _weight)
@@ -679,12 +845,11 @@ void PicturePainter::addStill(int _shift, float _weight)
   {
     sheet.jitter = glm::vec2(std::fmod(_shift * 0.7549, 1.0) - 0.5, std::fmod(_shift * 0.5698, 1.0) - 0.5);
   }
-  if (_weight < 1.0f)
-  {
-    glEnable(GL_BLEND);
-    glBlendColor(0.0f, 0.0f, 0.0f, _weight);
-    glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
-  }
+
+  //Also for the whole weight: without blending it would be another first use of the program, which takes up to a second
+  glEnable(GL_BLEND);
+  glBlendColor(0.0f, 0.0f, 0.0f, _weight);
+  glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
   draw(walk.lock()->getView(), walk.lock()->getHole(), sheet);
   glDisable(GL_BLEND);
 }
@@ -715,7 +880,7 @@ void PicturePainter::drawScreen(std::vector<glm::dvec2> _corners, int _most)
   double area = setScissor(_corners, still, core.lock()->getPixelRatio());
   if (area > 0.0)
   {
-    int count = glm::clamp((int)(1.2 / area), 1, _most);
+    int count = glm::clamp((int)(1.2 / area / getParts()), 1, _most);
     for (int i = 0; i < count; i++)
     {
       addStill(i, 1.0f / (i + 1));
@@ -758,27 +923,17 @@ void PicturePainter::drawEngine()
 void PicturePainter::drawFlame()
 {
   flameFrames++;
-  bool isInside = walk.lock()->getIsAtFlame(0);
-  if (isInside == true && getQuality() < 1.0f)
-  {
-    //30 times a second is enough for its light
-    if (flameFrames % 2 == 0)
-    {
-      drawMoving(getQuality());
-    }
-    return;
-  }
   if (shown.lock() != still)
   {
     //It was coarser until now
-    passes = 0;
+    beginStill();
     return;
   }
 
-  //All of it at once would take most of a frame, so every frame does the next quarter from top to bottom
+  //All of it at once would take most of a frame, so every frame does the next part from top to bottom
   glm::dvec4 plate = walk.lock()->getPlate();
   std::vector<glm::dvec2> corners = { glm::dvec2(plate.x, plate.y), glm::dvec2(plate.x + plate.z, plate.y + plate.w) };
-  if (!isInside)
+  if (!walk.lock()->getIsAtFlame(0))
   {
     corners = walk.lock()->getPictureOnWall();
   }
@@ -786,11 +941,14 @@ void PicturePainter::drawFlame()
   setScissor(corners, still, core.lock()->getPixelRatio());
   GLint area[4];
   glGetIntegerv(GL_SCISSOR_BOX, area);
-  int part = FLAME_PARTS - 1 - flameFrames % FLAME_PARTS;
-  int from = area[3] * part / FLAME_PARTS;
-  int to = area[3] * (part + 1) / FLAME_PARTS;
+  int part = flameParts - 1 - flameFrames % flameParts;
+  int from = area[3] * part / flameParts;
+  int to = area[3] * (part + 1) / flameParts;
   glScissor(area[0], area[1] + from, area[2], to - from);
-  addStill(flameFrames / FLAME_PARTS % PASSES, 0.36f);
+
+  //The light changes as quickly with many parts as with few
+  float seconds = flameParts * (float)std::min(walk.lock()->getFrameTime(), 0.05);
+  addStill(flameFrames / flameParts % PASSES, 1.0f - std::exp(-seconds / FLAME_SECONDS));
   glDisable(GL_SCISSOR_TEST);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -823,17 +981,22 @@ void PicturePainter::uploadDesk()
 #endif
 }
 
-bool PicturePainter::loadHands(glm::vec4 _box, glm::vec4 _lens)
+void PicturePainter::loadHandPart(int _part)
 {
 #ifdef __EMSCRIPTEN__
-  for (int i = 0; i < 4; i++)
+  int i = _part / 2;
+  glActiveTexture(GL_TEXTURE3 + i);
+  glBindTexture(GL_TEXTURE_2D, handTextures[i]);
+  if (_part % 2 == 0)
   {
-    glActiveTexture(GL_TEXTURE3 + i);
-    glBindTexture(GL_TEXTURE_2D, handTextures[i]);
+    //Their first row is the top
+    EM_ASM({ GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA8, GLctx.RGBA, GLctx.UNSIGNED_BYTE, Module['pictureHands'][$0].hands); }, i);
+  }
+  else
+  {
+    //The Frame's part goes over the hands without it
     EM_ASM({
-      //The Frame's part goes over the hands without it. Their first row is the top
       const layer = Module['pictureHands'][$0];
-      GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA8, GLctx.RGBA, GLctx.UNSIGNED_BYTE, layer.hands);
       GLctx.texSubImage2D(GLctx.TEXTURE_2D, 0, layer.x, layer.y, GLctx.RGBA, GLctx.UNSIGNED_BYTE, layer.frame);
     }, i);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -842,6 +1005,12 @@ bool PicturePainter::loadHands(glm::vec4 _box, glm::vec4 _lens)
     glGenerateMipmap(GL_TEXTURE_2D);
   }
   glActiveTexture(GL_TEXTURE0);
+#endif
+}
+
+bool PicturePainter::loadHands(glm::vec4 _box, glm::vec4 _lens)
+{
+#ifdef __EMSCRIPTEN__
   handsBox = _box;
   lens = _lens;
 
@@ -875,7 +1044,11 @@ void PicturePainter::uploadEngine()
   glBindTexture(GL_TEXTURE_2D, engineTexture);
   EM_ASM({
     //A canvas or a picture, its first row is the top. The still and the canvas don't have to be as big as each other
-    GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA8, GLctx.RGBA, GLctx.UNSIGNED_BYTE, Module['pictureEngine']);
+    const screen = Module['pictureEngine'];
+    const size = (screen.naturalWidth || screen.width) + 'x' + (screen.naturalHeight || screen.height);
+    if (size === Module['pictureEngineSize']) return GLctx.texSubImage2D(GLctx.TEXTURE_2D, 0, 0, 0, GLctx.RGBA, GLctx.UNSIGNED_BYTE, screen);
+    Module['pictureEngineSize'] = size;
+    GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA8, GLctx.RGBA, GLctx.UNSIGNED_BYTE, screen);
     const sharp = GLctx.getExtension('EXT_texture_filter_anisotropic');
     if (sharp) GLctx.texParameterf(GLctx.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
   });
@@ -969,7 +1142,6 @@ void PicturePainter::onTick()
   if (liveShader.expired() && compileInBackground(preparedLive, "/tmp/pictureLive.frag") == true)
   {
     loadLive();
-    glDeleteProgram(preparedLive);
   }
 #endif
   core.lock()->fillWindow();
@@ -981,7 +1153,7 @@ void PicturePainter::onTick()
   if (walk.lock()->takeHasWoken() == true)
   {
     stillFrames = 0;
-    passes = 0;
+    beginStill();
   }
 
   bool isMoving = walk.lock()->getIsMoving() || fireball.lock()->getIsActive();
@@ -994,7 +1166,7 @@ void PicturePainter::onTick()
     {
       //It has stopped, and nothing else would draw the rest
       hands = 1.0f;
-      passes = 0;
+      beginStill();
       isDone = false;
     }
   }
@@ -1007,7 +1179,7 @@ void PicturePainter::onTick()
   if (isMoving == true)
   {
     stillFrames = 0;
-    passes = 0;
+    beginStill();
     if (fireball.lock()->getIsActive() == true)
     {
       drawBall();
@@ -1017,7 +1189,6 @@ void PicturePainter::onTick()
       drawMoving(getQuality());
       isUnderText = false;
     }
-    tune(walk.lock()->getFrameTime());
   }
   else
   {
@@ -1046,17 +1217,17 @@ void PicturePainter::onTick()
       {
         //Another picture than before, seen from further away. That happens once, so draw everything
         isEngineOld = false;
-        passes = 0;
+        beginStill();
       }
     }
     if (isDone && isAtFlame == true)
     {
       drawFlame();
-      tune(walk.lock()->getFrameTime());
     }
   }
 
-  PicturePage::tell(PicturePage::FRAME, isMoving);
+  //The page finds out from this how much there is time for in a frame, see setEffort
+  PicturePage::tell(PicturePage::FRAME, isMoving ? 1 : isDone && isAtFlame ? 2 : 0);
 
   //Nothing left to do. The page goes on by itself where something of its own can move, like the desktop
   if (!isMoving && !isAtFlame && passes >= PASSES && !isMonitorOld && !isEngineOld && !(isDeskOld == true && getSeesMonitor() == true))
@@ -1086,6 +1257,7 @@ void PicturePainter::onDisplay()
   glBindTexture(GL_TEXTURE_2D, shown.lock()->getTexture());
   copyShader.lock()->useShader();
   copyShader.lock()->setInt("screenTexture", 1);
+  copyShader.lock()->setVec2("fill", shown.lock()->getFill());
   drawSquare();
 
   //The next frame draws into it
@@ -1100,78 +1272,20 @@ void PicturePainter::onDisplay()
   }
 }
 
+void PicturePainter::setEffort(float _quality, int _flameParts, bool _isWeak)
+{
+  movingQuality = glm::clamp(_quality, 0.1f, 1.0f);
+  flameParts = std::max(_flameParts, 1);
+  isWeak = _isWeak;
+  walk.lock()->setIsWeak(_isWeak);
+}
+
 float PicturePainter::getQuality()
 {
-  if (test > 0.0)
-  {
-    return 0.5f;
-  }
-  return COARSE.at(level);
+  return movingQuality;
 }
 
 float PicturePainter::getScale()
 {
   return scale;
-}
-
-void PicturePainter::tune(double _frameTime)
-{
-  //Slow frames can also mean a screen that only refreshes 30 times a second, so first try whether coarser is any faster
-  if (_frameTime > 3.0)
-  {
-    return;
-  }
-  recent.push_back(_frameTime);
-  if (recent.size() < 8)
-  {
-    return;
-  }
-  std::sort(recent.begin(), recent.end());
-  double middle = recent.at(4);
-  recent.clear();
-
-  if (test > 0.0)
-  {
-    blame = -1;
-    if (middle < test * 0.8)
-    {
-      blame = 1;
-      level = COARSE.size() - 1;
-      for (int i = COARSE.size() - 1; i >= 0; i--)
-      {
-        if (COARSE.at(i) * COARSE.at(i) * test < 0.0165)
-        {
-          level = i;
-        }
-      }
-    }
-    test = 0.0;
-  }
-  else if (middle > 0.0215 && blame >= 0)
-  {
-    good = 0;
-    if (blame == 0)
-    {
-      test = middle;
-    }
-    else if (level < COARSE.size() - 1)
-    {
-      level++;
-    }
-    else if (middle > 0.1)
-    {
-      isWeak = true;
-      walk.lock()->setIsWeak(true);
-    }
-  }
-  else if (level > 0 && middle < 0.0175 && climbs < 2)
-  {
-    good++;
-    if (good > 75)
-    {
-      level--;
-      climbs++;
-      good = 0;
-    }
-  }
 }

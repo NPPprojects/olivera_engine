@@ -1,5 +1,7 @@
 #include "PictureBuffer.h"
 
+#include <algorithm>
+
 PictureBuffer::PictureBuffer(bool _isPrecise)
 {
   isPrecise = _isPrecise;
@@ -8,17 +10,38 @@ PictureBuffer::PictureBuffer(bool _isPrecise)
   texture = 0;
   width = 0;
   height = 0;
+  textureWidth = 0;
+  textureHeight = 0;
+}
+
+void PictureBuffer::fit(int _width, int _height, int _mostWidth, int _mostHeight)
+{
+  _mostWidth = std::max(_mostWidth, _width);
+  _mostHeight = std::max(_mostHeight, _height);
+  if (_mostWidth != textureWidth || _mostHeight != textureHeight)
+  {
+    resize(_mostWidth, _mostHeight);
+  }
+  width = _width;
+  height = _height;
+}
+
+glm::vec2 PictureBuffer::getFill()
+{
+  return glm::vec2(width, height) / glm::vec2(textureWidth, textureHeight);
 }
 
 bool PictureBuffer::resize(int _width, int _height)
 {
-  if (_width == width && _height == height)
+  if (_width == width && _height == height && _width == textureWidth && _height == textureHeight)
   {
     return false;
   }
 
   width = _width;
   height = _height;
+  textureWidth = _width;
+  textureHeight = _height;
   if (FBO != 0)
   {
     glDeleteFramebuffers(1, &FBO);
@@ -47,6 +70,11 @@ bool PictureBuffer::resize(int _width, int _height)
   glBindFramebuffer(GL_FRAMEBUFFER, FBO);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
   isComplete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+#ifndef __EMSCRIPTEN__
+  //A browser does that itself
+  glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+#endif
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   return true;
 }

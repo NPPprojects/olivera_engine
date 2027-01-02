@@ -30,9 +30,20 @@ void GymScene::sceneSetup()
 
   /**********************************************************MODEL RESOURCES*************************************************************************/
 
-  engine->getResources()->create<olivera::Model>(std::string("gym"), std::string("../resources/objects/Gym/Gym.obj"));
+  std::shared_ptr<olivera::Model> model = engine->getResources()->create<olivera::Model>(std::string("gym"), std::string());
+  engine->prepare([model]() { return model->loadStep("../resources/objects/Gym/Gym.obj"); });
 
   /**********************************************************MODEL RESOURCES*************************************************************************/
+
+  //Some things use their shaders when they are made, so that comes after them
+  engine->prepareShaders();
+  engine->prepare([this]() { addEverything(); return true; });
+  engine->start();
+}
+
+void GymScene::addEverything()
+{
+  std::shared_ptr<olivera::Core> engine = core.lock();
 
   //Light
   std::shared_ptr<olivera::Entity> light = engine->addEntity();
@@ -57,15 +68,15 @@ void GymScene::sceneSetup()
   std::shared_ptr<DividerInputManager> dividerInput = textEntity->addComponent<DividerInputManager>(textScreen);
   textScreen->setColors(glm::vec3(29, 32, 33) / 255.0f, glm::vec3(89, 89, 89) / 255.0f, glm::vec3(235, 219, 178) / 255.0f, glm::vec3(236, 160, 93) / 255.0f);
   textScreen->setDivider(0.6f);
+  textScreen->setNeighbour(cameraComponent->getCurrentContext());
 
   //Gym
   std::shared_ptr<olivera::Entity> gym = engine->addEntity();
   std::shared_ptr<olivera::Transform> gymTransform = gym->addComponent<olivera::Transform>();
   std::shared_ptr<olivera::Shadows> gymShadows = gym->addComponent<olivera::Shadows>("depthShader", lightSources, engine->getResources());
+  gymShadows->setIsStill(true);
   std::shared_ptr<RoomWithin> roomWithin = gym->addComponent<RoomWithin>("gym", "engravingShader", "outlineShader", light);
   std::shared_ptr<olivera::MeshRenderer> gymRenderer = gym->addComponent<olivera::MeshRenderer>("gym", "engravingShader", "depthShader", engine->getResources());
-
-  engine->start();
 }
 
 void GymScene::addThings()

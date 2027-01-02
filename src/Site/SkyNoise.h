@@ -1,3 +1,6 @@
+#ifndef SKYNOISE_H
+#define SKYNOISE_H
+
 #include <glm/glm.hpp>
 
 #include <cstdint>
@@ -25,3 +28,5 @@ private:
 
   std::vector<float> table;
 };
+
+#endif

@@ -20,15 +20,26 @@ namespace olivera
 
   void Shadows::onTick()
   {
-    getCore()->getShadowFBO()->createCubemapTransformationMatrices(entitiesOther.at(0).lock()->getComponent<Transform>()->getPosition());
+    glm::vec3 light = entitiesOther.at(0).lock()->getComponent<Transform>()->getPosition();
+    bool isKept = isStill == true && isDrawn == true && glm::distance(light, drawnFrom) < 0.0005f;
+    getCore()->getShadowFBO()->setIsKept(isKept);
+    if (isKept == true)
+    {
+      return;
+    }
+    isDrawn = true;
+    drawnFrom = light;
+
+    getCore()->getShadowFBO()->createCubemapTransformationMatrices(light);
     shader.lock()->useShader();
-    shader.lock()->setVec3("lightPos", entitiesOther.at(0).lock()->getComponent<Transform>()->getPosition());
+    shader.lock()->setVec3("lightPos", light);
     shader.lock()->setFloat("far_plane", getCore()->getShadowFBO()->getFarPlane());
     getCore()->getShadowFBO()->bindFBO(shadowResources.lock(), shader.lock()->getName());
-
-    
   }
 
-
+  void Shadows::setIsStill(bool _isStill)
+  {
+    isStill = _isStill;
+  }
 
 }

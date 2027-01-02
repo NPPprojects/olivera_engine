@@ -26,6 +26,7 @@ void DuneExposure::onInitialise()
   pauses = 0;
   isFixed = false;
   isHopeless = false;
+  quiet = 0;
   total = 0.0f;
   average = 0.0f;
 
@@ -114,10 +115,19 @@ void DuneExposure::measure()
   {
     isHopeless = true;
   }
-  else if (average < 0.0125f && level > 0 && tries < 3)
+  else if (average < 0.0175f && level > 0 && tries < 3)
   {
-    level--;
+    //The page doesn't show more than 60 frames a second, so this only says that it was in time. After a while of that,
+    //whatever else kept the chip busy may be over
+    quiet++;
+    if (quiet >= 6)
+    {
+      level--;
+      quiet = 0;
+    }
+    return;
   }
+  quiet = 0;
 }
 
 bool DuneExposure::getIsHopeless()

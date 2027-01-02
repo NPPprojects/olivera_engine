@@ -96,7 +96,13 @@ extern "C"
   EMSCRIPTEN_KEEPALIVE unsigned char* pictureTones(int _width, int _height, double _seconds)
   {
     PicturePage::walk.lock()->turn(_seconds);
-    return PicturePage::painter.lock()->getTones(_width, _height);
+    return PicturePage::painter.lock()->getTones(_width, _height, _seconds > 0.0);
+  }
+
+  //How much there is time for in one frame, see PicturePainter::setEffort
+  EMSCRIPTEN_KEEPALIVE void pictureEffort(float _quality, int _flameParts, int _isWeak)
+  {
+    PicturePage::painter.lock()->setEffort(_quality, _flameParts, _isWeak);
   }
 
   EMSCRIPTEN_KEEPALIVE float pictureQuality()
@@ -199,7 +205,13 @@ extern "C"
     return PicturePage::painter.lock()->changeDesk();
   }
 
-  //Takes the pictures from the page's pictureHands. The box and the lens are in the numbers, four of each.
+  //Takes the pictures from the page's pictureHands, in eight parts from 0 on, one for each frame
+  EMSCRIPTEN_KEEPALIVE void pictureLoadHandPart(int _part)
+  {
+    PicturePage::painter.lock()->loadHandPart(_part);
+  }
+
+  //After all of those. The box and the lens are in the numbers, four of each.
   //Returns 1 if the picture has to be drawn again
   EMSCRIPTEN_KEEPALIVE int pictureLoadHands()
   {

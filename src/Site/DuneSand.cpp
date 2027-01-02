@@ -31,22 +31,28 @@ void DuneSand::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   isSettling = false;
   hasPlaces = false;
 
+  core.lock()->prepare([this]() { linkAgain(); return true; });
+  core.lock()->prepare([this]() { buildGrains(); return true; });
+  core.lock()->prepareShaders();
+#ifndef __EMSCRIPTEN__
+  glEnable(GL_PROGRAM_POINT_SIZE);
+#endif
+}
+
+void DuneSand::linkAgain()
+{
   //What the first shader writes has to be known before it is linked, so link it again
   const char* written[2] = { "movedPos", "movedVelocity" };
   glTransformFeedbackVaryings(moveShader.lock()->getID(), 2, written, GL_INTERLEAVED_ATTRIBS);
   glLinkProgram(moveShader.lock()->getID());
+#ifndef __EMSCRIPTEN__
   int success;
   glGetProgramiv(moveShader.lock()->getID(), GL_LINK_STATUS, &success);
   if (!success)
   {
     std::cout << "ERROR::SHADER:: The sand can't be moved, the program didn't link again" << std::endl;
   }
-
-#ifndef __EMSCRIPTEN__
-  glEnable(GL_PROGRAM_POINT_SIZE);
 #endif
-
-  buildGrains();
 }
 
 float DuneSand::getRandom()

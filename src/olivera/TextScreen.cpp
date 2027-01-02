@@ -46,6 +46,13 @@ namespace olivera
     int bottom = std::round(area.y * height);
     int top = std::round((area.y + area.w) * height);
     camera->setViewport(glm::vec4(left, bottom, right - left, top - bottom));
+    if (neighbour != nullptr)
+    {
+      //Whole characters, and one more in case of rounding. The neighbour also shows through a gap in the text
+      float from = std::max(0.0f, std::floor((float)left / width * columns) - 1.0f) / columns;
+      camera->setPart(glm::vec4(from, 0.0f, left < width ? 1.0f - from : 0.0f, 1.0f));
+      neighbour->setPart(glm::vec4(0.0f, 0.0f, gapRadius > 0.0f ? 1.0f : (float)left / width, 1.0f));
+    }
 
     shader.lock()->useShader();
     shader.lock()->setInt("screenTexture", 0);
@@ -97,6 +104,11 @@ namespace olivera
     gapMiddle = _middle;
     gapRadius = _radius;
     gapHeat = _heat;
+  }
+
+  void TextScreen::setNeighbour(std::shared_ptr<CurrentCamera> _neighbour)
+  {
+    neighbour = _neighbour;
   }
 
   void TextScreen::setArea(glm::vec4 _area)

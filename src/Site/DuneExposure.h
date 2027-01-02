@@ -72,6 +72,7 @@ private:
   int tries;
   int frames;
   int pauses;
+  int quiet;
   bool isFixed;
   bool isHopeless;
   float total;

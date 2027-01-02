@@ -35,6 +35,8 @@ public:
   static std::weak_ptr<DuneSand> pageSand;
 
 private:
+  void linkAgain();
+
   void buildGrains();
 
   void addGrain(glm::vec3 _home, glm::vec3 _normal, float _tint, float _kind);

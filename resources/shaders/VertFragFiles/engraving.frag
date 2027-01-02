@@ -112,14 +112,22 @@ void main()
     float height = FragPos.y - FLOOR, ink = 0.0;
     vec3 along = vec3(0.0, 1.0, 0.0), across = normalize(vec3(norm.z, 0.35, -norm.x) + 0.0001);
 
+    // coordinates and how fast they change, before any branch so that they are right at its edges
+    vec3 perPixel = vec3(rate(FragPos.x), rate(FragPos.y), rate(FragPos.z));
+
+    // the hole in the far wall where the next room shows. That one is already there, and light is the slow part
+    if(material < 0.5 && norm.z > 0.5 && (pictureSize == 0.0 || pictureSize > 0.005))
+    {
+        vec2 inside = toEdge(FragPos.xy / OPENING);
+        if(max(inside.x, inside.y) < SCALE)
+            discard;
+    }
+
     // light
     vec3 toLight = lightPos - FragPos;
     float distance = length(toLight);
     toLight /= distance;
     float light = ambientLight + 1.62 * max(dot(norm, toLight), 0.0) / (1.0 + 0.12 * distance * distance) * mix(0.10, 1.0, ShadowCalculation(norm));
-
-    // coordinates and how fast they change, before any branch so that they are right at its edges
-    vec3 perPixel = vec3(rate(FragPos.x), rate(FragPos.y), rate(FragPos.z));
 
     if(material < 0.5)
     {
@@ -162,8 +170,6 @@ void main()
 
                 if(outside < 0.0)
                 {
-                    if(pictureSize == 0.0 || pictureSize > 0.005)
-                        discard;
                     FragColor = isPlain ? vec4(0.2, 0.2, 0.2, 1.0) : vec4(0.45, 0.445, 0.43, 1.0);
                     return;
                 }

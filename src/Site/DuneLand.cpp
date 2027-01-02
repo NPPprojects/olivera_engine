@@ -15,11 +15,14 @@ void DuneLand::onInitialise(std::shared_ptr<DuneCamera> _camera, std::shared_ptr
   camera = _camera;
   lights = _lights;
   exposure = _exposure;
+  row = 0;
   skyShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneSkyShader");
   landShader = core.lock()->getResources()->load<olivera::ShaderProgram>("duneLandShader");
   square = core.lock()->getResources()->load<olivera::VertexArray>("square");
-  buildMesh();
-  buildHeightMap();
+
+  //Many heights to work out, so a few rows at a time
+  core.lock()->prepare([this]() { return addRows(); });
+  core.lock()->prepare([this]() { buildMesh(); buildHeightMap(); return true; });
 }
 
 float DuneLand::getRandom(int _x, int _z)
@@ -91,17 +94,13 @@ float DuneLand::getMoonlight(glm::vec3 _position)
   return glm::clamp(light, 0.0f, 1.0f);
 }
 
-void DuneLand::buildMesh()
+bool DuneLand::addRows()
 {
-  const int COLUMNS = 300;
-  const int ROWS = 340;
-  std::vector<float> vertices;
-  std::vector<unsigned int> indices;
   vertices.reserve((COLUMNS + 1) * (ROWS + 1) * 7);
-  indices.reserve(COLUMNS * ROWS * 6);
 
   //As wide as the camera sees, with small squares nearby and big ones far away
-  for (int row = 0; row <= ROWS; row++)
+  int last = std::min(row + 24, ROWS + 1);
+  for (; row < last; row++)
   {
     float along = (float)row / ROWS;
     float away = 3.0f + 18.0f * along + 78.0f * along * along * along;
@@ -122,6 +121,14 @@ void DuneLand::buildMesh()
       vertices.push_back(getMoonlight(glm::vec3(x, height, z)));
     }
   }
+  return row > ROWS;
+}
+
+void DuneLand::buildMesh()
+{
+  std::vector<unsigned int> indices;
+  indices.reserve(COLUMNS * ROWS * 6);
+
   for (int row = 0; row < ROWS; row++)
   {
     for (int column = 0; column < COLUMNS; column++)
@@ -154,6 +161,7 @@ void DuneLand::buildMesh()
   glEnableVertexAttribArray(2);
   glBindVertexArray(0);
   glBindBuffer(GL_ARRAY_BUFFER, 0);
+  std::vector<float>().swap(vertices);
 }
 
 void DuneLand::buildHeightMap()

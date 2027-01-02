@@ -14,6 +14,13 @@ public:
   //Returns true if it had another size, so nothing is in it any more
   bool resize(int _width, int _height);
 
+  //The same, but only makes a new texture when this doesn't fit into the one it has. A smaller picture is in its lower
+  //left corner, so the size can change while everything moves. The second size is the biggest that is expected
+  void fit(int _width, int _height, int _mostWidth, int _mostHeight);
+
+  //Which part of the texture the picture takes up
+  glm::vec2 getFill();
+
   void bind();
 
   GLuint getTexture();
@@ -29,6 +36,8 @@ private:
   GLuint texture;
   int width;
   int height;
+  int textureWidth;
+  int textureHeight;
   bool isPrecise;
   bool isComplete;
 };

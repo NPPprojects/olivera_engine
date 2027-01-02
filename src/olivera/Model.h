@@ -43,6 +43,17 @@ namespace olivera {
       *****************************************************/
       Model(std::string const &path, bool textureFlip = false, bool gamma = false);
 
+      /*****************************************************************
+      @brief Load the file in a few steps, for a model that was made
+      without a path. Reading a big one takes longer than a frame
+
+      @param std::string const @path to file
+
+      @return true after the last step
+
+      ******************************************************************/
+        bool loadStep(std::string const &_path);
+
       /*****************************************************************************
       @brief Draws the model and all its meshes using the specified shader program
 
@@ -117,6 +128,9 @@ namespace olivera {
       std::shared_ptr<Mesh> shadowMesh;                                     //!<All the meshes as one, a draw call for each of them is very slow with the geometry shader on macOS
       std::string directory;                                                                                                                     //!< Holds neccessary directories
       bool gammaCorrection;                                                                                                   //!<Gamma correct objects if specified in the object
+
+      std::shared_ptr<Assimp::Importer> importer;                                            //!<Holds the file while it is being loaded
+      bool hasTangents = false;                                                              //!<Whether that step of the loading is done
 
       bool textureFlip;                                                                                         //!<Specify if the object's textures need to be vertically flipped
 

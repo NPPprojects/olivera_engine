@@ -46,6 +46,7 @@ void SneezeScene::sceneSetup()
   pageCamera = camera;
 #endif
 
+  engine->prepareShaders();
   engine->start();
 }
 

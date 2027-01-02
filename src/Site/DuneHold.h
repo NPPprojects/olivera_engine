@@ -70,6 +70,12 @@ public:
 private:
   void loadEnds();
 
+  //What the first frame needs, in steps
+  void linkAgain();
+
+  void loadFrame();
+
+  //What comes later
   void loadStep();
 
   void createTextures();

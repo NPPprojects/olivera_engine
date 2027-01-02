@@ -17,9 +17,12 @@ void SkyDome::onInitialise(std::shared_ptr<SkyView> _view, std::string _domeShad
   countedLight = 0.0f;
   countedTurns = 0;
 
-  SkyNoise noise;
-  createTextures(noise);
-  createStars(noise);
+  //A lot of noise to work out, so a part of it at a time
+  row = 0;
+  core.lock()->prepare([this]() { return createGalaxy(); });
+  core.lock()->prepare([this]() { createClouds(); return true; });
+  core.lock()->prepare([this]() { createStars(); return true; });
+  core.lock()->prepareShaders();
 }
 
 int SkyDome::createTexture(int _width, int _height, std::vector<unsigned char> &_data)
@@ -37,45 +40,54 @@ int SkyDome::createTexture(int _width, int _height, std::vector<unsigned char> &
   return textureID;
 }
 
-void SkyDome::createTextures(SkyNoise &_noise)
+bool SkyDome::createGalaxy()
 {
   //The Milky Way all the way round, 26 degrees to each side of its middle
   int width = 1080;
   int height = 312;
+  int last = std::min(row + 72, height);
+  for (; row < last; row++)
+  {
+    for (int x = 0; x < width; x++)
+    {
+      float glow = noise.getGlow(glm::radians((x + 0.5f) / width * 360.0f - 180.0f), glm::radians((row + 0.5f) / height * 52.0f - 26.0f));
+      galaxy.push_back(glm::clamp(glow / 1.8f, 0.0f, 1.0f) * 255.0f);
+    }
+  }
+  if (row < height)
+  {
+    return false;
+  }
+  galaxyTexture = createTexture(width, height, galaxy);
+  std::vector<unsigned char>().swap(galaxy);
+  return true;
+}
+
+void SkyDome::createClouds()
+{
+  //Thin clouds everywhere above and just below the horizon
+  int width = 512;
+  int height = 128;
   std::vector<unsigned char> data;
   for (int y = 0; y < height; y++)
   {
     for (int x = 0; x < width; x++)
     {
-      float glow = _noise.getGlow(glm::radians((x + 0.5f) / width * 360.0f - 180.0f), glm::radians((y + 0.5f) / height * 52.0f - 26.0f));
-      data.push_back(glm::clamp(glow / 1.8f, 0.0f, 1.0f) * 255.0f);
-    }
-  }
-  galaxyTexture = createTexture(width, height, data);
-
-  //Thin clouds everywhere above and just below the horizon
-  width = 512;
-  height = 128;
-  data.clear();
-  for (int y = 0; y < height; y++)
-  {
-    for (int x = 0; x < width; x++)
-    {
       glm::vec3 position = SkyView::getDirection(glm::radians((x + 0.5f) / width * 360.0f), glm::radians((y + 0.5f) / height * 100.0f - 10.0f));
-      data.push_back(_noise.getCloud(position, 3.0f) * 255.0f);
+      data.push_back(noise.getCloud(position, 3.0f) * 255.0f);
     }
   }
   cloudTexture = createTexture(width, height, data);
 }
 
-void SkyDome::createStars(SkyNoise &_noise)
+void SkyDome::createStars()
 {
   uint32_t seed = 3;
   while (stars.size() < 10000)
   {
     float latitude = std::asin(2.0f * SkyNoise::takeRandom(seed) - 1.0f);
     float longitude = glm::radians(SkyNoise::takeRandom(seed) * 360.0f - 180.0f);
-    float glow = _noise.getGlow(longitude, latitude);
+    float glow = noise.getGlow(longitude, latitude);
 
     //As in the real sky, there are about three times as many stars with every magnitude
     Star star;
