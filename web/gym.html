@@ -73,6 +73,6 @@ divider.addEventListener('keydown', e => {
 });
 let Module;
 createOlivera({ canvas, arguments: ['gym'], print: s => console.log(s), printErr: s => console.warn(s),
-  onRuntimeInitialized() { Module = this; requestAnimationFrame(follow); document.getElementById('what').textContent = 'Drawn by Olivera Engine'; } });
+  prepared() { Module = this; requestAnimationFrame(follow); document.getElementById('what').textContent = 'Drawn by Olivera Engine'; } });
 </script>
 </html>

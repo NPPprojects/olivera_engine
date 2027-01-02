@@ -35,7 +35,7 @@ private:
 
   float getMoonlight(glm::vec3 _position);
 
-  //A few more of them, true after the last
+  //A few more rows of the land, true after the last
   bool addRows();
 
   void buildMesh();

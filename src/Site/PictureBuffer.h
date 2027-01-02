@@ -14,8 +14,8 @@ public:
   //Returns true if it had another size, so nothing is in it any more
   bool resize(int _width, int _height);
 
-  //The same, but only makes a new texture when this doesn't fit into the one it has. A smaller picture is in its lower
-  //left corner, so the size can change while everything moves. The second size is the biggest that is expected
+  //The same, but a smaller picture only takes the lower left corner of the texture, so the size can change while everything
+  //moves. The second size is the biggest that is expected. It makes a new texture when that changes, or is too small
   void fit(int _width, int _height, int _mostWidth, int _mostHeight);
 
   //Which part of the texture the picture takes up

@@ -28,8 +28,8 @@ public:
   void onDisplay();
 
 #ifdef __EMSCRIPTEN__
-  //Compiling takes seconds on some machines, and loadShaders keeps the page waiting for it. So compile the same thing in
-  //the background first: the browser remembers it, and is quick the second time. Returns true once it's done
+  //Compiling takes seconds on some machines, and would keep the page waiting. So do it in the background, and loadShaders
+  //takes what comes out of it. Returns true once it's done
   bool prepareShaders();
 
   //The same for the one with the fireball in it, which is only needed once somebody has found that
@@ -146,8 +146,8 @@ private:
 
   void addStill(int _shift, float _weight);
 
-  //Draw only this part of the page, and say how much of it that is
-  double setScissor(std::vector<glm::dvec2> _corners, std::shared_ptr<PictureBuffer> _buffer, double _pixelRatio);
+  //Draw only this part of the page, and return which pixels that is: left, bottom, width and height
+  glm::ivec4 setScissor(std::vector<glm::dvec2> _corners, std::shared_ptr<PictureBuffer> _buffer, double _pixelRatio);
 
   //Only the monitor again, the rest of the picture is still right
   void drawMonitor();
@@ -182,6 +182,9 @@ private:
 
   //How long the picture takes to follow the light of the flame
   const float FLAME_SECONDS = 0.15f;
+
+  //Every round is shifted a little. If the last one counted for nearly everything, fine lines would tremble
+  const float MOST_WEIGHT = 0.5f;
 
   //How finely findLive looks
   const int LIVE_COLUMNS = 40;
@@ -220,6 +223,7 @@ private:
   size_t toneBytes;
   GLsync toneFence;
   double toneTime;
+  int toneWidth;
 
   GLuint preparedProgram;
   GLuint preparedBall;

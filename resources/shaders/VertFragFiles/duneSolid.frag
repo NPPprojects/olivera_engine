@@ -2,7 +2,7 @@
 out vec4 FragColor;
 
 in vec3 FragPos;
-in vec3 Normal;
+centroid in vec3 Normal;
 in vec2 TexCoords;
 in vec3 place;
 in vec3 facing;
@@ -646,7 +646,9 @@ void main()
     if(material == ACETATE || material == HINGE || material == MARK)
     {
         // What the two hands are here for: light runs along its edges, cold from the moon and warm from the flame
-        float edgeOn = pow(1.0 - clamp(dot(plain, v), 0.0, 1.0), 2.0);
+        // Where the whole round of an edge lies within one pixel, it is the edge's average. Or chance decides how bright each one is, and the edge glitters
+        float turned = dot(plain, v);
+        float edgeOn = mix(pow(1.0 - clamp(turned, 0.0, 1.0), 2.0), 0.33, smoothstep(0.35, 1.0, fwidth(turned)));
         vec3 cold = vec3(0.36, 0.56, 0.86) * mix(1.25, 0.7, smoothstep(-6.0, 6.0, place.x));
         vec3 around_ = mix(vec3(0.95, 0.42, 0.13) * 0.8, cold, smoothstep(-0.45, 0.35, plain.y));
         color += around_ * edgeOn * (0.10 + 0.72 * held) * mix(1.0, 0.12, smoothstep(-0.8, -3.0, place.z)) + around_ * 0.004 * held;

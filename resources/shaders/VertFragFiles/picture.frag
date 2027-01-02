@@ -1275,7 +1275,7 @@ float flicker(){ return 1.0 + 0.10*(noise(vec2(uT*2.3, 4.0)) - 0.5); }
 
 Px nightThing(vec3 P, vec3 n, vec3 r, float t, float id){
   vec3 p = vec3(P.x, P.y - Y0, -P.z), l = lightPos() + vec3(0.0, 0.06, 0.0) - P; float d2 = dot(l, l); l /= sqrt(d2);
-  float ndv = max(dot(n, -normalize(r)), 0.0), rim = pow(1.0 - ndv, 3.0);
+  float ndv = clamp(dot(n, -normalize(r)), 0.0, 1.0), rim = pow(1.0 - ndv, 3.0);
   float wrap = clamp((dot(n, l) + 0.25)/1.25, 0.0, 1.0), sh = wrap > 0.0 ? shadow(P + n*0.012, l, sqrt(d2)) : 0.0;
   float ao = clamp(0.35 + 0.65*map(P + n*0.10).x/0.10, 0.0, 1.0);
   float warm = flicker()*2.6*wrap*mix(0.25, 1.0, sh)/(1.0 + 0.62*d2), cool = 0.07 + 0.20*max(n.y, 0.0) + 0.34*rim*(0.5 + 0.5*n.y);
@@ -1425,7 +1425,7 @@ Hand handsAt(vec2 w, float px){
 
   gRoom = JOURNEY; float keep = gPx; gPx = px;
   vec3 l = lightPos() + vec3(0.0, 0.06, 0.0) - P; float d2 = dot(l, l); l /= sqrt(d2);
-  float ndv = max(dot(n, v), 0.0), rim = pow(1.0 - ndv, 3.0), wrap = clamp((dot(n, l) + 0.18)/1.18, 0.0, 1.0);
+  float ndv = clamp(dot(n, v), 0.0, 1.0), rim = pow(1.0 - ndv, 3.0), wrap = clamp((dot(n, l) + 0.18)/1.18, 0.0, 1.0);
   float warm = flicker()*3.1*wrap*mix(0.10, 1.0, f.z)/(1.0 + 0.62*d2), cool = 0.17 + 0.40*max(n.y*0.8 + 0.2, 0.0) + 0.45*rim*(0.5 + 0.5*n.y);
   // what is smooth mirrors the flame, and a pale patch of the sky
   float s = k.x*warm*0.9*pow(max(dot(reflect(-v, n), l), 0.0), 14.0), c = k.x*0.55*smoothstep(0.72, 0.95, dot(reflect(-v, n), normalize(vec3(-0.35, 0.80, -0.50))));

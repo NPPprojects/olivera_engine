@@ -245,6 +245,15 @@ void SkySigns::addReticle()
   }
   int degrees = std::round(glm::degrees(sky->getApart()));
   glm::vec2 position = center + along * (radius + 41.0f) + along * glm::vec2(32.0f, 21.0f);
+
+  //A phone on its side has no room for it above or below the arrow, so there it gives way to the side
+  float kept = glm::clamp(position.y, sky->getStrip() + 32.0f, lowest);
+  float aside = 2.5f * std::abs(position.y - kept);
+  if (along.x < 0.0f)
+  {
+    aside = -aside;
+  }
+  position = glm::vec2(position.x + aside, kept);
   if (words.at(DISTANCE).width > 0.0f)
   {
     addPlate(position, glm::vec2(getNumberWidth(DISTANCE, degrees, 1) + 20.0f, 35.0f));

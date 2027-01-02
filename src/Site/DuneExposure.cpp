@@ -167,12 +167,13 @@ void DuneExposure::resize()
 {
   const float SCALES[5] = { 1.0f, 0.8f, 0.65f, 0.52f, 0.42f };
   float scale = SCALES[level];
-  if (level == 0 && core.lock()->getPixelRatio() > 1.8f)
+  if (core.lock()->getPixelRatio() > 1.8f)
   {
     //Nobody sees the difference under the grain, and it saves a quarter of the work
-    //A very big window gets no more pixels than a big one
+    //A very big window gets no more pixels than a big one, and less of them at every level
+    const float MOST = 0.87f;
     float pixels = (float)core.lock()->getScreenWidth() * core.lock()->getScreenHeight();
-    scale = std::min(0.87f, std::sqrt(4400000.0f / std::max(pixels, 1.0f)));
+    scale = std::min(scale, MOST) * std::min(1.0f, std::sqrt(4400000.0f / std::max(pixels, 1.0f)) / MOST);
   }
   int width = std::max((int)std::round(core.lock()->getScreenWidth() * scale), 2);
   int height = std::max((int)std::round(core.lock()->getScreenHeight() * scale), 2);

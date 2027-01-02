@@ -40,6 +40,7 @@ void PicturePainter::onInitialise(std::shared_ptr<PictureWalk> _walk)
   toneBytes = 0;
   toneFence = 0;
   toneTime = -1.0;
+  toneWidth = 0;
 
   //One pixel, until there is a desktop
   unsigned char pixel[4] = { 0, 0, 0, 255 };
@@ -117,7 +118,7 @@ std::string PicturePainter::writeShader(std::string _name, std::string _word)
 #ifdef __EMSCRIPTEN__
 void PicturePainter::addShader(GLuint _program, std::string _path, GLenum _type)
 {
-  //The browser only recognises it if every letter is the same as in ShaderProgram
+  //The same first lines as in ShaderProgram
   std::ifstream file(_path);
   std::string line;
   std::getline(file, line);
@@ -638,8 +639,9 @@ unsigned char* PicturePainter::getTones(int _width, int _height, bool _isTurning
   //Reading a picture right after it was drawn holds up the page until the graphics chip is done with everything. While it
   //turns nobody sees the difference, so then take the last one that is there, and leave this one for later
   double now = SDL_GetTicks() / 1000.0;
-  bool isGoingOn = _isTurning == true && now - toneTime < 0.5 && tonePixels.size() == _width * _height * 4;
+  bool isGoingOn = _isTurning == true && now - toneTime < 0.5 && toneWidth == _width && tonePixels.size() == _width * _height * 4;
   toneTime = now;
+  toneWidth = _width;
   if (isGoingOn == true)
   {
     if (toneFence != 0)
@@ -800,7 +802,8 @@ void PicturePainter::drawStill()
 
   if (stillPart == 0)
   {
-    stillParts = getParts();
+    //The first round replaces the picture, so if that is the one on the screen, do it at once: half of it would show
+    stillParts = passes == 0 && shown.lock() == still ? 1 : getParts();
     if (passes == 0)
     {
       isMonitorOld = false;
@@ -847,6 +850,11 @@ void PicturePainter::addStill(int _shift, float _weight)
   }
 
   //Also for the whole weight: without blending it would be another first use of the program, which takes up to a second
+  if (_weight == 1.0f)
+  {
+    //Nothing stays of what was there, except for a pixel that isn't a number: nothing times that is still that
+    glClear(GL_COLOR_BUFFER_BIT);
+  }
   glEnable(GL_BLEND);
   glBlendColor(0.0f, 0.0f, 0.0f, _weight);
   glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
@@ -854,7 +862,7 @@ void PicturePainter::addStill(int _shift, float _weight)
   glDisable(GL_BLEND);
 }
 
-double PicturePainter::setScissor(std::vector<glm::dvec2> _corners, std::shared_ptr<PictureBuffer> _buffer, double _pixelRatio)
+glm::ivec4 PicturePainter::setScissor(std::vector<glm::dvec2> _corners, std::shared_ptr<PictureBuffer> _buffer, double _pixelRatio)
 {
   glm::dvec2 low = glm::dvec2(1e9);
   glm::dvec2 high = glm::dvec2(-1e9);
@@ -868,19 +876,20 @@ double PicturePainter::setScissor(std::vector<glm::dvec2> _corners, std::shared_
   glm::dvec2 window = glm::dvec2(_buffer->getWidth(), _buffer->getHeight());
   glm::dvec2 bottomLeft = glm::clamp(glm::floor(glm::dvec2(low.x * _pixelRatio, window.y - high.y * _pixelRatio) - 3.0), glm::dvec2(0.0), window);
   glm::dvec2 topRight = glm::clamp(glm::ceil(glm::dvec2(high.x * _pixelRatio, window.y - low.y * _pixelRatio) + 3.0), glm::dvec2(0.0), window);
-  glm::dvec2 size = topRight - bottomLeft;
+  glm::ivec4 area = glm::ivec4(bottomLeft, topRight - bottomLeft);
   glEnable(GL_SCISSOR_TEST);
-  glScissor(bottomLeft.x, bottomLeft.y, size.x, size.y);
-  return size.x * size.y / (window.x * window.y);
+  glScissor(area.x, area.y, area.z, area.w);
+  return area;
 }
 
 void PicturePainter::drawScreen(std::vector<glm::dvec2> _corners, int _most)
 {
   still->bind();
-  double area = setScissor(_corners, still, core.lock()->getPixelRatio());
-  if (area > 0.0)
+  glm::ivec4 area = setScissor(_corners, still, core.lock()->getPixelRatio());
+  double share = (double)area.z * area.w / ((double)still->getWidth() * still->getHeight());
+  if (share > 0.0)
   {
-    int count = glm::clamp((int)(1.2 / area / getParts()), 1, _most);
+    int count = glm::clamp((int)(1.2 / share / getParts()), 1, _most);
     for (int i = 0; i < count; i++)
     {
       addStill(i, 1.0f / (i + 1));
@@ -923,6 +932,15 @@ void PicturePainter::drawEngine()
 void PicturePainter::drawFlame()
 {
   flameFrames++;
+  if (!still->getIsComplete())
+  {
+    //No still picture on this device, see drawStill
+    if (flameFrames % 2 == 0)
+    {
+      drawMoving(getQuality());
+    }
+    return;
+  }
   if (shown.lock() != still)
   {
     //It was coarser until now
@@ -938,17 +956,16 @@ void PicturePainter::drawFlame()
     corners = walk.lock()->getPictureOnWall();
   }
   still->bind();
-  setScissor(corners, still, core.lock()->getPixelRatio());
-  GLint area[4];
-  glGetIntegerv(GL_SCISSOR_BOX, area);
+  glm::ivec4 area = setScissor(corners, still, core.lock()->getPixelRatio());
   int part = flameParts - 1 - flameFrames % flameParts;
-  int from = area[3] * part / flameParts;
-  int to = area[3] * (part + 1) / flameParts;
-  glScissor(area[0], area[1] + from, area[2], to - from);
+  int from = area.w * part / flameParts;
+  int to = area.w * (part + 1) / flameParts;
+  glScissor(area.x, area.y + from, area.z, to - from);
 
   //The light changes as quickly with many parts as with few
   float seconds = flameParts * (float)std::min(walk.lock()->getFrameTime(), 0.05);
-  addStill(flameFrames / flameParts % PASSES, 1.0f - std::exp(-seconds / FLAME_SECONDS));
+  float weight = std::min(1.0f - std::exp(-seconds / FLAME_SECONDS), MOST_WEIGHT);
+  addStill(flameFrames / flameParts % PASSES, weight);
   glDisable(GL_SCISSOR_TEST);
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
@@ -1226,7 +1243,8 @@ void PicturePainter::onTick()
     }
   }
 
-  //The page finds out from this how much there is time for in a frame, see setEffort
+  //The page finds out from this how much there is time for in a frame, see setEffort. 0 is a frame that says nothing about
+  //that, 1 is one in which everything moves, and 2 is one where only the light of the flame does
   PicturePage::tell(PicturePage::FRAME, isMoving ? 1 : isDone && isAtFlame ? 2 : 0);
 
   //Nothing left to do. The page goes on by itself where something of its own can move, like the desktop

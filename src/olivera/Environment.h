@@ -18,7 +18,7 @@ namespace olivera
       float getDeltaTime();
 
       /**********************************************
-      @brief Initialise lastTime to SDL's tick rate 
+      @brief Initialise lastTime to the time now in seconds
       and sets the ideal framerate.
 
       ***********************************************/

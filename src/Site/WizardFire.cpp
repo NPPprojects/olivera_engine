@@ -59,13 +59,8 @@ void WizardFire::onDisplay()
     {
       share = 0.3f;
     }
-    float radius = 158.0f * layout->size;
-    if (layout->isTall == true)
-    {
-      radius = 88.0f;
-    }
     ink->setDepth(WizardSpell::TARGET_DEPTH);
-    drawBurst(layout->target, radius, share);
+    drawBurst(layout->target, layout->burstRadius, share);
     finish(false);
   }
 

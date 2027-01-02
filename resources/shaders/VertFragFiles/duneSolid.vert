@@ -7,7 +7,7 @@ layout (location = 4) in float aSeen;
 layout (location = 5) in float aShade;
 
 out vec3 FragPos;
-out vec3 Normal;
+centroid out vec3 Normal;
 out vec2 TexCoords;
 out vec3 place;
 out vec3 facing;

@@ -49,6 +49,7 @@ public:
   glm::vec2 tower;
   float towerSize = 1.0f;
   glm::vec2 target;
+  float burstRadius = 158.0f;
   glm::vec2 moon;
   float moonRadius = 34.0f;
   float horizon = 0.0f;

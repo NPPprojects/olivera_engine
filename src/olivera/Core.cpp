@@ -213,7 +213,9 @@ namespace olivera
   void Core::start()
   {
     running = true;
-    SDL_SetRelativeMouseMode(SDL_TRUE);
+
+    //Only when there is something to look around in, until then somebody may still need it
+    prepare([]() { SDL_SetRelativeMouseMode(SDL_TRUE); return true; });
 
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
@@ -221,10 +223,7 @@ namespace olivera
 
 #ifdef __EMSCRIPTEN__
     //The browser calls every frame itself, a loop that doesn't return would freeze the page
-    if (preparations.empty() == false)
-    {
-      EM_ASM({ Module['isPreparing'] = true; });
-    }
+    EM_ASM({ Module['isPreparing'] = true; });
     emscripten_set_main_loop_arg(browserFrame, this, 0, true);
 #else
     while (preparations.empty() == false)
